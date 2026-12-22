@@ -111,3 +111,16 @@ def test_missing_model_message_points_to_settings(setup, qtbot):
     with qtbot.waitSignal(worker.failed) as failed:
         worker.run()
     assert failed.args[0] == "Open Settings and select an installed local model."
+
+
+def test_proposed_columns_use_the_separators_found_in_the_files(tmp_path, qtbot):
+    path = tmp_path / "contract.docx"
+    doc = Document()
+    doc.add_paragraph("Salariul brut este de 7.850 lei. ID 00123")
+    doc.save(path)
+    setup = ExtractionSetup((path,), "Salary", (), ExtractionProfile("gemma4:12b"))
+    worker = ExtractionWorker("propose", setup, Client())
+    with qtbot.waitSignal(worker.columns_ready) as proposed:
+        worker.run()
+    column = proposed.args[0][0]
+    assert (column.thousands_separator, column.decimal_separator) == (".", ",")

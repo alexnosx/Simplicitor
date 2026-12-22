@@ -1,5 +1,5 @@
 """Qt signals around local extraction; no widgets or content-bearing diagnostics."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from threading import Event
 
@@ -8,7 +8,9 @@ from PySide6.QtCore import QCoreApplication, QObject, QThread, Signal, Slot
 from app.services.ollama_client import OllamaClient
 from extraction.jobs import discard_job, save_candidate
 from extraction.models import Candidate, ColumnSpec, ExtractionProfile
-from extraction.pipeline import ExtractionCancelled, ExtractionError, extract, propose_columns
+from extraction.pipeline import (
+    ExtractionCancelled, ExtractionError, extract, number_separators, propose_columns,
+)
 from extraction.source_readers import SourceReadError, read_sources
 from extraction.xlsx_writer import read_candidate, write_candidate
 
@@ -82,7 +84,10 @@ class ExtractionWorker(QObject):
                 columns = propose_columns(self.setup.request, documents[0], self.setup.profile,
                                           self._client, self._cancel)
                 self._check_cancel()
-                self.columns_ready.emit(columns)
+                thousands, decimal = number_separators(documents)
+                self.columns_ready.emit(tuple(
+                    replace(c, thousands_separator=thousands, decimal_separator=decimal)
+                    for c in columns))
             elif self.action == "extract":
                 if self._job_dir is None:
                     raise ValueError("Missing job directory.")

@@ -65,6 +65,7 @@ class FieldResult:
     flagged: bool
     issues: tuple[str, ...] = ()
     alternatives: tuple[FieldProposal, ...] = ()
+    correction: str | None = None  # What the model wrote, when code used the quote's own date.
 
     @property
     def data_value(self) -> str | int | Decimal | date | None:

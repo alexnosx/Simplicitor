@@ -697,3 +697,54 @@ def test_browse_sits_directly_under_the_source_box(qtbot, isolated_profile):
     assert screen._browse_btn.parentWidget() is screen._source_list.parentWidget()
     assert 0 <= browse.top() - box.bottom() <= 16 and browse.left() == box.left()
     assert screen._browse_btn.text() == "Browse files"
+
+
+def _date_entry(status="verified", corrected="01.03.2026"):
+    return {"Data cell": "C2", "Record": "source-1", "File": "contract.docx", "Field": "Start date",
+            "Value": "1 martie 2026", "Quote": "la data de 1 martie 2026", "Anchor": "source-1#p:0",
+            "Status": status, "Issue": "" if status == "verified" else "sectioned_source",
+            "Corrected from": corrected}
+
+
+@pytest.mark.parametrize("status,color,note", [
+    ("verified", "#cdeedb", "Green values were corrected to match the source text. "
+                            "You don't need to do anything."),
+    ("flagged", "#fef3c7", "Yellow values need a check before you save."),
+])
+def test_a_corrected_date_is_green_with_its_full_sentence(qtbot, isolated_profile, tmp_path,
+                                                          status, color, note):
+    from datetime import datetime
+    from extraction.models import Candidate, Issue, ReviewCell, SourceDocument, SourceUnit
+    screen = _screen(qtbot, isolated_profile)
+    screen.set_route("pull")
+    source = tmp_path / "contract.docx"
+    source.write_bytes(b"x")
+    screen.set_paths((source,))
+    text = "Durata este <nedeterminată>, activitatea începe la data de 1 martie 2026. Alte clauze."
+    unit = SourceUnit("source-1#p:0", text, "paragraph", 0)
+    screen.show_inspection((SourceDocument("source-1", source, source.name, (unit,), 1),))
+    issues = () if status == "verified" else (Issue("flagged_field", "source-1", "C2", "review"),)
+    cell = ReviewCell(2, 3, datetime(2026, 3, 1), "d", (_date_entry(status),), "yyyy-mm-dd")
+    screen.show_candidate(Candidate("job", tmp_path / "candidate.xlsx", (source,), issues), (cell,))
+    assert screen._grid.item(0, 1).background().color().name() == color
+    assert screen._review_note.isVisible() and screen._review_note.text() == note
+    assert screen._ack_checkbox.isVisible() is (status == "flagged")
+    evidence = screen._evidence.toPlainText()
+    assert "Full sentence: Durata este <nedeterminată>, activitatea începe la data de 1 martie 2026." in evidence
+    assert ("The AI wrote this date as 01.03.2026. Simplicitor used the date from the source text."
+            in evidence) is (status == "verified")
+    assert "Alte clauze" not in evidence
+
+
+def test_a_manual_column_uses_the_separators_found_in_the_files(qtbot, isolated_profile, tmp_path):
+    from extraction.models import SourceDocument, SourceUnit
+    screen = _screen(qtbot, isolated_profile)
+    screen.set_route("pull")
+    source = tmp_path / "contract.docx"
+    source.write_bytes(b"x")
+    screen.set_paths((source,))
+    unit = SourceUnit("source-1#p:0", "Salariu: 7.850 lei", "paragraph", 0)
+    screen.show_inspection((SourceDocument("source-1", source, source.name, (unit,), 1),))
+    screen._add_column_btn.click()
+    column = screen.current_columns()[-1]
+    assert (column.thousands_separator, column.decimal_separator) == (".", ",")

@@ -15,6 +15,8 @@ _ISSUES = {
     "invalid_value_type": "The AI returned this value in an unexpected form.",
     "conversion_failed": "Could not read this as a number or date.",
     "leading_zero": "Starts with 0, so it was kept as text to keep every digit.",
+    "ambiguous_number": "This could be thousands or decimals. Check the separators under "
+                        "Selected column details, then extract again.",
     "excel_precision": "Too many digits for an Excel number, so it was kept as text.",
     "conflict": "Two proposed values disagreed.",
     "unverified_proposal": "Could not confirm this value from the document.",

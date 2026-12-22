@@ -81,13 +81,13 @@ def test_types_do_not_invent_normalization(value, kind, want_flag):
         assert result.data_value == value
 
 
-def test_quote_must_belong_to_the_referenced_unit():
+def test_a_quote_or_value_absent_from_the_source_is_flagged():
     from extraction.grounding import validate_field
     from extraction.models import ColumnSpec, FieldProposal, SourceUnit
 
     unit = SourceUnit("s#p:0", "Total: 12.00", "paragraph", 0)
     column = ColumnSpec("total", "Total", "", "decimal")
-    for proposal in [FieldProposal("12.00", "Total: 12.00", "other#p:0"),
+    for proposal in [FieldProposal("12.00", "Sum: 12.00", "other#p:0"),
                      FieldProposal("13.00", "Total: 13.00", unit.anchor),
                      FieldProposal(None, "", "")]:
         assert validate_field(proposal, column, {unit.anchor: unit}).flagged

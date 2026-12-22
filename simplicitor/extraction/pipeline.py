@@ -35,7 +35,7 @@ _COLUMN_SCHEMA = {
 _UNVERIFIED_PROPOSAL_ISSUES = frozenset({
     "unknown_anchor", "quote_not_in_source", "value_not_verbatim",
     "invalid_value_type", "conversion_failed",
-    "leading_zero", "unverified_proposal",
+    "leading_zero", "ambiguous_number", "unverified_proposal",
 })
 
 
@@ -129,6 +129,20 @@ def ambiguous_date_columns(
     ambiguous = any(int(m[1]) != int(m[3]) for doc in documents for unit in doc.units
                     for m in re.finditer(pattern, unit.text))
     return tuple(c.id for c in columns if ambiguous and c.kind == "date" and c.date_order is None)
+
+
+_CONTINENTAL_NUMBER = re.compile(
+    r"(?<![\d.,])\d{1,3}(?:\.\d{3})+,\d{1,2}(?!\d)"
+    r"|(?<![\d.,])(?:\d{1,3}(?:\.\d{3})+|\d+,\d{2})(?=\s*(?:de\s+)?(?:lei|RON)\b)")
+_ENGLISH_NUMBER = re.compile(r"(?<![\d.,])\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?(?![\d,])")
+
+
+def number_separators(documents: tuple[SourceDocument, ...]) -> tuple[str, str]:
+    """Thousands and decimal separators to suggest: 7.850,00 only when no file uses 7,850.00."""
+    texts = [unit.text for doc in documents for unit in doc.units]
+    continental = any(_CONTINENTAL_NUMBER.search(text) for text in texts)
+    english = any(_ENGLISH_NUMBER.search(text) for text in texts)
+    return (".", ",") if continental and not english else (",", ".")
 
 
 def _merge(previous: FieldResult, current: FieldResult) -> FieldResult:

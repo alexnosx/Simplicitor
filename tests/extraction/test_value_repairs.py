@@ -1,0 +1,162 @@
+"""Code may correct a value only when the model's own quote proves the correction."""
+from datetime import date
+from decimal import Decimal
+
+import pytest
+
+from extraction.grounding import validate_field
+from extraction.models import ColumnSpec, FieldProposal, SourceUnit
+from extraction.pipeline import number_separators
+from extraction.models import SourceDocument
+
+
+def _unit(text, anchor="one#p:0", kind="paragraph", group=""):
+    return SourceUnit(anchor, text, kind, 0, group or anchor)
+
+
+def _check(value, quote, column, *units, anchor=None):
+    units = units or (_unit(quote),)
+    return validate_field(FieldProposal(value, quote, anchor or units[0].anchor), column,
+                          {u.anchor: u for u in units})
+
+
+DATE = ColumnSpec("start", "Start date", "", "date", date_order="DMY")
+
+
+@pytest.mark.parametrize("value,quote,want", [
+    ("01.03.2026", "la data de 1 martie 2026.", date(2026, 3, 1)),
+    ("15-03-2026", "15th day of March 2026", date(2026, 3, 15)),
+    ("2026-05-02", "issued on May 2nd, 2026.", date(2026, 5, 2)),
+    ("15th March 2026", "takes effect on the 15th day of March 2026.", date(2026, 3, 15)),
+])
+def test_a_rewritten_date_is_taken_from_the_quote(value, quote, want):
+    result = _check(value, quote, DATE)
+    assert not result.flagged and result.typed_value == want
+    assert result.proposal.value in quote and result.correction == value
+
+
+@pytest.mark.parametrize("value,quote", [
+    ("02.03.2026", "la data de 1 martie 2026."),                     # another day
+    ("01.03.2026", "from 1 March 2026 to 28 February 2027"),         # two dates
+    ("01.03.2026", "la începutul lunii martie 2026"),                # no full date
+])
+def test_an_unproven_date_stays_flagged_with_the_models_value(value, quote):
+    result = _check(value, quote, DATE)
+    assert result.flagged and result.data_value == value and result.correction is None
+
+
+def test_an_ambiguous_quoted_date_is_not_used_without_a_confirmed_order():
+    column = ColumnSpec("start", "Start date", "", "date")
+    assert _check("2026-04-03", "Start: 03/04/2026", column).flagged
+    assert _check("2026-04-03", "Start: 03/04/2026", DATE).typed_value == date(2026, 4, 3)
+
+
+def test_a_shortened_quote_cannot_hide_part_of_a_date():
+    unit = _unit("Starts on 15 March 2026.")
+    assert _check("05.03.2026", "5 March 2026", DATE, unit).flagged
+
+
+def test_literal_values_are_never_marked_as_corrected():
+    result = _check("1 March 2026", "Start: 1 March 2026", DATE)
+    assert not result.flagged and result.correction is None
+
+
+NAME = ColumnSpec("name", "Supplier", "", "text")
+
+
+def test_a_real_quote_with_a_wrong_place_moves_to_its_only_place():
+    units = (_unit("Client: Oak Road Ltd", "one#p:0"), _unit("Supplier: Cedar LLP", "one#p:1"))
+    for anchor in ("one#p:0", "missing#p:9"):
+        result = _check("Cedar LLP", "Supplier: Cedar LLP", NAME, *units, anchor=anchor)
+        assert not result.flagged and result.proposal.anchor == "one#p:1"
+
+
+def test_a_repeated_missing_or_tiny_quote_is_not_relocated():
+    twice = (_unit("Cedar LLP signs.", "one#p:1"), _unit("Cedar LLP signs.", "one#p:2"))
+    assert _check("Cedar LLP", "Cedar LLP signs.", NAME, *twice, anchor="one#p:9").flagged
+    assert _check("Cedar LLP", "Cedar LLP pays.", NAME, *twice, anchor="one#p:9").flagged
+    assert _check("AB", "AB", NAME, _unit("AB"), anchor="one#p:9").flagged
+
+
+def test_a_label_quoted_with_the_next_cell_resolves_to_the_value_cell():
+    cells = (_unit("Supplier", "one#t:0:r:1:c:0", "cell", "row1"),
+             _unit("Granite Office Ltd", "one#t:0:r:1:c:1", "cell", "row1"),
+             _unit("Customer", "one#t:0:r:2:c:0", "cell", "row2"))
+    result = _check("Granite Office Ltd", "Supplier\nGranite Office Ltd", NAME, *cells,
+                    anchor="one#t:0:r:1:c:1")
+    assert not result.flagged and result.proposal.anchor == "one#t:0:r:1:c:1"
+    assert result.proposal.quote == "Granite Office Ltd"
+
+
+@pytest.mark.parametrize("value,quote", [
+    ("90", "Total 45"),
+    ("Oak Road", "Start Oak Road End"),
+])
+def test_a_row_repair_cannot_borrow_a_value_outside_the_quote(value, quote):
+    texts = ("Customer 90", "Total", "45", "Supplier Oak Road", "Start Oak", "Road End")
+    cells = tuple(_unit(text, f"one#t:0:r:1:c:{index}", "cell", "row1")
+                  for index, text in enumerate(texts))
+    result = _check(value, quote, NAME, *cells, anchor="missing#p:9")
+    assert result.flagged and result.proposal.quote == quote
+
+
+@pytest.mark.parametrize("value,want", [
+    ("1 martie 2026", date(2026, 3, 1)), ("15 mai 2026", date(2026, 5, 15)),
+    ("31 DECEMBRIE 2026", date(2026, 12, 31)),
+])
+def test_romanian_month_names_are_dates(value, want):
+    assert _check(value, value, DATE).typed_value == want
+
+
+def _number(label="Amount", kind="decimal", thousands=".", decimal=","):
+    return ColumnSpec("n", label, "", kind, thousands, decimal)
+
+
+@pytest.mark.parametrize("value,column,want", [
+    ("7.850 lei", _number(), Decimal("7850")),
+    ("9.432,50 lei", _number(), Decimal("9432.50")),
+    ("21 zile lucrătoare", _number("Zile concediu", "integer"), 21),
+    ("40 ore/săptămână", _number("Ore pe săptămână", "integer"), 40),
+    ("90 days", _number("Notice days", "integer"), 90),
+])
+def test_one_number_with_a_unit_is_that_number(value, column, want):
+    result = _check(value, value, column)
+    assert not result.flagged and result.typed_value == want and result.proposal.value == value
+
+
+@pytest.mark.parametrize("value,column", [
+    ("5 mii lei", _number()), ("1,2 milioane lei", _number()), ("5 million", _number()),
+    ("10 la sută", _number()), ("10 percent", _number()),
+    ("3 luni", _number("Zile preaviz", "integer")), ("2 years", _number("Notice days", "integer")),
+    ("2 ani și 6 luni", _number("Durata", "integer")), ("TOTAL 40", _number()),
+])
+def test_scaled_mixed_or_differently_measured_numbers_stay_flagged(value, column):
+    result = _check(value, value, column)
+    assert result.flagged and result.issues == ("conversion_failed",) and result.data_value == value
+
+
+@pytest.mark.parametrize("value,column", [
+    ("7.850 lei", _number(thousands=",", decimal=".")), ("7.850", _number(thousands=",", decimal=".")),
+    ("7.000", _number(kind="integer", thousands=",", decimal=".")), ("7,850", _number()),
+])
+def test_one_separator_before_three_digits_is_never_guessed(value, column):
+    result = _check(value, value, column)
+    assert result.flagged and result.issues == ("ambiguous_number",) and result.data_value == value
+
+
+@pytest.mark.parametrize("value,want", [("0.125", Decimal("0.125")), ("1,250.00", Decimal("1250.00")),
+                                        ("12.50", Decimal("12.50")), ("7,850", Decimal("7850"))])
+def test_ordinary_english_numbers_are_unchanged(value, want):
+    assert _check(value, value, _number(thousands=",", decimal=".")).typed_value == want
+
+
+@pytest.mark.parametrize("texts,want", [
+    (["Salariu: 7.850 lei"], (".", ",")), (["Total 1.234,56"], (".", ",")),
+    (["Total: 432,50 RON"], (".", ",")), (["Total: USD 12,500.00"], (",", ".")),
+    (["Salariu: 7.850 lei", "Total: USD 12,500.00"], (",", ".")),
+    (["Version 7.850, dated 01.03.2026"], (",", ".")), (["No numbers"], (",", ".")),
+])
+def test_separators_follow_the_files_only_when_they_agree(tmp_path, texts, want):
+    documents = tuple(SourceDocument(f"s{i}", tmp_path, "x", (_unit(text),), 1)
+                      for i, text in enumerate(texts))
+    assert number_separators(documents) == want

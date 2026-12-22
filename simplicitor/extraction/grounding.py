@@ -1,4 +1,5 @@
 """One literal evidence rule for every type, followed by deterministic conversion."""
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal, InvalidOperation
 import re
@@ -14,13 +15,121 @@ _MONTH_NAMES = (
 _MONTHS = {name: i for i, name in enumerate(_MONTH_NAMES, 1)}
 _MONTHS.update({name[:3]: i for i, name in enumerate(_MONTH_NAMES, 1)})
 _MONTHS["sept"] = 9
+_MONTHS.update({name: i for i, name in enumerate((
+    "ianuarie", "februarie", "martie", "aprilie", "mai", "iunie",
+    "iulie", "august", "septembrie", "octombrie", "noiembrie", "decembrie"), 1)})
+_MONTHS.update({"ian": 1, "iun": 6, "iul": 7, "noi": 11})
+_MONTH = "|".join(sorted(_MONTHS, key=len, reverse=True))
+_DATE_IN_TEXT = re.compile(
+    r"(?<![\w/.-])(?:[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}|[0-9]{1,2}([/.-])[0-9]{1,2}\1[0-9]{4}"
+    rf"|(?:the )?[0-9]{{1,2}}(?:st|nd|rd|th)?(?: day of)?[ -]+(?:{_MONTH})[ -]+[0-9]{{4}}"
+    rf"|(?:{_MONTH}) +[0-9]{{1,2}}(?:st|nd|rd|th)?,? +[0-9]{{4}})(?!\w)", re.IGNORECASE)
+# "21 days" is 21, but "5 million", "5 mii" and "5 percent" are not 5.
+_SCALE_WORDS = frozenset(
+    "k m mn mln mil bn hundred hundreds thousand thousands million millions billion billions "
+    "mie mii milion milioane miliard miliarde sută sute suta percent procent procente".split())
+_TIME_UNITS = {
+    "day": {"day", "days", "zi", "zile"}, "hour": {"hour", "hours", "oră", "ora", "ore"},
+    "week": {"week", "weeks", "săptămână", "săptămâni", "saptamana", "saptamani"},
+    "month": {"month", "months", "lună", "luna", "luni"}, "year": {"year", "years", "ani", "anul"},
+}
+_MIN_QUOTE_TO_RELOCATE = 6
 
 
 class _LeadingZeroError(ValueError):
     """The proposed number may be an identifier whose zeros must be preserved."""
 
 
+class _AmbiguousNumberError(ValueError):
+    """One separator before exactly three digits: 7.850 may be thousands or decimals."""
+
+
 def validate_field(
+    proposal: FieldProposal, column: ColumnSpec, units: Mapping[str, SourceUnit]
+) -> FieldResult:
+    """Check a proposal, then repair only what its own quote proves.
+
+    A real quote with a wrong anchor moves to the one place that contains it. A date the
+    model rewrote is replaced by the quote's only date when both mean the same day; the
+    model's wording is kept in correction. Everything else stays flagged.
+    """
+    result = _check_field(proposal, column, units)
+    if not result.flagged or not isinstance(proposal.value, str):
+        return result
+    if result.issues[0] in ("unknown_anchor", "quote_not_in_source"):
+        moved = _relocate(proposal, units)
+        if moved is None:
+            return result
+        proposal = moved
+        result = _check_field(proposal, column, units)
+    if column.kind == "date" and result.issues == ("value_not_verbatim",):
+        literal = _same_date_in_quote(proposal, column)
+        if literal is not None:
+            fixed = _check_field(replace(proposal, value=literal), column, units)
+            if not fixed.flagged:
+                return replace(fixed, correction=proposal.value)
+    return result
+
+
+def _relocate(proposal: FieldProposal, units: Mapping[str, SourceUnit]) -> FieldProposal | None:
+    """The one unit, or one cell of one table row, that holds this exact quote."""
+    quote = " ".join(proposal.quote.split())
+    if len(quote) < _MIN_QUOTE_TO_RELOCATE:
+        return None
+    found = [u for u in units.values() if quote in " ".join(u.text.split())]
+    if found:
+        return replace(proposal, anchor=found[0].anchor) if len(found) == 1 else None
+    # Small models often quote a table label together with its value from the next cell.
+    rows: dict[str, list[SourceUnit]] = {}
+    for unit in units.values():
+        if unit.kind == "cell":
+            rows.setdefault(unit.structural_group, []).append(unit)
+    matching = [cells for cells in rows.values()
+                if quote in " ".join(" ".join(c.text.split()) for c in cells)]
+    if len(matching) != 1 or proposal.value not in proposal.quote:
+        return None
+    cells = matching[0]
+    texts = [" ".join(cell.text.split()) for cell in cells]
+    row_text = " ".join(texts)
+    value = " ".join(proposal.value.split())
+    value_spans = []
+    for quote_match in re.finditer(re.escape(quote), row_text):
+        for value_match in re.finditer(re.escape(value), quote):
+            start, end = value_match.span()
+            row_start, row_end = quote_match.start() + start, quote_match.start() + end
+            if (_at_token_boundaries(quote, start, end)
+                    and _at_token_boundaries(row_text, row_start, row_end)):
+                value_spans.append((row_start, row_end))
+    holders = []
+    offset = 0
+    for cell, text in zip(cells, texts):
+        end = offset + len(text)
+        if any(offset <= start < stop <= end for start, stop in value_spans):
+            holders.append(cell)
+        offset = end + 1
+    return (replace(proposal, quote=holders[0].text, anchor=holders[0].anchor)
+            if len(holders) == 1 else None)
+
+
+def _same_date_in_quote(proposal: FieldProposal, column: ColumnSpec) -> str | None:
+    """The quote's only date, when the model's rewritten value can mean the same day."""
+    literals = [match.group(0) for match in _DATE_IN_TEXT.finditer(" ".join(proposal.quote.split()))]
+    if len(literals) != 1:
+        return None
+    try:
+        actual = _date(literals[0], column.date_order)
+    except ValueError:
+        return None
+    for order in ("DMY", "MDY"):
+        try:
+            if _date(proposal.value, order) == actual:
+                return literals[0]
+        except ValueError:
+            continue
+    return None
+
+
+def _check_field(
     proposal: FieldProposal, column: ColumnSpec, units: Mapping[str, SourceUnit]
 ) -> FieldResult:
     """Check anchor, normalized quote, literal value span, then column conversion."""
@@ -52,6 +161,8 @@ def validate_field(
         return FieldResult(proposal, value, False)
     except _LeadingZeroError:
         return FieldResult(proposal, None, True, ("leading_zero",))
+    except _AmbiguousNumberError:
+        return FieldResult(proposal, None, True, ("ambiguous_number",))
     except (ValueError, InvalidOperation, OverflowError):
         return FieldResult(proposal, None, True, ("conversion_failed",))
 
@@ -92,7 +203,11 @@ def _number(value: str, column: ColumnSpec) -> Decimal | int:
     grouped = rf"[0-9]{{1,3}}(?:{re.escape(thousands)}[0-9]{{3}})+" if thousands else r"[0-9]+"
     pattern = rf"[+-]?(?:[0-9]+|{grouped})(?:{re.escape(decimal)}[0-9]+)?"
     if not re.fullmatch(pattern, text):
-        raise ValueError("invalid_numeric_grammar")
+        text = _without_unit(text, column)
+        if not re.fullmatch(pattern, text):
+            raise ValueError("invalid_numeric_grammar")
+    if re.fullmatch(rf"[+-]?[1-9][0-9]{{0,2}}{re.escape(decimal)}[0-9]{{3}}", text):
+        raise _AmbiguousNumberError
     normalized = text.replace(thousands, "") if thousands else text
     if re.match(r"[+-]?0[0-9]", normalized):
         raise _LeadingZeroError
@@ -104,6 +219,22 @@ def _number(value: str, column: ColumnSpec) -> Decimal | int:
             raise ValueError("not_integer")
         return int(number)
     return number
+
+
+def _without_unit(text: str, column: ColumnSpec) -> str:
+    """The number in "21 zile" or "7.850 lei"; reject scaled numbers and another time unit."""
+    match = re.fullmatch(r"([+-]?[0-9][0-9.,]*)\s+([^\W\d_][^\d]*)", text)
+    if not match:
+        raise ValueError("invalid_numeric_grammar")
+    words = re.findall(r"[^\W\d_]+", match[2].casefold())
+    if _SCALE_WORDS & set(words):
+        raise ValueError("scaled_number")
+    unit = next((name for word in words for name, forms in _TIME_UNITS.items() if word in forms), None)
+    described = set(re.findall(r"[^\W\d_]+", f"{column.label} {column.description}".casefold()))
+    expected = {name for name, forms in _TIME_UNITS.items() if forms & described}
+    if unit and expected and unit not in expected:
+        raise ValueError("different_time_unit")
+    return match[1]
 
 
 def _date(value: str, order: str | None) -> date:
