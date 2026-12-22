@@ -6,7 +6,7 @@ Windows desktop document work with local models.
 
 The blue workspace keeps creation and Word editing in two clear modes, with four file-format choices and review before saving edits. Your documents and the AI processing stay on your computer.
 
-English is the target language. Other languages may work but are not tested or claimed.
+English is the target language. Pull information into Excel also understands Romanian dates, amounts and numbers with units, with accuracy reported in the model checks. Other languages may work but are not tested or claimed.
 
 ## Project direction
 
@@ -43,7 +43,7 @@ dotnet tool restore
 .\.venv\Scripts\python.exe build.py
 ```
 
-Outputs in `dist`: `Simplicitor-2.5.1.msi`, `Simplicitor-portable.zip` and `SHA256SUMS.json`. The build creates the installer but does not run it. See [packaging](docs/code-signing.md) for details.
+Outputs in `dist`: `Simplicitor-2.6.0.msi`, `Simplicitor-portable.zip` and `SHA256SUMS.json`. The build creates the installer but does not run it. See [packaging](docs/code-signing.md) for details.
 
 ### Run from source without building
 
@@ -90,7 +90,7 @@ Editing accepts up to 6,000 selected characters and a 2,000-character descriptio
 
 ## Requirements
 
-A GPU with 8 GB VRAM is recommended, not required or checked.
+Gemma 4 12B on a GPU with 16 GB VRAM works best. Qwen3 8B on 8 GB is the recommended minimum. Neither is required.
 
 See [release prerequisites](PRD.md#workflow-scope) and the [model evaluation requirements](PRD.md#limits-and-evaluation-gates). For the existing application, start Ollama locally and pull a model with `ollama pull <model>`.
 
