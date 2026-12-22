@@ -58,4 +58,47 @@ Start with the plan's five Review Focus cases, the builder corrections above and
 
 ## Reviews
 
-Not checked yet: independent review of Tasks 0 to 6 and the builder corrections.
+Not checked yet: the fixes for F1, F2 and F3 once made. A real 16 GB card and the native Windows build remain untested.
+
+### Claude, 2026-12-23, version `6de1b3e`
+
+**Result:** changes needed before merge, all in small areas. F1 needs Alex's decision first. Claude wrote the original patches, so this review is independent only for the builder corrections. Those are correct and fixed real defects in the supplied code.
+
+**Checked**
+- Every code difference from the supplied patches, and each builder correction by reading and by separate probes.
+- Full suite on a fresh clone: 1,483 passed. Nine build and notice tests fail on Claude's PC, as they do on `ad0a5be`, because it has PySide6 6.11.1. Hosted run 51179914723 passed on the branch head.
+- The three model reports: identities, quantization, windows and gate results match this file. They hold no document text or personal paths.
+- Captures `10a` and `10b` rendered again and compared with the approved screens: they match.
+- Prompts, English documents and labels, LICENSE, build scripts, packaging and dependencies are unchanged. The only fixture change is `profiles.json`, as planned.
+- `/api/chat` with thinking off also works for a model that has no thinking mode (llama3.1:8b).
+
+**F1. A number with an unknown unit is stored without a mark. Important.** Status: open, waiting for Alex.
+- What goes wrong: `_without_unit` rejects a list of known scale words and accepts everything else. The list has gaps, so wrong amounts reach the table unmarked. 2.5.1 marked every value below.
+
+| Column | Value in the document | Stored by 2.6.0, no mark |
+|---|---|---|
+| Valoare contract | 5 mld lei | 5 |
+| Valoare contract | 5 mio EUR | 5 |
+| Rate | 5 per cent | 5 |
+| Zile preaviz | 1 an | 1 |
+| Notice days | 2 quarters | 2 |
+| Preaviz | 20 zile, then 1 lună | 20, then 1 |
+
+- Also accepted: mrd, trillion, dozen, pct, bps, basis points, thousandths, fortnight, trimestru.
+- Agreed behavior: PRD 2.6.0, Numbers, says scale words and a time unit that differs from the one the column names stay flagged. The first five rows break that. The last row follows the current text, because the column names no unit, but it mixes days and months in one column.
+- Recommended fix: accept only what is known instead of rejecting what is known. After optional words such as `de`, `working` or `calendar`, the first unit word must be a currency, or a time unit that the column's name or description mentions. Everything else stays marked, as in 2.5.1.
+- What else it changes: `5 bucăți` and `20 zile` in a column that names no unit become marked. This narrows the PRD sentence "One number followed by a unit in words converts to that number", so it is Alex's decision. A throwaway version passed all 162 tests in `test_value_repairs.py`, `test_grounding.py` and `test_pipeline.py`, and kept every approved example.
+- Tests to add: every row above, plus `21 de zile lucrătoare`, `10 working days`, `7.850 lei brut` and `40 ore/săptămână` as accepted values.
+
+**F2. The edit warning fires on ordinary rewording. Minor.** Status: open, builder can fix.
+- What goes wrong: "within 30 days" rewritten as "a 30-day period" shows "You didn't ask for this: 30 became 30-day". The same happens with `24-month`, `1st March` and `99.5 %` becoming `99.5%`. Hyphenated periods are common when text is shortened, and false warnings teach people to ignore the box.
+- Agreed behavior: PRD 2.6.0, Edit warnings, lists new numbers nobody asked for. These numbers are not new.
+- Fix: compare the number itself, without a following `-word`, an ordinal ending or a space before `%`. Keep `45` against `4500`, `4.5` and `145` as warnings.
+- What else it changes: nothing. Warnings are display-only.
+
+**F3. PRD wording for F1.** Status: open. Update the Numbers paragraph and the changelog with Alex's decision when F1 is fixed.
+
+**Not worth the work, kept visible**
+- "Raise the fee to 2650 lei" with the result `2.650 lei` gives a false warning. Edit targets English.
+- A rewritten date whose quote joins a table label and its value stays marked, although it could be proven. That is safe.
+- Qwen3 8B scored 35 and 39 of 40 on the long files in two runs. Every value was marked both times, so the gate holds.
