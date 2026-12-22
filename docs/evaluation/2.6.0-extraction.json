@@ -50,7 +50,7 @@
             "processed": 15
           },
           "issues": {},
-          "seconds": 16.031
+          "seconds": 18.145
         },
         {
           "source_id": "invoice-02",
@@ -70,7 +70,7 @@
             "processed": 2
           },
           "issues": {},
-          "seconds": 11.125
+          "seconds": 11.228
         },
         {
           "source_id": "invoice-03",
@@ -92,7 +92,7 @@
           "issues": {
             "flagged_field": 1
           },
-          "seconds": 11.0
+          "seconds": 11.647
         },
         {
           "source_id": "invoice-04",
@@ -112,7 +112,7 @@
             "processed": 2
           },
           "issues": {},
-          "seconds": 11.234
+          "seconds": 11.583
         },
         {
           "source_id": "invoice-05",
@@ -132,7 +132,7 @@
             "processed": 15
           },
           "issues": {},
-          "seconds": 11.172
+          "seconds": 11.086
         },
         {
           "source_id": "invoice-06",
@@ -152,7 +152,7 @@
             "processed": 2
           },
           "issues": {},
-          "seconds": 11.297
+          "seconds": 11.059
         },
         {
           "source_id": "invoice-07",
@@ -172,7 +172,7 @@
             "processed": 15
           },
           "issues": {},
-          "seconds": 11.688
+          "seconds": 11.513
         },
         {
           "source_id": "invoice-08",
@@ -194,7 +194,7 @@
           "issues": {
             "flagged_field": 1
           },
-          "seconds": 11.078
+          "seconds": 11.166
         },
         {
           "source_id": "invoice-09",
@@ -214,7 +214,7 @@
             "processed": 15
           },
           "issues": {},
-          "seconds": 11.906
+          "seconds": 11.845
         },
         {
           "source_id": "invoice-10",
@@ -236,7 +236,7 @@
           "issues": {
             "flagged_field": 1
           },
-          "seconds": 11.266
+          "seconds": 11.022
         },
         {
           "source_id": "contract-01",
@@ -258,7 +258,7 @@
           "issues": {
             "flagged_field": 1
           },
-          "seconds": 11.328
+          "seconds": 11.132
         },
         {
           "source_id": "contract-02",
@@ -278,7 +278,7 @@
             "processed": 2
           },
           "issues": {},
-          "seconds": 11.656
+          "seconds": 10.881
         },
         {
           "source_id": "contract-03",
@@ -298,7 +298,7 @@
             "processed": 12
           },
           "issues": {},
-          "seconds": 11.203
+          "seconds": 11.03
         },
         {
           "source_id": "contract-04",
@@ -318,7 +318,7 @@
             "processed": 2
           },
           "issues": {},
-          "seconds": 11.266
+          "seconds": 11.118
         },
         {
           "source_id": "contract-05",
@@ -338,7 +338,7 @@
             "processed": 12
           },
           "issues": {},
-          "seconds": 11.219
+          "seconds": 10.849
         },
         {
           "source_id": "contract-06",
@@ -360,7 +360,7 @@
           "issues": {
             "flagged_field": 1
           },
-          "seconds": 11.125
+          "seconds": 10.821
         },
         {
           "source_id": "contract-07",
@@ -380,7 +380,7 @@
             "processed": 12
           },
           "issues": {},
-          "seconds": 11.796
+          "seconds": 11.267
         },
         {
           "source_id": "contract-08",
@@ -402,7 +402,7 @@
           "issues": {
             "flagged_field": 1
           },
-          "seconds": 11.032
+          "seconds": 10.66
         },
         {
           "source_id": "contract-09",
@@ -422,7 +422,7 @@
             "processed": 12
           },
           "issues": {},
-          "seconds": 11.562
+          "seconds": 11.407
         },
         {
           "source_id": "contract-10",
@@ -442,7 +442,7 @@
             "processed": 2
           },
           "issues": {},
-          "seconds": 11.25
+          "seconds": 11.303
         },
         {
           "source_id": "narrative-invoice-01",
@@ -462,7 +462,7 @@
             "processed": 7
           },
           "issues": {},
-          "seconds": 13.406
+          "seconds": 13.37
         },
         {
           "source_id": "narrative-invoice-02",
@@ -482,7 +482,7 @@
             "processed": 2
           },
           "issues": {},
-          "seconds": 12.047
+          "seconds": 12.253
         },
         {
           "source_id": "narrative-invoice-03",
@@ -502,7 +502,7 @@
             "processed": 7
           },
           "issues": {},
-          "seconds": 13.016
+          "seconds": 13.288
         },
         {
           "source_id": "narrative-invoice-04",
@@ -524,7 +524,7 @@
           "issues": {
             "flagged_field": 1
           },
-          "seconds": 11.141
+          "seconds": 11.582
         },
         {
           "source_id": "narrative-contract-01",
@@ -544,7 +544,7 @@
             "processed": 7
           },
           "issues": {},
-          "seconds": 12.343
+          "seconds": 12.342
         },
         {
           "source_id": "narrative-contract-02",
@@ -564,7 +564,7 @@
             "processed": 2
           },
           "issues": {},
-          "seconds": 12.688
+          "seconds": 12.445
         },
         {
           "source_id": "narrative-contract-03",
@@ -584,7 +584,7 @@
             "processed": 7
           },
           "issues": {},
-          "seconds": 12.562
+          "seconds": 12.241
         },
         {
           "source_id": "narrative-contract-04",
@@ -606,7 +606,7 @@
           "issues": {
             "flagged_field": 1
           },
-          "seconds": 11.875
+          "seconds": 11.699
         },
         {
           "source_id": "sectioned-invoice-01",
@@ -626,7 +626,7 @@
             "processed": 742
           },
           "issues": {},
-          "seconds": 42.907
+          "seconds": 42.723
         },
         {
           "source_id": "sectioned-invoice-02",
@@ -648,7 +648,7 @@
           "issues": {
             "flagged_field": 1
           },
-          "seconds": 25.796
+          "seconds": 25.329
         },
         {
           "source_id": "sectioned-contract-01",
@@ -668,7 +668,7 @@
             "processed": 741
           },
           "issues": {},
-          "seconds": 38.172
+          "seconds": 36.289
         },
         {
           "source_id": "sectioned-contract-02",
@@ -688,7 +688,7 @@
             "processed": 18
           },
           "issues": {},
-          "seconds": 26.782
+          "seconds": 26.417
         }
       ],
       "aggregate_passed": true,
@@ -752,7 +752,7 @@
             "processed": 15
           },
           "issues": {},
-          "seconds": 9.61
+          "seconds": 9.732
         },
         {
           "source_id": "invoice-02",
@@ -772,7 +772,7 @@
             "processed": 2
           },
           "issues": {},
-          "seconds": 7.203
+          "seconds": 6.959
         },
         {
           "source_id": "invoice-03",
@@ -794,7 +794,7 @@
           "issues": {
             "flagged_field": 1
           },
-          "seconds": 7.203
+          "seconds": 6.808
         },
         {
           "source_id": "invoice-04",
@@ -814,7 +814,7 @@
             "processed": 2
           },
           "issues": {},
-          "seconds": 7.359
+          "seconds": 7.085
         },
         {
           "source_id": "invoice-05",
@@ -834,7 +834,7 @@
             "processed": 15
           },
           "issues": {},
-          "seconds": 7.375
+          "seconds": 7.25
         },
         {
           "source_id": "invoice-06",
@@ -854,7 +854,7 @@
             "processed": 2
           },
           "issues": {},
-          "seconds": 7.188
+          "seconds": 7.128
         },
         {
           "source_id": "invoice-07",
@@ -874,7 +874,7 @@
             "processed": 15
           },
           "issues": {},
-          "seconds": 7.297
+          "seconds": 7.294
         },
         {
           "source_id": "invoice-08",
@@ -896,7 +896,7 @@
           "issues": {
             "flagged_field": 1
           },
-          "seconds": 7.0
+          "seconds": 7.11
         },
         {
           "source_id": "invoice-09",
@@ -916,7 +916,7 @@
             "processed": 15
           },
           "issues": {},
-          "seconds": 7.187
+          "seconds": 7.223
         },
         {
           "source_id": "invoice-10",
@@ -938,7 +938,7 @@
           "issues": {
             "flagged_field": 1
           },
-          "seconds": 6.922
+          "seconds": 7.061
         },
         {
           "source_id": "contract-01",
@@ -958,7 +958,7 @@
             "processed": 12
           },
           "issues": {},
-          "seconds": 7.094
+          "seconds": 7.138
         },
         {
           "source_id": "contract-02",
@@ -978,7 +978,7 @@
             "processed": 2
           },
           "issues": {},
-          "seconds": 6.922
+          "seconds": 7.184
         },
         {
           "source_id": "contract-03",
@@ -998,7 +998,7 @@
             "processed": 12
           },
           "issues": {},
-          "seconds": 6.937
+          "seconds": 7.067
         },
         {
           "source_id": "contract-04",
@@ -1018,7 +1018,7 @@
             "processed": 2
           },
           "issues": {},
-          "seconds": 7.047
+          "seconds": 7.142
         },
         {
           "source_id": "contract-05",
@@ -1038,7 +1038,7 @@
             "processed": 12
           },
           "issues": {},
-          "seconds": 6.86
+          "seconds": 7.046
         },
         {
           "source_id": "contract-06",
@@ -1060,7 +1060,7 @@
           "issues": {
             "flagged_field": 1
           },
-          "seconds": 6.765
+          "seconds": 6.916
         },
         {
           "source_id": "contract-07",
@@ -1080,7 +1080,7 @@
             "processed": 12
           },
           "issues": {},
-          "seconds": 7.047
+          "seconds": 7.208
         },
         {
           "source_id": "contract-08",
@@ -1102,7 +1102,7 @@
           "issues": {
             "flagged_field": 1
           },
-          "seconds": 6.766
+          "seconds": 6.838
         },
         {
           "source_id": "contract-09",
@@ -1122,7 +1122,7 @@
             "processed": 12
           },
           "issues": {},
-          "seconds": 7.031
+          "seconds": 7.209
         },
         {
           "source_id": "contract-10",
@@ -1142,7 +1142,7 @@
             "processed": 2
           },
           "issues": {},
-          "seconds": 6.906
+          "seconds": 7.047
         },
         {
           "source_id": "narrative-invoice-01",
@@ -1162,7 +1162,7 @@
             "processed": 7
           },
           "issues": {},
-          "seconds": 8.688
+          "seconds": 8.817
         },
         {
           "source_id": "narrative-invoice-02",
@@ -1182,7 +1182,7 @@
             "processed": 2
           },
           "issues": {},
-          "seconds": 8.828
+          "seconds": 8.992
         },
         {
           "source_id": "narrative-invoice-03",
@@ -1202,7 +1202,7 @@
             "processed": 7
           },
           "issues": {},
-          "seconds": 8.797
+          "seconds": 9.058
         },
         {
           "source_id": "narrative-invoice-04",
@@ -1224,7 +1224,7 @@
           "issues": {
             "flagged_field": 1
           },
-          "seconds": 7.156
+          "seconds": 7.356
         },
         {
           "source_id": "narrative-contract-01",
@@ -1244,7 +1244,7 @@
             "processed": 7
           },
           "issues": {},
-          "seconds": 9.187
+          "seconds": 9.364
         },
         {
           "source_id": "narrative-contract-02",
@@ -1266,7 +1266,7 @@
           "issues": {
             "flagged_field": 1
           },
-          "seconds": 8.204
+          "seconds": 8.445
         },
         {
           "source_id": "narrative-contract-03",
@@ -1286,7 +1286,7 @@
             "processed": 7
           },
           "issues": {},
-          "seconds": 9.062
+          "seconds": 9.258
         },
         {
           "source_id": "narrative-contract-04",
@@ -1308,7 +1308,7 @@
           "issues": {
             "flagged_field": 2
           },
-          "seconds": 8.969
+          "seconds": 9.168
         },
         {
           "source_id": "sectioned-invoice-01",
@@ -1331,7 +1331,7 @@
             "sectioned_source": 1,
             "flagged_field": 10
           },
-          "seconds": 44.281
+          "seconds": 45.398
         },
         {
           "source_id": "sectioned-invoice-02",
@@ -1354,7 +1354,7 @@
             "sectioned_source": 1,
             "flagged_field": 10
           },
-          "seconds": 27.094
+          "seconds": 27.843
         },
         {
           "source_id": "sectioned-contract-01",
@@ -1377,7 +1377,7 @@
             "sectioned_source": 1,
             "flagged_field": 10
           },
-          "seconds": 39.859
+          "seconds": 40.672
         },
         {
           "source_id": "sectioned-contract-02",
@@ -1400,7 +1400,7 @@
             "sectioned_source": 1,
             "flagged_field": 10
           },
-          "seconds": 25.969
+          "seconds": 26.354
         }
       ],
       "aggregate_passed": true,

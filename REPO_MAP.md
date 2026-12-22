@@ -1135,6 +1135,8 @@ requirements.txt
 ### simplicitor/editing/change_checks.py
 
 - def _facts(text: str) -> dict[str, set[str]]
+- def _amounts(number: str) -> set[Decimal]: Every amount the text can mean: 2.650 is 2650 in Romanian style and 2.65 in English.
+- def _among(fact: str, kind: str, facts: set[str]) -> bool: Whether the same email, name or amount is already in facts, however it is written.
 - def _names(text: str) -> set[str]: Runs of two or more capitalized words, without a leading article or similar word.
 - def _asked(fact: str, kind: str, instruction: str) -> bool
 - def check_change(originals: list[str], proposal: Proposal, instruction: str) -> tuple[ChangeWarning, ...]: Warn about new emails or numbers nobody asked for, and replaced names still present.
@@ -1225,13 +1227,14 @@ requirements.txt
 - class _LeadingZeroError(ValueError): The proposed number may be an identifier whose zeros must be preserved.
 - class _AmbiguousNumberError(ValueError): One separator before exactly three digits: 7.850 may be thousands or decimals.
 - def validate_field(proposal: FieldProposal, column: ColumnSpec, units: Mapping[str, SourceUnit]) -> FieldResult: Check a proposal, then repair only what its own quote proves.
+- def _check_in_its_place(proposal: FieldProposal, column: ColumnSpec, units: Mapping[str, SourceUnit]) -> FieldResult: Check a proposal, moving a real quote to the one place that contains it.
 - def _relocate(proposal: FieldProposal, units: Mapping[str, SourceUnit]) -> FieldProposal | None: The one unit, or one cell of one table row, that holds this exact quote.
 - def _same_date_in_quote(proposal: FieldProposal, column: ColumnSpec) -> str | None: The quote's only date, when the model's rewritten value can mean the same day.
 - def _check_field(proposal: FieldProposal, column: ColumnSpec, units: Mapping[str, SourceUnit]) -> FieldResult: Check anchor, normalized quote, literal value span, then column conversion.
 - def _has_grounded_match(value: str, quote: str, source: str) -> bool
 - def _at_token_boundaries(text: str, start: int, end: int) -> bool
 - def _number(value: str, column: ColumnSpec) -> Decimal | int
-- def _without_unit(text: str, column: ColumnSpec) -> str: The number in "21 zile" or "7.850 lei"; reject scaled numbers and another time unit.
+- def _without_unit(text: str, column: ColumnSpec) -> str: The number in "21 zile" or "7.850 lei", when the unit cannot change its meaning.
 - def _date(value: str, order: str | None) -> date
 - def failed_fields(columns: tuple[ColumnSpec, ...], issue: str) -> dict[str, FieldResult]: Retain the complete requested column roster when no proposal can be mapped.
 - def parse_fields(response: str, source: SourceDocument, columns: tuple[ColumnSpec, ...]) -> dict[str, FieldResult]: Keep every requested field, including failures and absent proposals.
@@ -1450,6 +1453,8 @@ requirements.txt
 - def test_requested_changes_give_no_warning(outputs, instruction)
 - def test_number_formatting_and_list_labels_are_not_reported()
 - def test_text_moved_between_paragraphs_is_not_reported()
+- def test_the_same_number_written_differently_is_not_reported(old, new, instruction)
+- def test_a_really_different_number_is_still_reported(old, new, instruction, want)
 
 ### tests/editing/test_evaluate_editing.py
 
@@ -1716,6 +1721,9 @@ requirements.txt
 - def test_one_separator_before_three_digits_is_never_guessed(value, column)
 - def test_ordinary_english_numbers_are_unchanged(value, want)
 - def test_separators_follow_the_files_only_when_they_agree(tmp_path, texts, want)
+- def _date_row()
+- def test_a_rewritten_date_quoted_with_its_table_label_is_repaired()
+- def test_a_table_date_the_row_does_not_prove_stays_flagged(value, quote)
 
 ### tests/extraction/test_window.py
 
@@ -2711,7 +2719,7 @@ requirements.txt
 - LICENSE_NOTICE.md: md, 11 lines
 - PRD.md: md, 180 lines
 - README.md: md, 140 lines
-- REVIEW.md: md, 61 lines
+- REVIEW.md: md, 104 lines
 - SECURITY.md: md, 15 lines
 - assets/icons/simplicitor.ico: ico (binary)
 - assets/icons/simplicitor_128.png: png (binary)

@@ -50,7 +50,7 @@
             "processed": 8
           },
           "issues": {},
-          "seconds": 10.39
+          "seconds": 10.461
         },
         {
           "source_id": "contract-marin",
@@ -70,7 +70,7 @@
             "processed": 7
           },
           "issues": {},
-          "seconds": 10.5
+          "seconds": 10.331
         },
         {
           "source_id": "amendment-ionescu",
@@ -92,7 +92,7 @@
           "issues": {
             "flagged_field": 5
           },
-          "seconds": 9.016
+          "seconds": 8.913
         }
       ],
       "aggregate_passed": true,
@@ -156,7 +156,7 @@
             "processed": 8
           },
           "issues": {},
-          "seconds": 9.641
+          "seconds": 9.612
         },
         {
           "source_id": "contract-marin",
@@ -176,7 +176,7 @@
             "processed": 7
           },
           "issues": {},
-          "seconds": 11.937
+          "seconds": 9.412
         },
         {
           "source_id": "amendment-ionescu",
@@ -198,7 +198,7 @@
           "issues": {
             "flagged_field": 5
           },
-          "seconds": 7.235
+          "seconds": 7.19
         }
       ],
       "aggregate_passed": false,

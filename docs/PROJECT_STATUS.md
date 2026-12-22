@@ -1,5 +1,7 @@
 # Simplicitor project status
 
+Updated 2026-12-23: Claude is the builder of the 2.6.0 branch and Codex the reviewer, on Alex's word. Claude's review of Codex's build found that numbers with unlisted units, such as `5 mld lei`, were stored without a review mark. Alex decided that only known units convert ([PRD](../PRD.md#260-help-for-smaller-models)). Commit `b15ce26` applies this, repairs dates quoted with their table label, and stops edit warnings for numbers written differently. All 1,544 collected tests ran: 1,535 passed and 9 build and notice tests failed only because Claude's PC has PySide6 6.11.1; the hosted run uses 6.11.2. The three model checks were repeated on the fixed code with the same scores. Codex reviews next; Alex decides the merge.
+
 Updated 2026-12-22 for the 2.6.0 help-for-smaller-models feature branch. Alex approved the [plan and decisions](superpowers/plans/2026-12-22-release-2.6.0.md) and [four screens](design/2.6.0). Tasks 0 to 6 prepare the release for Claude's independent review and Alex's merge decision. After setting the version to 2.6.0, the full isolated suite passed 1,499 tests in 250.41 seconds. The published Windows release is still v2.5.1.
 
 Updated 2026-10-17 after v2.5.1 was published and verified as Latest from Alex's approved tag commit `8a6310ed07cf8bcfb82dc565228835da46b5a28d`. Alex first checked the S logo and header in the milestone portable app. The tag workflow passed 1,395 source tests, the build and all 58 qualification checks; downloaded hashes, exact tag target and release body are recorded in [v2.5.1 release evidence](releases/v2.5.1.json). [PRD.md](../PRD.md) owns requirements; [architecture](superpowers/specs/2026-10-08-document-architecture-design.md), [UI design](superpowers/specs/2026-10-08-document-workspace-ui-design.md), [Edit for Word design](superpowers/specs/2026-10-13-edit-for-word-design.md) and the [2.5.0 plan](superpowers/plans/2026-10-16-release-2.5.0.md) are the current review set. The [2.2.0 plan](superpowers/plans/2026-10-12-release-2.2.0.md) retains the B3 drop, completed B5 and unexecuted B4; earlier plans retain their execution records.
@@ -157,6 +159,6 @@ The local result and complete log remain in `.venv/worker-teardown-acceptance/ta
 
 ## Next step
 
-Claude reviews the 2.6.0 feature branch using `REVIEW.md`. Alex decides whether to approve the merge, milestone build, and eventual publication. The Apple silicon pilot native trial remains with Alex.
+Codex reviews the 2.6.0 feature branch using `REVIEW.md`. Alex decides whether to approve the merge, milestone build, and eventual publication. The Apple silicon pilot native trial remains with Alex.
 
 Input from Claude's review: in the app, ask to discard after the new file is picked, so cancelling the file picker keeps the current work.
