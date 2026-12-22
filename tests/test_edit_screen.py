@@ -464,7 +464,7 @@ def test_review_lists_unasked_changes_and_names_left_behind(screen, qtbot):
     assert "in paragraph 2" in text and "in the last paragraph" in text
     assert screen._use_btn.isEnabled()
     assert not screen._deletion_notice.isVisible()
-    assert screen._review_note.text().startswith("Removed or replaced text is red")
+    assert screen._review_note.text().startswith("Removed text is red and crossed out in Before.")
 
 
 def test_review_without_warnings_keeps_its_usual_notes(screen, qtbot):

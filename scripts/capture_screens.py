@@ -31,7 +31,7 @@ from app.config.styles import input_styles  # noqa: E402
 from app.config.settings import Settings  # noqa: E402
 from app.config.defaults import (  # noqa: E402
     APP_FONT_FAMILY, FONT_SIZE_BODY_PT,
-    BACKGROUND_COLOR,
+    BACKGROUND_COLOR, CREATE_TOO_LONG_MESSAGE,
 )
 import app.main_window as main_window  # noqa: E402
 from app.main_window import MainWindow  # noqa: E402
@@ -39,6 +39,7 @@ from app.widgets.elided_label import ElidedLabel  # noqa: E402
 from extraction.models import Candidate, ColumnSpec, Issue, ReviewCell
 from extraction.source_readers import read_sources  # noqa: E402
 from editing import reading_view  # noqa: E402
+from editing.change_checks import check_change  # noqa: E402
 from editing.models import Proposal, ProposedParagraph  # noqa: E402
 from editing.package import open_document  # noqa: E402
 from editing.patch import build_candidate  # noqa: E402
@@ -54,6 +55,7 @@ def _offline_client(*args, **kwargs):
     client.get_models = lambda **kw: ["qwen3:8b"]
     client.get_running_model = lambda **kw: "qwen3:8b"
     client.get_model_params = lambda *a, **k: 8_000_000_000
+    client.is_on_card = lambda *a, **k: None
     return client
 
 
@@ -70,6 +72,7 @@ STATE_NAMES = (
     "5b-edit-selected", "5c-edit-review", "5d-edit-saved", "6-saved-file",
     "7-settings", "7b-built-in-template", "8-disconnected", "8b-create-error",
     "8c-edit-no-model", "8d-edit-busy", "9-edit-deletion-review", "9b-edit-save",
+    "10a-corrected-value", "10b-edit-warnings", "10c-create-too-long", "10d-model-too-big",
 )
 
 
@@ -425,6 +428,89 @@ def main(out: Path, size: tuple[int, int] = (1280, 800), state: str | None = Non
         shot("9-edit-deletion-review.png", actions=(edit._use_btn, edit._try_btn, edit._cancel_review_btn))
         edit._use_btn.click()
         shot("9b-edit-save.png", actions=(edit._save_btn,))
+        edit.reset()
+        window._show_mode("create")
+        romanian = ROOT / "tests" / "extraction" / "fixtures_ro"
+        screen.set_route("pull")
+        screen._prompt_edit.setPlainText("Employee, start date, gross salary and leave days")
+        screen.set_paths((romanian / "contract-ionescu.docx", romanian / "contract-marin.docx",
+                          romanian / "amendment-ionescu.docx"))
+        documents = read_sources(screen._paths)
+        screen.show_inspection(documents)
+
+        def value(row, column, field, saved, kind, literal, quote, corrected="", fmt="General"):
+            unit = next(u for u in documents[row].units if quote in u.text)
+            return ReviewCell(row + 2, column, saved, kind, ({
+                "Data cell": f"{'ABCDEF'[column - 1]}{row + 2}", "Record": documents[row].source_id,
+                "File": documents[row].label, "Field": field, "Value": literal, "Quote": quote,
+                "Anchor": unit.anchor, "Status": "verified", "Issue": "",
+                "Corrected from": corrected},), fmt)
+
+        missing_leave = ReviewCell(4, 6, None, "n", ({
+            "Data cell": "F4", "Record": documents[2].source_id, "File": documents[2].label,
+            "Field": "Leave days", "Value": None, "Quote": "", "Anchor": "",
+            "Status": "flagged", "Issue": "missing_value", "Corrected from": ""},), "General")
+        issues = (Issue("flagged_field", documents[2].source_id, "F4", "A field needs review before saving."),)
+        screen.show_candidate(Candidate("job", PROFILE / "candidate.xlsx", screen._paths, issues), (
+            value(0, 3, "Employee", "Ionescu Ștefan-Țepeș", "s", "Ionescu Ștefan-Țepeș",
+                  "salariatul Ionescu Ștefan-Țepeș"),
+            value(0, 4, "Start date", datetime(2026, 3, 1), "d", "1 martie 2026",
+                  "la data de 1 martie 2026", "01.03.2026", "yyyy-mm-dd"),
+            value(0, 5, "Gross salary", 7850.0, "n", "7.850 lei", "7.850 lei", fmt="0.00"),
+            value(0, 6, "Leave days", 21, "n", "21 zile lucrătoare", "21 zile lucrătoare", fmt="0"),
+            value(1, 3, "Employee", "Marin Ăstrid-Ioana", "s", "Marin Ăstrid-Ioana",
+                  "Marin Ăstrid-Ioana"),
+            value(1, 4, "Start date", datetime(2026, 3, 16), "d", "16.03.2026",
+                  "de la 16.03.2026", fmt="yyyy-mm-dd"),
+            value(1, 5, "Gross salary", 9432.5, "n", "9.432,50 RON", "9.432,50 RON", fmt="0.00"),
+            value(1, 6, "Leave days", 24, "n", "24 de zile lucrătoare", "24 de zile lucrătoare", fmt="0"),
+            value(2, 3, "Employee", "Ionescu Ștefan-Țepeș", "s", "Ionescu Ștefan-Țepeș",
+                  "Ionescu Ștefan-Țepeș"),
+            value(2, 4, "Start date", datetime(2026, 9, 1), "d", "1 septembrie 2026",
+                  "data de 1 septembrie 2026", "01.09.2026", "yyyy-mm-dd"),
+            value(2, 5, "Gross salary", 8900.0, "n", "8.900 lei", "8.900 lei", fmt="0.00"),
+            missing_leave))
+        screen._grid.setCurrentCell(0, 2)
+        screen._grid.clearSelection()
+        assert screen._ack_checkbox.isVisible() and not screen._save_btn.isEnabled()
+        shot("10a-corrected-value.png", actions=(screen._save_btn,))
+        screen.set_route("write")
+        screen._prompt_edit.setPlainText("Create a monthly budget tracker")
+        screen.set_file_type("Excel (.xlsx)")
+        screen.show_status(CREATE_TOO_LONG_MESSAGE, True)
+        shot("10c-create-too-long.png")
+        screen.clear_status()
+        window._on_card_fit_ready(window._current_model, False)
+        shot("10d-model-too-big.png")
+        window._on_card_fit_ready(window._current_model, True)
+        window._show_mode("edit")
+        from docx import Document
+        agreement_path = PROFILE / "agreement.docx"
+        agreement = Document()
+        originals = ["Northwind Services Ltd will maintain the network and answer support requests on working days.",
+                     "Notices go to Helen Marsh, helen.marsh@northwind.example.",
+                     "Signed for Northwind Services Ltd by Helen Marsh."]
+        for paragraph in originals:
+            agreement.add_paragraph(paragraph)
+        agreement.save(agreement_path)
+        agreement_opened = open_document(agreement_path)
+        edit.show_opened(agreement_opened, reading_view.build(agreement_opened))
+        edit.select_paragraph(0)
+        edit.select_paragraph(2, shift=True)
+        edit._edit_part_btn.click()
+        instruction = "The supplier is now called Harbour Services Ltd."
+        edit._description.setPlainText(instruction)
+        proposal = Proposal((ProposedParagraph(0, originals[0].replace("Northwind", "Harbour")),
+                             ProposedParagraph(1, originals[1].replace("northwind", "harbour")),
+                             ProposedParagraph(2, originals[2])))
+        edited = build_candidate(agreement_opened, 0, 2, proposal)
+        before = reading_view.paragraphs(agreement_opened.data, 0, 3)
+        after = reading_view.paragraphs(edited.data, 0, edited.after_count)
+        reviewed = replace(
+            reading_view.with_review_deletions(edited, before, after, (0, 1, 2)),
+            warnings=check_change(originals, proposal, instruction))
+        edit.show_proposal(reviewed, before, after)
+        shot("10b-edit-warnings.png", actions=(edit._use_btn, edit._try_btn, edit._cancel_review_btn))
         print(f"Saved {len(checks)} synthetic screenshots")
     finally:
         # Drop staged unsaved UI data; never enter a discard dialog in a capture.

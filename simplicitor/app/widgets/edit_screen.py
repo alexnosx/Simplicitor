@@ -696,7 +696,8 @@ class EditScreen(QWidget):
         self._change_warnings.setVisible(bool(lines))
         # With warnings, move the color legend below so the buttons stay visible.
         legend_below = bool(lines) and any(candidate.before_deletions) and not notices
-        self._review_note.setText((DELETION_LEGEND + " " if legend_below else "") + REVIEW_NOTE)
+        self._review_note.setText(("Removed text is red and crossed out in Before. "
+                                   if legend_below else "") + REVIEW_NOTE)
         if any(candidate.before_deletions):
             if not legend_below:
                 notices.append(DELETION_LEGEND)
