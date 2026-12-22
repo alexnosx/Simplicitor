@@ -7,6 +7,7 @@ from PySide6.QtCore import QCoreApplication, QObject, QThread, Signal
 
 from app.parsers.llm_response_parser import ParseError
 from app.services.file_manipulator import ManipulationError
+from app.config.defaults import CREATE_TOO_LONG_MESSAGE
 from app.services.ollama_client import (
     OllamaClient,
     OllamaConnectionError,
@@ -81,7 +82,7 @@ class TemplateGenerateWorker(QObject):
                 terminal = (
                     self.failed,
                     (
-                        "The AI engine timed out. It may be busy; please try again.",
+                        CREATE_TOO_LONG_MESSAGE,
                     ),
                 )
                 return

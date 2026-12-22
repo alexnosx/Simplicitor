@@ -7,7 +7,10 @@ from pathlib import Path
 from PySide6.QtCore import QCoreApplication, QObject, QThread, Signal
 
 from app.services.file_generator import FileGenerator, FileGenerationError
-from app.services.ollama_client import OllamaClient, OllamaConnectionError, OllamaGenerationError
+from app.config.defaults import CREATE_NUM_CTX, CREATE_TIMEOUT_S, CREATE_TOO_LONG_MESSAGE
+from app.services.ollama_client import (
+    OllamaClient, OllamaConnectionError, OllamaGenerationError, OllamaTimeoutError,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +64,11 @@ class GenerateWorker(QObject):
         self.model = model
         self._client = client
 
+    def _ask(self, prompt: str, system_prompt: str) -> str:
+        """One request with thinking off and a window large enough for a long document."""
+        return self._client.generate(self.model, prompt, system_prompt, timeout=CREATE_TIMEOUT_S,
+                                     options={"num_ctx": CREATE_NUM_CTX}, think=False)
+
     def run(self) -> None:
         """Execute the generation pipeline. Called by QThread via started signal.
 
@@ -97,12 +105,14 @@ class GenerateWorker(QObject):
                 )
                 return
 
-            # Call Ollama without a format constraint: Qwen3 and other thinking models return empty
-            # responses when Ollama's json mode is active (the two features conflict). Instead we
-            # rely on the system prompt's JSON-only instruction and .clean()'s extraction logic.
+            # No format constraint: the system prompt asks for JSON only and .clean() extracts it.
             start = time.monotonic()
             try:
-                llm_response = self._client.generate(self.model, self.prompt, system_prompt)
+                llm_response = self._ask(self.prompt, system_prompt)
+            except OllamaTimeoutError:  # subclass of OllamaConnectionError: catch first
+                logger.error("Ollama timed out during generation")
+                terminal = (self.failed, (CREATE_TOO_LONG_MESSAGE,))
+                return
             except OllamaConnectionError as exc:
                 logger.error("Ollama connection lost during generation: %s", type(exc).__name__)
                 terminal = (
@@ -144,12 +154,16 @@ class GenerateWorker(QObject):
                 simplified = f"Generate a simple {self.file_type} document about: {self.prompt[:200]}"
                 retry_start = time.monotonic()
                 try:
-                    llm_response2 = self._client.generate(self.model, simplified, system_prompt)
+                    llm_response2 = self._ask(simplified, system_prompt)
                     logger.info(
                         "LLM retry generation complete: model=%s duration=%.1fs response_chars=%d",
                         self.model, time.monotonic() - retry_start, len(llm_response2),
                     )
                     result_path = FileGenerator().generate(self.file_type, llm_response2, output_path)
+                except OllamaTimeoutError:
+                    logger.error("Retry timed out")
+                    terminal = (self.failed, (CREATE_TOO_LONG_MESSAGE,))
+                    return
                 except (OllamaConnectionError, OllamaGenerationError) as retry_exc:
                     logger.error("Retry Ollama call failed: %s", type(retry_exc).__name__)
                     terminal = (

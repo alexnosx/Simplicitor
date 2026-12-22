@@ -5,7 +5,9 @@ import pytest
 from unittest.mock import MagicMock, patch
 from pathlib import Path
 from app.workers.generate_worker import GenerateWorker
-from app.services.ollama_client import OllamaConnectionError, OllamaGenerationError
+from app.services.ollama_client import (
+    OllamaConnectionError, OllamaGenerationError, OllamaTimeoutError,
+)
 
 
 def make_worker(
@@ -192,3 +194,23 @@ def test_pdf_route_logs_contain_no_file_name(qtbot, tmp_path, caplog, monkeypatc
     with qtbot.waitSignal(worker.failed, timeout=10000):
         worker.run()
     assert "Jane" not in caplog.text and str(tmp_path) not in caplog.text
+
+
+def test_generate_worker_sends_its_own_window_and_turns_thinking_off(tmp_path):
+    client = MagicMock()
+    client.generate.return_value = '{"title": "T", "sections": []}'
+    GenerateWorker("Word (.docx)", str(tmp_path / "out.docx"), "prompt", "gemma4:12b", client).run()
+    kwargs = client.generate.call_args.kwargs
+    assert kwargs == {"timeout": 300, "options": {"num_ctx": 16384}, "think": False}
+
+
+@pytest.mark.parametrize("replies", [
+    [OllamaTimeoutError("read timeout=300")], ["not JSON", OllamaTimeoutError("read timeout=300")]])
+def test_generate_worker_reports_a_timeout_honestly(qtbot, tmp_path, replies):
+    client = MagicMock()
+    client.generate.side_effect = replies
+    worker = GenerateWorker("Word (.docx)", str(tmp_path / "out.docx"), "prompt", "llama3", client)
+    with qtbot.waitSignal(worker.failed, timeout=5000) as blocker:
+        worker.run()
+    assert blocker.args[0] == ("The AI took too long to write this document. "
+                               "Try again, or ask for a shorter one.")

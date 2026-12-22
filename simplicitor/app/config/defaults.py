@@ -43,7 +43,11 @@ OLLAMA_POLL_INTERVAL_MS = 5000
 OLLAMA_POLL_TIMEOUT_S = 3            # connectivity probe + poll-loop discovery calls; must stay under the poll interval
 OLLAMA_TIMEOUT_S = 60
 OLLAMA_MANIPULATION_TIMEOUT_S = 120  # manipulation sends file content → needs more time
-OLLAMA_TEMPLATE_TIMEOUT_S = 180      # templated path: heavier prompt + larger expected output (slow local models)
+OLLAMA_TEMPLATE_TIMEOUT_S = 300      # templated path: heavier prompt + larger expected output (slow local models)
+CREATE_TIMEOUT_S = 300               # writing a new document on a slower graphics card
+CREATE_NUM_CTX = 16384               # Ollama's own default is 4096 on cards under 24 GB
+CREATE_TOO_LONG_MESSAGE = ("The AI took too long to write this document. "
+                           "Try again, or ask for a shorter one.")
 OLLAMA_REPAIR_MAX_TOKENS = 8192      # max_tokens budget for templated attempt 1 and truncation-bump repair
 SMALL_MODEL_PARAM_THRESHOLD = 7_000_000_000
 LEGACY_EDIT_DISABLED_MESSAGE = (
