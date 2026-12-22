@@ -36,7 +36,7 @@ _COLUMN_SCHEMA = {
 _UNVERIFIED_PROPOSAL_ISSUES = frozenset({
     "unknown_anchor", "quote_not_in_source", "value_not_verbatim",
     "invalid_value_type", "conversion_failed",
-    "leading_zero", "ambiguous_number", "unverified_proposal",
+    "leading_zero", "ambiguous_number", "number_context", "unverified_proposal",
 })
 
 

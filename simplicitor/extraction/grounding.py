@@ -46,12 +46,33 @@ _NEUTRAL = frozenset(
     "de a per pe each fiecare working business calendar consecutive written notice leave "
     "lucrătoare lucratoare calendaristice preaviz concediu "
     "brut brută net netă gross".split())
+# Words and signs that change the amount when they stand beside a number.
+_SCALES = {
+    "percent": {"%", "percent", "percentage", "pct", "cent", "procent", "procente", "procentual"},
+    "per mille": {"‰", "promile", "permille"},
+    "basis point": {"bp", "bps", "basis"},
+    "subunit": {"cents", "pence", "ban", "bani"},
+    "ten": {"tens", "zeci"},
+    "dozen": {"dozen", "dozens", "duzină", "duzini"},
+    "hundred": {"hundred", "hundreds", "sută", "sute"},
+    "thousand": {"k", "tsd", "thousand", "thousands", "mie", "mii"},
+    "million": {"m", "mm", "mn", "mln", "mio", "mil", "million", "millions", "milion", "milioane"},
+    "billion": {"bn", "bln", "mld", "mrd", "billion", "billions", "miliard", "miliarde"},
+    "trillion": {"tn", "trn", "trillion", "trillions", "trilion", "trilioane"},
+    "lakh": {"lakh", "lakhs"}, "crore": {"crore", "crores"},
+    "fraction": {"tenths", "hundredth", "hundredths", "thousandth", "thousandths"},
+}
+_METRES_OR_MILLIONS = {"m", "mm"}  # Millions only beside a currency.
 # A qualifier in the value must not contradict the one the column names.
 _OPPOSITES = (({"gross", "brut", "brută"}, {"net", "netă"}),
               ({"working", "business", "lucrătoare", "lucratoare"}, {"calendar", "calendaristice"}))
 _CURRENCY = "|".join(
     "AED ALL AUD BAM BGN BRL CAD CHF CNY CZK DKK EGP EUR GBP HKD HUF ILS INR ISK JPY KRW MDL MKD "
     "MXN NOK NZD PLN RON RSD SAR SEK SGD THB TRY UAH USD ZAR".split())
+_MONEY_BEFORE = re.compile(rf"(?:[£$€¥]|\b(?:{_CURRENCY}|lei|euro))\s?$")
+_MINUS_BEFORE = re.compile(rf"[-−–](?:[£$€¥]|(?:{_CURRENCY})\s?)?$")
+_MINUS_AFTER = re.compile(r"[-−–](?!\w)")
+_WORD_BESIDE = re.compile(r"[\s()/'’-]*([^\W\d_]+|[%‰])")
 _UNIT = re.compile(r"[^\W\d_]+(?:[\s/.,()'’-]+[^\W\d_]+)*[.)'’]*")
 _MIN_QUOTE_TO_RELOCATE = 6
 _WRONG_PLACE = ("unknown_anchor", "quote_not_in_source")
@@ -188,6 +209,8 @@ def _check_field(
             value = proposal.value
         elif column.kind in ("integer", "decimal"):
             value = _number(proposal.value, column)
+            if _changed_by_its_context(proposal, column, unit.text):
+                return FieldResult(proposal, None, True, ("number_context",))
         elif column.kind == "date":
             value = _date(proposal.value, column.date_order)
         else:
@@ -202,18 +225,70 @@ def _check_field(
 
 
 def _has_grounded_match(value: str, quote: str, source: str) -> bool:
+    return bool(_grounded_spans(value, quote, source))
+
+
+def _grounded_spans(value: str, quote: str, source: str) -> list[tuple[int, int]]:
+    """Where the value stands as whole tokens, in the source with single spaces."""
     # Literal containment was checked first. Normalize whitespace only to locate
     # that same quote/value span in the reader's text and inspect its real edges.
     value, quote, source = (" ".join(text.split()) for text in (value, quote, source))
     if not value:
-        return False
+        return []
+    spans = []
     for quote_match in re.finditer(re.escape(quote), source):
         for value_match in re.finditer(re.escape(value), quote):
             start, end = value_match.span()
             if (_at_token_boundaries(quote, start, end)
                     and _at_token_boundaries(source, quote_match.start() + start,
                                              quote_match.start() + end)):
+                spans.append((quote_match.start() + start, quote_match.start() + end))
+    return spans
+
+
+def _column_words(column: ColumnSpec) -> set[str]:
+    return set(re.findall(r"[^\W\d_]+|[%‰]", f"{column.label} {column.description}".casefold()))
+
+
+def _changed_by_its_context(proposal: FieldProposal, column: ColumnSpec, source: str) -> bool:
+    """Whether the source has a minus sign, scale or other time unit beside the number.
+
+    Models often return the bare number from "5 mld lei" or "-45 lei". A scale or a time unit
+    that the column itself names is expected, so it does not count.
+    """
+    text = " ".join(source.split())
+    described = _column_words(column)
+    return any(
+        _MINUS_BEFORE.search(text[:start]) or _MINUS_AFTER.match(text[end:])
+        or _unit_beside_differs(text, start, end, described)
+        for start, end in _grounded_spans(proposal.value, proposal.quote, source))
+
+
+def _unit_beside_differs(text: str, start: int, end: int, described: set[str]) -> bool:
+    named = {name for name, forms in _TIME_IN_COLUMN.items() if forms & described}
+    money = bool(_MONEY_BEFORE.search(text[:start]) or re.search(rf"[£$€¥]|{_CURRENCY}|lei", text[start:end]))
+    timed = False
+    at = end
+    while (match := _WORD_BESIDE.match(text, at)) is not None:
+        word, bracketed = match[1].casefold(), text.rfind("(", end, match.start(1)) > text.rfind(")", end, match.start(1))
+        at = match.end()
+        scale = next((name for name, forms in _SCALES.items() if word in forms), None)
+        if word in _METRES_OR_MILLIONS and not money:
+            following = _WORD_BESIDE.match(text, at)
+            if following is None or following[1].casefold() not in _MONEY:
+                scale = None
+        if scale is not None:
+            return not _SCALES[scale] & described
+        unit = next((name for name, forms in _TIME_UNITS.items() if word in forms), None)
+        if unit is not None:
+            # After "8 ore", "pe zi" matters only to a column that names a rate.
+            if named and unit not in named and (not timed or len(named) > 1):
                 return True
+            timed = True
+        elif word in _MONEY:
+            money = True
+        elif word not in _NEUTRAL and word != "la" and not bracketed:
+            return False
     return False
 
 
@@ -269,7 +344,7 @@ def _without_unit(text: str, column: ColumnSpec) -> str:
     if (words - _MONEY - _NEUTRAL - set().union(*_TIME_UNITS.values())
             or not (units or words & _MONEY)):
         raise ValueError("unknown_unit")
-    described = set(re.findall(r"[^\W\d_]+", f"{column.label} {column.description}".casefold()))
+    described = _column_words(column)
     if any(not _TIME_IN_COLUMN[unit] & described for unit in units):
         raise ValueError("different_time_unit")
     for pair in _OPPOSITES:

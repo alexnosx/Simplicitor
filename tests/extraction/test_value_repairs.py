@@ -249,3 +249,46 @@ def test_a_quote_found_in_a_cell_and_across_another_row_is_not_relocated(value):
             _unit("Start date 1 March 2026", "one#t:0:r:2:c:0", "cell", "row2"))
     result = _check(value, "Start date 1 March 2026", DATE, *rows, anchor="one#t:0:r:1:c:1")
     assert result.flagged and result.data_value == value
+
+
+@pytest.mark.parametrize("value,source,label", [
+    ("5", "Valoarea este de 5 mld lei.", "Valoare"), ("5", "It is worth 5 million USD.", "Value"),
+    ("5 EUR", "It is worth 5 EUR million.", "Value"), ("USD 5", "It is worth USD 5 bn.", "Value"),
+    ("5", "It is worth £5 m today.", "Value"), ("5", "Valoarea: 5 (mii lei)", "Valoare"),
+    ("5", "Sunt 5 zeci de mii.", "Valoare"), ("5", "It costs 5 k.", "Value"),
+    ("5", "The rate is 5 % per year.", "Amount"), ("5", "The rate is 5% per year.", "Amount"),
+    ("5", "The rate is 5 per cent.", "Amount"), ("10", "Penalitate de 10 la sută.", "Suma"),
+    ("25", "A margin of 25 basis points.", "Margin"), ("50", "Costă 50 bani.", "Preț în lei"),
+    ("45", "Rest de plată: -45 lei.", "Suma"), ("45", "Balance: -USD 45.", "Amount"),
+    ("45", "Balance: \u221245.", "Amount"), ("45", "Balance: 45- in credit.", "Amount"),
+    ("1", "Preaviz de 1 lună.", "Zile preaviz"), ("2", "Notice of 2 (two) months.", "Notice days"),
+    ("8", "Program de 8 ore/zi.", "Ore pe săptămână"), ("8", "Program de 8 ore pe zi.", "Ore pe săptămână"),
+    ("50 lei", "Tariful este de 50 lei/oră.", "Salariu lunar"),
+])
+def test_text_beside_a_number_that_changes_it_keeps_the_mark(value, source, label):
+    result = _check(value, source, _number(label))
+    assert result.flagged and result.issues == ("number_context",) and result.data_value == value
+
+
+def test_the_source_decides_even_when_the_quote_is_cut_short():
+    unit = _unit("Valoarea contractului este de 5 mld lei.")
+    assert _check("5", "contractului este de 5", _number("Valoare"), unit).issues == ("number_context",)
+
+
+@pytest.mark.parametrize("value,source,label,want", [
+    ("30", "Notice of 30 (thirty) days applies.", "Notice days", 30),
+    ("30", "A 30-day notice period.", "Notice days", 30),
+    ("20", "Preaviz de 20 de zile lucrătoare.", "Zile preaviz", 20),
+    ("20", "Preaviz de 20 zile.", "Preaviz", 20),
+    ("40", "Program de 8 ore/zi, 40 ore/săptămână.", "Ore pe săptămână", 40),
+    ("21", "Concediu de 21 zile lucrătoare pe an.", "Zile concediu", 21),
+    ("7.850", "Salariul este de 7.850 lei pe lună.", "Salariu lunar", 7850),
+    ("7.850 lei", "Salariul: 7.850 lei. Data plății este 10 a lunii.", "Salariu", 7850),
+    ("45", "Suma - 45 lei.", "Suma", 45), ("45", "Total: 45, din care 5% TVA.", "Suma", 45),
+    ("5", "Dobânda este de 5 % pe an.", "Dobândă (%)", 5), ("5", "Interest of 5 percent.", "Interest percent", 5),
+    ("5", "Venituri de 5 mii lei.", "Venituri (mii lei)", 5), ("5", "Length: 5 m.", "Length", 5),
+    ("-45", "Rest de plată: -45 lei.", "Suma", -45),
+])
+def test_ordinary_text_beside_a_number_adds_no_mark(value, source, label, want):
+    result = _check(value, source, _number(label))
+    assert not result.flagged and result.typed_value == Decimal(want)
