@@ -12,6 +12,7 @@ from extraction.pipeline import (
     ExtractionCancelled, ExtractionError, extract, number_separators, propose_columns,
 )
 from extraction.source_readers import SourceReadError, read_sources
+from extraction.window import fit_window
 from extraction.xlsx_writer import read_candidate, write_candidate
 
 
@@ -91,8 +92,12 @@ class ExtractionWorker(QObject):
             elif self.action == "extract":
                 if self._job_dir is None:
                     raise ValueError("Missing job directory.")
+                self.progress.emit("Preparing the local model...")
+                profile = fit_window(documents, self.setup.columns, self.setup.request,
+                                     self.setup.profile, self._client, self._cancel)
+                self._check_cancel()
                 result = extract(documents, self.setup.columns, self.setup.request,
-                                 self.setup.profile, self._client, self._cancel,
+                                 profile, self._client, self._cancel,
                                  self._report_source_progress)
                 self._check_cancel()
                 self.progress.emit("Writing and checking the workbook...")

@@ -35,6 +35,7 @@ from extraction.source_readers import SourceReadError, read_source
 from app.services.ollama_client import OllamaClient
 from extraction.pipeline import ExtractionError, extract
 from extraction.sectioning import make_sections
+from extraction.window import fit_window
 from extraction.xlsx_writer import read_candidate, write_candidate
 
 from extraction.request_format import SYSTEM_PROMPT, build_extraction_prompt
@@ -194,6 +195,8 @@ def _full_pipeline(
     client: OllamaClient, path: Path, metrics: dict,
 ) -> dict[str, ScoredField]:
     """Use production planning/extraction and score only reopened workbook values/flags."""
+    profile = fit_window((source,), columns, "", profile, client, Event())
+    metrics["window"] = profile.options["num_ctx"]
     planned = make_sections((source,), profile, columns=columns)
     route = "whole_file" if len(planned) == 1 and not planned[0].excluded else "sectioned"
     metrics["path"] = route

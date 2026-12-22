@@ -10,6 +10,9 @@ from tests.extraction.test_evaluation import _pipeline_fixture
 
 class SourceClient:
     """Stand in for Ollama using only source units and requested field IDs."""
+    def get_context_length(self, _model):
+        return 0  # Keep the standard window, so long files are read in sections.
+
 
     def __init__(self, *_args):
         pass

@@ -13,7 +13,7 @@ _BANNER_TEXT = EXTRACTION_MODEL_WARNING
 
 
 class CapabilityBanner(QWidget):
-    """Dismissible recommendation for a selected model below 8B or of unknown size.
+    """Dismissible recommendation: a model below 8B or of unknown size, or too big for the card.
 
     Signals:
         dismissed: emitted when the user clicks the X button.
@@ -82,10 +82,15 @@ class CapabilityBanner(QWidget):
 
     # ── Public API ────────────────────────────────────────────────────────────
 
-    def show_banner(self) -> None:
-        """Make the banner visible and reset the dismissed state."""
+    def show_banner(self, text: str = EXTRACTION_MODEL_WARNING) -> None:
+        """Show this recommendation and reset the dismissed state."""
+        self._info_label.setText(text)
         self._user_dismissed = False
         self.show()
+
+    def text(self) -> str:
+        """The recommendation currently set, whether or not it is visible."""
+        return self._info_label.text()
 
     def hide_banner(self) -> None:
         """Hide the banner (does not mark as user-dismissed)."""

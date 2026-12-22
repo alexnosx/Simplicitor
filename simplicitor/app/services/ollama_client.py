@@ -200,6 +200,43 @@ class OllamaClient:
 
         return 0
 
+    def get_context_length(self, model_name: str, timeout: int = OLLAMA_TIMEOUT_S) -> int:
+        """Return the longest window the model supports, or 0 when unknown. Never raises."""
+        try:
+            info = self.get_model_info(model_name, timeout=timeout)["model_info"]
+            return int(info[f"{info['general.architecture']}.context_length"])
+        except (OllamaConnectionError, KeyError, TypeError, ValueError):
+            return 0
+
+    def is_on_card(self, model_name: str, timeout: int = OLLAMA_TIMEOUT_S) -> bool | None:
+        """Whether the loaded model is entirely in graphics memory; None when not loaded."""
+        try:
+            response = requests.get(f"{self._base_url}{OLLAMA_PS_ENDPOINT}", timeout=timeout)
+            response.raise_for_status()
+            for entry in response.json()["models"]:
+                if entry["name"] in (model_name, f"{model_name}:latest"):
+                    return int(entry["size_vram"]) >= int(entry["size"]) > 0
+        except (requests.RequestException, KeyError, TypeError, ValueError):
+            pass
+        return None
+
+    def load_on_card(self, model_name: str, num_ctx: int, timeout: int | None = None) -> bool:
+        """Load the model with this window and report whether it fits on the card. Never raises.
+
+        A request without a prompt loads the model and generates nothing.
+        """
+        try:
+            response = requests.post(
+                f"{self._base_url}{OLLAMA_GENERATE_ENDPOINT}",
+                json={"model": model_name, "stream": False, "options": {"num_ctx": num_ctx}},
+                timeout=timeout if timeout is not None else OLLAMA_MANIPULATION_TIMEOUT_S,
+            )
+            if response.status_code != 200:
+                return False
+        except requests.RequestException:
+            return False
+        return self.is_on_card(model_name) is True
+
     # ------------------------------------------------------------------
     # Generation
     # ------------------------------------------------------------------

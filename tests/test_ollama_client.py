@@ -536,6 +536,54 @@ class TestChatCompletion:
 
 
 # ---------------------------------------------------------------------------
+# Window and graphics-card fit
+# ---------------------------------------------------------------------------
+
+class TestCardFit:
+    @patch("app.services.ollama_client.requests.post")
+    def test_context_length_uses_the_models_architecture(self, mock_post: MagicMock) -> None:
+        mock_post.return_value = _mock_response(200, {"model_info": {
+            "general.architecture": "gemma4", "gemma4.context_length": 262144}})
+        assert OllamaClient(BASE_URL).get_context_length("gemma4:12b") == 262144
+
+    @patch("app.services.ollama_client.requests.post")
+    def test_unknown_context_length_is_zero(self, mock_post: MagicMock) -> None:
+        mock_post.return_value = _mock_response(200, {"details": {}})
+        assert OllamaClient(BASE_URL).get_context_length("other") == 0
+        mock_post.side_effect = requests.ConnectionError("refused")
+        assert OllamaClient(BASE_URL).get_context_length("other") == 0
+
+    @pytest.mark.parametrize("entry,want", [
+        ({"name": "m:12b", "size": 100, "size_vram": 100}, True),
+        ({"name": "m:12b", "size": 100, "size_vram": 94}, False),
+        ({"name": "m:12b", "size": 100, "size_vram": 0}, False),
+        ({"name": "other", "size": 100, "size_vram": 100}, None),
+        ({"name": "m:12b"}, None),
+    ])
+    @patch("app.services.ollama_client.requests.get")
+    def test_is_on_card_compares_total_and_graphics_memory(self, mock_get, entry, want) -> None:
+        mock_get.return_value = _mock_response(200, {"models": [entry]})
+        assert OllamaClient(BASE_URL).is_on_card("m:12b") is want
+
+    @patch("app.services.ollama_client.requests.get")
+    @patch("app.services.ollama_client.requests.post")
+    def test_load_on_card_sends_no_prompt(self, mock_post, mock_get) -> None:
+        mock_post.return_value = _mock_response(200, {"done": True, "done_reason": "load"})
+        mock_get.return_value = _mock_response(200, {"models": [
+            {"name": "m:latest", "size": 10, "size_vram": 10}]})
+        assert OllamaClient(BASE_URL).load_on_card("m", 65536)
+        assert mock_post.call_args[1]["json"] == {
+            "model": "m", "stream": False, "options": {"num_ctx": 65536}}
+
+    @patch("app.services.ollama_client.requests.post")
+    def test_load_failures_mean_it_does_not_fit(self, mock_post: MagicMock) -> None:
+        mock_post.return_value = _mock_response(500, {})
+        assert not OllamaClient(BASE_URL).load_on_card("m", 65536)
+        mock_post.side_effect = requests.Timeout("slow")
+        assert not OllamaClient(BASE_URL).load_on_card("m", 65536)
+
+
+# ---------------------------------------------------------------------------
 # Poll timeouts (Q5): discovery calls accept a short per-call timeout
 # ---------------------------------------------------------------------------
 

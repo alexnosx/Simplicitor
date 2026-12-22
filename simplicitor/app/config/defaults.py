@@ -67,9 +67,13 @@ EXTRACTION_SOURCE_FILTER = "Source documents (*.docx *.pdf)"
 EXTRACTION_SAVE_FILTER = "Excel workbook (*.xlsx)"
 EXTRACTION_MODEL_PARAM_THRESHOLD = 8_000_000_000
 EXTRACTION_MODEL_WARNING = "Simplicitor works best with models of 8B parameters or more."
+MODEL_TOO_BIG_WARNING = ("This model doesn't fully fit on your graphics card, so it may be slow. "
+                         "A smaller model will work better.")
 EXTRACTION_NUM_CTX = 16384
 EXTRACTION_NUM_PREDICT = 4096
 EXTRACTION_TIMEOUT_S = 180
+EXTRACTION_LARGER_WINDOWS = (32768, 65536)  # tried only for files the standard window would split
+EXTRACTION_LARGE_WINDOW_TIMEOUT_S = 300
 EXTRACTION_TEMPLATE_TOKEN_RESERVE = 256
 
 # Edit for Word (2.3.0); request settings reuse the extraction values above.

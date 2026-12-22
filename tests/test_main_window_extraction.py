@@ -392,3 +392,47 @@ def test_failure_message_outlives_its_finished_step(window, tmp_path, qtbot):
     qtbot.waitUntil(lambda: window._extraction_thread is None)
     assert not panel._status.isHidden()
     assert panel._status.text().startswith("Could not complete the request")
+
+
+TOO_BIG = ("This model doesn't fully fit on your graphics card, so it may be slow. "
+           "A smaller model will work better.")
+
+
+def test_too_big_model_banner_follows_the_card_and_dismissal(window, qtbot):
+    window._on_ollama_connected(["big", "other"], "big")
+    window._on_model_params_ready("big", 27_000_000_000)
+    banner = window._capability_banner
+    with qtbot.waitSignal(window._card_fit_requested) as request:
+        window._request_card_fit()
+    assert request.args == ["big"]
+    window._on_card_fit_ready("other", False)
+    assert not banner.isVisible()
+    window._on_card_fit_ready("big", False)
+    assert banner.isVisible() and banner.text() == TOO_BIG
+    window._on_card_fit_ready("big", True)
+    assert not banner.isVisible()
+    window._on_card_fit_ready("big", False)
+    banner._dismiss_btn.click()
+    window._on_card_fit_ready("big", False)
+    assert not banner.isVisible()
+
+
+def test_a_fitting_model_keeps_the_small_model_recommendation(window):
+    window._on_ollama_connected(["small"], "small")
+    window._on_model_params_ready("small", 1)
+    window._on_card_fit_ready("small", True)
+    assert window._capability_banner.isVisible()
+    assert window._capability_banner.text() == (
+        "Simplicitor works best with models of 8B parameters or more.")
+
+
+@pytest.mark.parametrize("param_count", [0, 1])
+def test_size_warning_returns_after_the_model_fits_again(window, param_count):
+    window._on_ollama_connected(["small"], "small")
+    window._on_model_params_ready("small", param_count)
+    window._on_card_fit_ready("small", False)
+    assert window._capability_banner.text() == TOO_BIG
+    window._on_card_fit_ready("small", True)
+    assert window._capability_banner.isVisible()
+    assert window._capability_banner.text() == (
+        "Simplicitor works best with models of 8B parameters or more.")
