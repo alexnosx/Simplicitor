@@ -1233,6 +1233,10 @@ requirements.txt
 - def _same_date_in_quote(proposal: FieldProposal, column: ColumnSpec) -> str | None: The quote's only date, when the model's rewritten value can mean the same day.
 - def _check_field(proposal: FieldProposal, column: ColumnSpec, units: Mapping[str, SourceUnit]) -> FieldResult: Check anchor, normalized quote, literal value span, then column conversion.
 - def _has_grounded_match(value: str, quote: str, source: str) -> bool
+- def _grounded_spans(value: str, quote: str, source: str) -> list[tuple[int, int]]: Where the value stands as whole tokens, in the source with single spaces.
+- def _column_words(column: ColumnSpec) -> set[str]
+- def _changed_by_its_context(proposal: FieldProposal, column: ColumnSpec, source: str) -> bool: Whether the source has a minus sign, scale or other time unit beside the number.
+- def _unit_beside_differs(text: str, start: int, end: int, described: set[str]) -> bool
 - def _at_token_boundaries(text: str, start: int, end: int) -> bool
 - def _number(value: str, column: ColumnSpec) -> Decimal | int
 - def _without_unit(text: str, column: ColumnSpec) -> str: The number in "21 zile" or "7.850 lei", when the unit cannot change its meaning.
@@ -1737,6 +1741,9 @@ requirements.txt
 - def test_a_compact_date_range_is_never_repaired_to_one_date(quote)
 - def test_a_range_of_days_is_not_read_as_its_last_day()
 - def test_a_quote_found_in_a_cell_and_across_another_row_is_not_relocated(value)
+- def test_text_beside_a_number_that_changes_it_keeps_the_mark(value, source, label)
+- def test_the_source_decides_even_when_the_quote_is_cut_short()
+- def test_ordinary_text_beside_a_number_adds_no_mark(value, source, label, want)
 
 ### tests/extraction/test_window.py
 
@@ -2730,7 +2737,7 @@ requirements.txt
 - HANDOFF.md: md, 17 lines
 - LICENSE: text, 21 lines
 - LICENSE_NOTICE.md: md, 11 lines
-- PRD.md: md, 180 lines
+- PRD.md: md, 182 lines
 - README.md: md, 140 lines
 - REVIEW.md: md, 187 lines
 - SECURITY.md: md, 15 lines
