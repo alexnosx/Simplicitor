@@ -732,7 +732,8 @@ def test_a_corrected_date_is_green_with_its_full_sentence(qtbot, isolated_profil
     evidence = screen._evidence.toPlainText()
     assert "Full sentence: Durata este <nedeterminată>, activitatea începe la data de 1 martie 2026." in evidence
     assert ("The AI wrote this date as 01.03.2026. Simplicitor used the date from the source text."
-            in evidence) is (status == "verified")
+            in evidence)
+    assert ("Long document: check every value." in evidence) is (status == "flagged")
     assert "Alte clauze" not in evidence
 
 

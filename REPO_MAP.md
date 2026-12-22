@@ -555,6 +555,7 @@ simplicitor/
         grounding.py
         jobs.py
         models.py
+        number_style.py
         pipeline.py
         request_format.py
         sectioning.py
@@ -1135,10 +1136,10 @@ requirements.txt
 ### simplicitor/editing/change_checks.py
 
 - def _facts(text: str) -> dict[str, set[str]]
-- def _amounts(number: str) -> set[Decimal]: Every amount the text can mean: 2.650 is 2650 in Romanian style and 2.65 in English.
-- def _among(fact: str, kind: str, facts: set[str]) -> bool: Whether the same email, name or amount is already in facts, however it is written.
 - def _names(text: str) -> set[str]: Runs of two or more capitalized words, without a leading article or similar word.
-- def _asked(fact: str, kind: str, instruction: str) -> bool
+- def _amount(number: str, decimal: str) -> Decimal | None: The amount in one number style; None when the text is not a plain number in it.
+- def _among(fact: str, kind: str, facts: set[str], decimal: str) -> bool: Whether the same email, name or amount is already in facts.
+- def _asked(fact: str, kind: str, instruction: str, decimal: str) -> bool
 - def check_change(originals: list[str], proposal: Proposal, instruction: str) -> tuple[ChangeWarning, ...]: Warn about new emails or numbers nobody asked for, and replaced names still present.
 
 ### simplicitor/editing/models.py
@@ -1263,6 +1264,10 @@ requirements.txt
 - class ReviewCell: A saved Data cell, with its field and file-coverage Evidence rows.
 - def build_response_schema(columns: tuple[ColumnSpec, ...], record_ids: tuple[str, ...]) -> dict: Constrain structure while keeping every proposed value a literal string.
 
+### simplicitor/extraction/number_style.py
+
+- def separators_in(texts: Iterable[str]) -> tuple[str, str]: Thousands and decimal separators: 7.850,00 only when no text uses 7,850.00.
+
 ### simplicitor/extraction/pipeline.py
 
 - class ExtractionError(ValueError): A sanitized, actionable setup or column-proposal failure.
@@ -1271,7 +1276,7 @@ requirements.txt
 - def _call(prompt: str, system: str, schema: dict, profile: ExtractionProfile, client: OllamaClient, cancel: Event) -> str
 - def propose_columns(request: str, first_source: SourceDocument, profile: ExtractionProfile, client: OllamaClient, cancel: Event) -> tuple[ColumnSpec, ...]: Suggest editable columns from a labelled leading sample of the first source.
 - def ambiguous_date_columns(documents: tuple[SourceDocument, ...], columns: tuple[ColumnSpec, ...]) -> tuple[str, ...]: Return unconfirmed date columns only when sources contain ambiguous numeric dates.
-- def number_separators(documents: tuple[SourceDocument, ...]) -> tuple[str, str]: Thousands and decimal separators to suggest: 7.850,00 only when no file uses 7,850.00.
+- def number_separators(documents: tuple[SourceDocument, ...]) -> tuple[str, str]: Thousands and decimal separators to suggest for new columns.
 - def _merge(previous: FieldResult, current: FieldResult) -> FieldResult
 - def extract(documents: tuple[SourceDocument, ...], columns: tuple[ColumnSpec, ...], request: str, profile: ExtractionProfile, client: OllamaClient, cancel: Event, progress: Callable[[str, str, int, int], None] | None=None) -> ExtractionResult: Extract all confirmed fields, retaining every proposal and source coverage failure.
 
@@ -1455,6 +1460,8 @@ requirements.txt
 - def test_text_moved_between_paragraphs_is_not_reported()
 - def test_the_same_number_written_differently_is_not_reported(old, new, instruction)
 - def test_a_really_different_number_is_still_reported(old, new, instruction, want)
+- def test_an_amount_that_only_looks_alike_is_reported(old, new, instruction, want)
+- def test_marked_list_labels_and_periods_stay_quiet(old, new)
 
 ### tests/editing/test_evaluate_editing.py
 
@@ -1724,6 +1731,12 @@ requirements.txt
 - def _date_row()
 - def test_a_rewritten_date_quoted_with_its_table_label_is_repaired()
 - def test_a_table_date_the_row_does_not_prove_stays_flagged(value, quote)
+- def test_no_marker_or_symbol_gets_around_the_known_units(value)
+- def test_real_currencies_still_convert(value, want)
+- def test_a_qualifier_opposite_to_the_column_stays_flagged(value, label)
+- def test_a_compact_date_range_is_never_repaired_to_one_date(quote)
+- def test_a_range_of_days_is_not_read_as_its_last_day()
+- def test_a_quote_found_in_a_cell_and_across_another_row_is_not_relocated(value)
 
 ### tests/extraction/test_window.py
 
@@ -2719,7 +2732,7 @@ requirements.txt
 - LICENSE_NOTICE.md: md, 11 lines
 - PRD.md: md, 180 lines
 - README.md: md, 140 lines
-- REVIEW.md: md, 104 lines
+- REVIEW.md: md, 187 lines
 - SECURITY.md: md, 15 lines
 - assets/icons/simplicitor.ico: ico (binary)
 - assets/icons/simplicitor_128.png: png (binary)
@@ -2731,7 +2744,7 @@ requirements.txt
 - assets/icons/simplicitor_512.png: png (binary)
 - assets/icons/simplicitor_64.png: png (binary)
 - build.bat: bat, 10 lines
-- docs/PROJECT_STATUS.md: md, 162 lines
+- docs/PROJECT_STATUS.md: md, 164 lines
 - docs/Simplicitor_BugFixes_and_Features.md: md, 81 lines
 - docs/Simplicitor_Implementation_Guide.md: md, 347 lines
 - docs/Simplicitor_PRD_v1.2.docx: docx (binary)

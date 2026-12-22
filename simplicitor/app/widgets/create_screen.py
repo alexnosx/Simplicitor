@@ -1129,9 +1129,10 @@ class CreateScreen(QWidget):
                          if value is None or value == "" else
                          "The value was found in the source text."
                          if entry.get("Status") == "verified" else "Check this value.")
-            if entry.get("Corrected from") and entry.get("Status") == "verified":
-                check = (f"The AI wrote this date as {entry['Corrected from']}. "
-                         "Simplicitor used the date from the source text.")
+            if entry.get("Corrected from"):
+                correction = (f"The AI wrote this date as {entry['Corrected from']}. "
+                              "Simplicitor used the date from the source text.")
+                check = correction if entry.get("Status") == "verified" else f"{check} {correction}"
             lines.append(("Check", escape(check)))
             for title, text in lines:
                 self._evidence.appendHtml(f"<b>{title}:</b> {text}")

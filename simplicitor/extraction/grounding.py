@@ -21,7 +21,7 @@ _MONTHS.update({name: i for i, name in enumerate((
 _MONTHS.update({"ian": 1, "iun": 6, "iul": 7, "noi": 11})
 _MONTH = "|".join(sorted(_MONTHS, key=len, reverse=True))
 _DATE_IN_TEXT = re.compile(
-    r"(?<![\w/.-])(?:[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}|[0-9]{1,2}([/.-])[0-9]{1,2}\1[0-9]{4}"
+    r"(?<!\w)(?:[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}|[0-9]{1,2}([/.-])[0-9]{1,2}\1[0-9]{4}"
     rf"|(?:the )?[0-9]{{1,2}}(?:st|nd|rd|th)?(?: day of)?[ -]+(?:{_MONTH})[ -]+[0-9]{{4}}"
     rf"|(?:{_MONTH}) +[0-9]{{1,2}}(?:st|nd|rd|th)?,? +[0-9]{{4}})(?!\w)", re.IGNORECASE)
 # Accept a number with a unit only when every word is known, so "5 mld" or "5 per cent" is
@@ -46,6 +46,13 @@ _NEUTRAL = frozenset(
     "de a per pe each fiecare working business calendar consecutive written notice leave "
     "lucrătoare lucratoare calendaristice preaviz concediu "
     "brut brută net netă gross".split())
+# A qualifier in the value must not contradict the one the column names.
+_OPPOSITES = (({"gross", "brut", "brută"}, {"net", "netă"}),
+              ({"working", "business", "lucrătoare", "lucratoare"}, {"calendar", "calendaristice"}))
+_CURRENCY = "|".join(
+    "AED ALL AUD BAM BGN BRL CAD CHF CNY CZK DKK EGP EUR GBP HKD HUF ILS INR ISK JPY KRW MDL MKD "
+    "MXN NOK NZD PLN RON RSD SAR SEK SGD THB TRY UAH USD ZAR".split())
+_UNIT = re.compile(r"[^\W\d_]+(?:[\s/.,()'’-]+[^\W\d_]+)*[.)'’]*")
 _MIN_QUOTE_TO_RELOCATE = 6
 _WRONG_PLACE = ("unknown_anchor", "quote_not_in_source")
 
@@ -96,17 +103,20 @@ def _relocate(proposal: FieldProposal, units: Mapping[str, SourceUnit]) -> Field
     quote = " ".join(proposal.quote.split())
     if len(quote) < _MIN_QUOTE_TO_RELOCATE:
         return None
-    found = [u for u in units.values() if quote in " ".join(u.text.split())]
-    if found:
-        return replace(proposal, anchor=found[0].anchor) if len(found) == 1 else None
+    direct = [u for u in units.values() if quote in " ".join(u.text.split())]
     # Small models often quote a table label together with its value from the next cell.
     rows: dict[str, list[SourceUnit]] = {}
     for unit in units.values():
         if unit.kind == "cell":
             rows.setdefault(unit.structural_group, []).append(unit)
     matching = [cells for cells in rows.values()
-                if quote in " ".join(" ".join(c.text.split()) for c in cells)]
-    if len(matching) != 1 or proposal.value not in proposal.quote:
+                if not any(unit in cells for unit in direct)
+                and quote in " ".join(" ".join(c.text.split()) for c in cells)]
+    if len(direct) + len(matching) != 1:
+        return None  # Absent, or in more than one place: the evidence would be a guess.
+    if direct:
+        return replace(proposal, anchor=direct[0].anchor)
+    if proposal.value not in proposal.quote:
         return None
     cells = matching[0]
     texts = [" ".join(cell.text.split()) for cell in cells]
@@ -133,17 +143,21 @@ def _relocate(proposal: FieldProposal, units: Mapping[str, SourceUnit]) -> Field
 
 def _same_date_in_quote(proposal: FieldProposal, column: ColumnSpec) -> str | None:
     """The quote's only date, when the model's rewritten value can mean the same day."""
-    literals = [match.group(0) for match in _DATE_IN_TEXT.finditer(" ".join(proposal.quote.split()))]
-    if len(literals) != 1:
+    quote = " ".join(proposal.quote.split())
+    found = list(_DATE_IN_TEXT.finditer(quote))
+    # A joined date is part of a range, such as 1-15 March 2026 or 1 March 2026-28 February.
+    if (len(found) != 1 or quote[:found[0].start()].endswith(("/", ".", "-", "–", "—"))
+            or re.match(r"\s*[/–—-]\s*\d", quote[found[0].end():])):
         return None
+    literal = found[0].group(0)
     try:
-        actual = _date(literals[0], column.date_order)
+        actual = _date(literal, column.date_order)
     except ValueError:
         return None
     for order in ("DMY", "MDY"):
         try:
             if _date(proposal.value, order) == actual:
-                return literals[0]
+                return literal
         except ValueError:
             continue
     return None
@@ -215,7 +229,7 @@ def _at_token_boundaries(text: str, start: int, end: int) -> bool:
 
 def _number(value: str, column: ColumnSpec) -> Decimal | int:
     text = value.strip()
-    marker = r"(?:[£$€¥]|[A-Z]{3})"
+    marker = rf"(?:[£$€¥]|{_CURRENCY})"
     text = re.sub(rf"^{marker}\s*|\s*{marker}$", "", text, count=1)
     thousands, decimal = column.thousands_separator, column.decimal_separator
     if not decimal or len(decimal) != 1 or decimal == thousands or len(thousands) > 1:
@@ -247,7 +261,7 @@ def _without_unit(text: str, column: ColumnSpec) -> str:
     Every word must be known, and every time unit must be one the column's name or
     description mentions. Anything else raises, so the value stays marked for review.
     """
-    match = re.fullmatch(r"([+-]?[0-9][0-9.,]*)\s+([^\W\d_][^\d]*)", text)
+    match = re.fullmatch(rf"([+-]?[0-9][0-9.,]*)\s+({_UNIT.pattern})", text)
     if not match:
         raise ValueError("invalid_numeric_grammar")
     words = set(re.findall(r"[^\W\d_]+", match[2].casefold()))
@@ -258,6 +272,10 @@ def _without_unit(text: str, column: ColumnSpec) -> str:
     described = set(re.findall(r"[^\W\d_]+", f"{column.label} {column.description}".casefold()))
     if any(not _TIME_IN_COLUMN[unit] & described for unit in units):
         raise ValueError("different_time_unit")
+    for pair in _OPPOSITES:
+        for own, other in (pair, pair[::-1]):
+            if own & words and other & described and not own & described:
+                raise ValueError("opposite_qualifier")
     return match[1]
 
 

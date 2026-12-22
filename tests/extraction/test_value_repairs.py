@@ -201,3 +201,51 @@ def test_a_rewritten_date_quoted_with_its_table_label_is_repaired():
 def test_a_table_date_the_row_does_not_prove_stays_flagged(value, quote):
     result = _check(value, quote, DATE, *_date_row(), anchor="one#t:0:r:1:c:1")
     assert result.flagged and result.data_value == value and result.correction is None
+
+
+@pytest.mark.parametrize("value", [
+    "5 MLD", "5 MIO", "5 BPS", "5 PCT", "MIO 5", "5 TSD", "MLD 5 EUR", "5 lei %", "5 lei ‰",
+    "5 lei + TVA", "5 lei/m²", "5K EUR", "€5 k",
+])
+def test_no_marker_or_symbol_gets_around_the_known_units(value):
+    result = _check(value, value, _number())
+    assert result.flagged and result.data_value == value
+
+
+@pytest.mark.parametrize("value,want", [
+    ("5 RON", 5), ("EUR 5", 5), ("5 CHF", 5), ("HUF 5.000", 5000), ("€5", 5), ("5 lei.", 5),
+    ("5 lei (net)", 5), ("5 EUR/lună", 5),
+])
+def test_real_currencies_still_convert(value, want):
+    assert _check(value, value, _number("Salariu lunar")).typed_value == Decimal(want)
+
+
+@pytest.mark.parametrize("value,label", [
+    ("5 lei net", "Gross salary"), ("5 lei brut", "Salariu net"), ("30 business days", "Notice calendar days"),
+    ("30 zile calendaristice", "Zile lucrătoare de preaviz"),
+])
+def test_a_qualifier_opposite_to_the_column_stays_flagged(value, label):
+    assert _check(value, value, _number(label)).flagged
+
+
+@pytest.mark.parametrize("quote", [
+    "Period: 1 March 2026-28 February 2027", "Period: 2026-03-01-2027-02-28",
+    "Period: 01.03.2026-28.02.2027", "Period: 1 March 2026/28 February 2027",
+    "Period: 1 March 2026-28 February", "Period: 1 March 2026 \u2013 28 February 2027",
+])
+def test_a_compact_date_range_is_never_repaired_to_one_date(quote):
+    for value in ("01-03-2026", "28-02-2027"):
+        assert _check(value, quote, DATE).flagged
+
+
+def test_a_range_of_days_is_not_read_as_its_last_day():
+    assert _check("15.03.2026", "Period: 1-15 March 2026", DATE).flagged
+
+
+@pytest.mark.parametrize("value", ["01.03.2026", "1 March 2026"])
+def test_a_quote_found_in_a_cell_and_across_another_row_is_not_relocated(value):
+    rows = (_unit("Start date", "one#t:0:r:1:c:0", "cell", "row1"),
+            _unit("1 March 2026", "one#t:0:r:1:c:1", "cell", "row1"),
+            _unit("Start date 1 March 2026", "one#t:0:r:2:c:0", "cell", "row2"))
+    result = _check(value, "Start date 1 March 2026", DATE, *rows, anchor="one#t:0:r:1:c:1")
+    assert result.flagged and result.data_value == value
