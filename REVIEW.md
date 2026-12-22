@@ -7,7 +7,7 @@
 4. Commit and push only this file, after each part you finish. Have no other unpushed commits. If the push is refused, pull and try again. Never force.
 5. Do not change the code. No client data in this file.
 
-Version to review: preparation commit (hash recorded in the review-only commit), compared with `ad0a5be` on main.
+Version to review: `6de1b3ea836dbac9c66cbea6bb28ba4e9f563789`, compared with `ad0a5be` on main.
 
 Built: Tasks 0 to 6 of the [approved plan](docs/superpowers/plans/2026-12-22-release-2.6.0.md). Quote-proven repairs and evidence, fitting windows, Create timeouts, Word review warnings, Romanian fixtures, approved screens and 2.6.0 release preparation.
 
@@ -25,7 +25,7 @@ Windows local isolated suite, Python 3.12.14 and PySide6 6.11.2. All five patch 
 | 3 | `7d547a3` | 473 | 1,480 |
 | 4 | `1a4b79a` | 237 | 1,498 |
 | 5 | `9a742b8`, `2efb027` | 38 source captures and all model checks | 1,499 |
-| 6 | Version and notes preparation | | 1,499 |
+| 6 | `6de1b3e` | Version and notes preparation | 1,499 |
 
 The seven-test discrepancy from the plan begins in the supplied Task 1 patch, with nine additional regression cases added by Codex across Tasks 1, 3 and 4. The strengthened cancellation test retains its existing count. Task 1's test-first collection error was the expected missing `number_separators` import.
 
