@@ -24,16 +24,30 @@ _DATE_IN_TEXT = re.compile(
     r"(?<![\w/.-])(?:[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}|[0-9]{1,2}([/.-])[0-9]{1,2}\1[0-9]{4}"
     rf"|(?:the )?[0-9]{{1,2}}(?:st|nd|rd|th)?(?: day of)?[ -]+(?:{_MONTH})[ -]+[0-9]{{4}}"
     rf"|(?:{_MONTH}) +[0-9]{{1,2}}(?:st|nd|rd|th)?,? +[0-9]{{4}})(?!\w)", re.IGNORECASE)
-# "21 days" is 21, but "5 million", "5 mii" and "5 percent" are not 5.
-_SCALE_WORDS = frozenset(
-    "k m mn mln mil bn hundred hundreds thousand thousands million millions billion billions "
-    "mie mii milion milioane miliard miliarde sută sute suta percent procent procente".split())
+# Accept a number with a unit only when every word is known, so "5 mld" or "5 per cent" is
+# never read as 5. Lists of words to refuse always have gaps.
 _TIME_UNITS = {
-    "day": {"day", "days", "zi", "zile"}, "hour": {"hour", "hours", "oră", "ora", "ore"},
+    "hour": {"hour", "hours", "h", "hr", "hrs", "oră", "ora", "ore"},
+    "day": {"day", "days", "zi", "zile"},
     "week": {"week", "weeks", "săptămână", "săptămâni", "saptamana", "saptamani"},
-    "month": {"month", "months", "lună", "luna", "luni"}, "year": {"year", "years", "ani", "anul"},
+    "month": {"month", "months", "lună", "luna", "luni"},
+    "year": {"year", "years", "an", "ani"},
 }
+# Words that let a column name its time unit. "an" is left out: it is also an English article.
+_TIME_IN_COLUMN = {
+    "hour": _TIME_UNITS["hour"] | {"hourly", "orar", "orară"},
+    "day": _TIME_UNITS["day"] | {"daily", "zilnic", "zilnică"},
+    "week": _TIME_UNITS["week"] | {"weekly", "săptămânal", "săptămânală"},
+    "month": _TIME_UNITS["month"] | {"monthly", "lunar", "lunară"},
+    "year": (_TIME_UNITS["year"] - {"an"}) | {"yearly", "annual", "anual", "anuală"},
+}
+_MONEY = frozenset("leu lei ron euro euros eur dollar dollars usd dolar dolari pound pounds gbp".split())
+_NEUTRAL = frozenset(
+    "de a per pe each fiecare working business calendar consecutive written notice leave "
+    "lucrătoare lucratoare calendaristice preaviz concediu "
+    "brut brută net netă gross".split())
 _MIN_QUOTE_TO_RELOCATE = 6
+_WRONG_PLACE = ("unknown_anchor", "quote_not_in_source")
 
 
 class _LeadingZeroError(ValueError):
@@ -53,21 +67,27 @@ def validate_field(
     model rewrote is replaced by the quote's only date when both mean the same day; the
     model's wording is kept in correction. Everything else stays flagged.
     """
-    result = _check_field(proposal, column, units)
-    if not result.flagged or not isinstance(proposal.value, str):
-        return result
-    if result.issues[0] in ("unknown_anchor", "quote_not_in_source"):
-        moved = _relocate(proposal, units)
-        if moved is None:
-            return result
-        proposal = moved
-        result = _check_field(proposal, column, units)
-    if column.kind == "date" and result.issues == ("value_not_verbatim",):
+    result = _check_in_its_place(proposal, column, units)
+    if (result.flagged and column.kind == "date" and isinstance(proposal.value, str)
+            and result.issues[0] in ("value_not_verbatim", *_WRONG_PLACE)):
         literal = _same_date_in_quote(proposal, column)
         if literal is not None:
-            fixed = _check_field(replace(proposal, value=literal), column, units)
+            fixed = _check_in_its_place(replace(proposal, value=literal), column, units)
             if not fixed.flagged:
                 return replace(fixed, correction=proposal.value)
+    return result
+
+
+def _check_in_its_place(
+    proposal: FieldProposal, column: ColumnSpec, units: Mapping[str, SourceUnit]
+) -> FieldResult:
+    """Check a proposal, moving a real quote to the one place that contains it."""
+    result = _check_field(proposal, column, units)
+    if (result.flagged and isinstance(proposal.value, str)
+            and result.issues[0] in _WRONG_PLACE):
+        moved = _relocate(proposal, units)
+        if moved is not None:
+            return _check_field(moved, column, units)
     return result
 
 
@@ -222,17 +242,21 @@ def _number(value: str, column: ColumnSpec) -> Decimal | int:
 
 
 def _without_unit(text: str, column: ColumnSpec) -> str:
-    """The number in "21 zile" or "7.850 lei"; reject scaled numbers and another time unit."""
+    """The number in "21 zile" or "7.850 lei", when the unit cannot change its meaning.
+
+    Every word must be known, and every time unit must be one the column's name or
+    description mentions. Anything else raises, so the value stays marked for review.
+    """
     match = re.fullmatch(r"([+-]?[0-9][0-9.,]*)\s+([^\W\d_][^\d]*)", text)
     if not match:
         raise ValueError("invalid_numeric_grammar")
-    words = re.findall(r"[^\W\d_]+", match[2].casefold())
-    if _SCALE_WORDS & set(words):
-        raise ValueError("scaled_number")
-    unit = next((name for word in words for name, forms in _TIME_UNITS.items() if word in forms), None)
+    words = set(re.findall(r"[^\W\d_]+", match[2].casefold()))
+    units = {name for name, forms in _TIME_UNITS.items() if forms & words}
+    if (words - _MONEY - _NEUTRAL - set().union(*_TIME_UNITS.values())
+            or not (units or words & _MONEY)):
+        raise ValueError("unknown_unit")
     described = set(re.findall(r"[^\W\d_]+", f"{column.label} {column.description}".casefold()))
-    expected = {name for name, forms in _TIME_UNITS.items() if forms & described}
-    if unit and expected and unit not in expected:
+    if any(not _TIME_IN_COLUMN[unit] & described for unit in units):
         raise ValueError("different_time_unit")
     return match[1]
 

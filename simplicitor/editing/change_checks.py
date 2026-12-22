@@ -6,7 +6,11 @@ from editing.models import ChangeWarning, Proposal
 
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _NUMBER = re.compile(r"(?<![\w@.])[+-]?[A-Z]*\d[\w.,/%-]*")
-_PLAIN_NUMBER = re.compile(r"[+-]?(?:0|[1-9]\d*|[1-9]\d{0,2}(?:,\d{3})+)(?:\.\d+)?")
+_ENGLISH_NUMBER = re.compile(r"[+-]?(?:0|[1-9]\d*|[1-9]\d{0,2}(?:,\d{3})+)(?:\.\d+)?")
+_CONTINENTAL_NUMBER = re.compile(r"[+-]?(?:0|[1-9]\d*|[1-9]\d{0,2}(?:\.\d{3})+)(?:,\d+)?")
+# "30-day" and "1st" hold the same numbers as "30 days" and "1".
+_NUMBER_ENDING = re.compile(r"(?<=\d)(?:-[^\W\d_][\w-]*|st|nd|rd|th)$", re.IGNORECASE)
+_RANGE = re.compile(r"(\d+)-(\d+)")
 _NAME = re.compile(r"[^\W\d_][\w'’&-]*(?:\s+[^\W\d_][\w'’&-]*)+")
 _LIST_LABEL = re.compile(r"^\s*(?:\d+(?:\.\d+)*[.)]|\d+(?:\.\d+)+|[A-Za-z][.)])\s+")
 _STARTERS = frozenset("a an all and any at both by each either every for from if in no on or our "
@@ -17,8 +21,29 @@ def _facts(text: str) -> dict[str, set[str]]:
     text = _LIST_LABEL.sub("", text)
     emails = set(_EMAIL.findall(text))
     rest = _EMAIL.sub(" ", text)
-    numbers = {found.rstrip(".,/-") for found in _NUMBER.findall(rest)}
+    numbers = set()
+    for found in _NUMBER.findall(re.sub(r"(?<=\d)\s+%", "%", rest)):
+        number = _NUMBER_ENDING.sub("", found.rstrip(".,/-"))
+        span = _RANGE.fullmatch(number)
+        numbers |= set(span.groups()) if span else {number}
     return {"email": emails, "number": numbers, "name": _names(rest)}
+
+
+def _amounts(number: str) -> set[Decimal]:
+    """Every amount the text can mean: 2.650 is 2650 in Romanian style and 2.65 in English."""
+    amounts = set()
+    if _ENGLISH_NUMBER.fullmatch(number):
+        amounts.add(Decimal(number.replace(",", "")))
+    if _CONTINENTAL_NUMBER.fullmatch(number):
+        amounts.add(Decimal(number.replace(".", "").replace(",", ".")))
+    return amounts
+
+
+def _among(fact: str, kind: str, facts: set[str]) -> bool:
+    """Whether the same email, name or amount is already in facts, however it is written."""
+    if fact.casefold() in {item.casefold() for item in facts}:
+        return True
+    return kind == "number" and any(_amounts(fact) & _amounts(item) for item in facts)
 
 
 def _names(text: str) -> set[str]:
@@ -39,14 +64,7 @@ def _names(text: str) -> set[str]:
 def _asked(fact: str, kind: str, instruction: str) -> bool:
     if kind == "name":
         return fact.casefold() in instruction.casefold()
-    requested = _facts(instruction)[kind]
-    if fact.casefold() in {item.casefold() for item in requested}:
-        return True
-    if kind != "number" or not _PLAIN_NUMBER.fullmatch(fact):
-        return False
-    number = Decimal(fact.replace(",", ""))
-    return any(_PLAIN_NUMBER.fullmatch(item) and Decimal(item.replace(",", "")) == number
-               for item in requested)
+    return _among(fact, kind, _facts(instruction)[kind])
 
 
 def check_change(originals: list[str], proposal: Proposal, instruction: str) -> tuple[ChangeWarning, ...]:
@@ -63,8 +81,8 @@ def check_change(originals: list[str], proposal: Proposal, instruction: str) -> 
     for paragraph, facts in zip(proposal.paragraphs, after):
         old = before[paragraph.source]
         for kind in ("email", "number"):
-            added = sorted(facts[kind] - known[kind])
-            gone = sorted(old[kind] - kept[kind])
+            added = sorted(f for f in facts[kind] if not _among(f, kind, known[kind]))
+            gone = sorted(f for f in old[kind] if not _among(f, kind, kept[kind]))
             for fact in added:
                 if not _asked(fact, kind, instruction):
                     warnings.append(ChangeWarning("unasked", fact,

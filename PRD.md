@@ -51,11 +51,11 @@ Approved by Alex on 2026-12-22, with the four [mockups](docs/design/2.6.0). The 
 **Repairs.** The strict rule was that every value must appear word for word in its quote. Code may now correct a proposal, only when the proposal's own quote proves the correction:
 
 - A date the model rewrote is replaced by the quote's date when the quote is in the source, holds exactly one full date, and the model's value can mean the same day. The confirmed day/month order still decides ambiguous dates.
-- A quote with a wrong place moves to the one source unit that contains it. A table label quoted together with its value resolves to the value's cell when exactly one row matches. Repeated quotes and quotes under six characters are not moved.
+- A quote with a wrong place moves to the one source unit that contains it. A table label quoted together with its value, or with the date the model rewrote, resolves to the value's cell when exactly one row matches. Repeated quotes and quotes under six characters are not moved.
 
 Everything else stays flagged. A corrected date is verified, green in review and noted in Evidence under **Corrected from**; the Data cell has no fill. Review shows the full sentence around each quote.
 
-**Numbers.** One number followed by a unit in words converts to that number: `21 zile`, `7.850 lei`, `90 days`. Scale words (thousand, million, mii, milioane, percent, la sută) and a time unit that differs from the one the column names stay flagged. A single separator before exactly three digits, such as `7.850` in an English column, is flagged as ambiguous_number and never guessed. Suggested and manually added columns start with `.` and `,` separators when the files use only that style.
+**Numbers.** One number followed by a unit converts to that number only when every word is known (Alex's decision, 2026-12-23; it replaces "one number followed by a unit in words", which refused only listed words). Known words are currencies, units of time and a few neutral words such as `de`, `working`, `calendaristice` or `brut`. Each unit of time must also be one the column's name or description mentions. So `7.850 lei` converts, `21 zile` converts in "Zile concediu", and `5 mld lei`, `5 per cent`, `5 bucăți`, `1 an` in a days column and `20 zile` in a column that names no unit stay flagged. A single separator before exactly three digits, such as `7.850` in an English column, is flagged as ambiguous_number and never guessed. Suggested and manually added columns start with `.` and `,` separators when the files use only that style.
 
 **Reading window.** Files that fit the standard 16,384-token window are unchanged. For longer files, try the smallest of 32,768 and 65,536 that holds every file whole, within the model's own limit. Use a larger window only when Ollama reports the model entirely on the card; otherwise step down and keep sections with mandatory review.
 
@@ -63,7 +63,7 @@ Everything else stays flagged. A corrected date is verified, green in review and
 
 **Create.** Every Create request turns thinking off, asks for a 16,384-token window and allows 300 seconds. Ollama's own default is 4,096 tokens on cards under 24 GB, which cut slide decks off. A timeout says: **The AI took too long to write this document. Try again, or ask for a shorter one.**
 
-**Edit warnings.** Review lists new emails and numbers nobody asked for, and replaced names still present in the selected part, at most five lines. These are text comparisons, not a check of meaning. They never block or change the proposal and are not saved in the document.
+**Edit warnings.** Review lists new emails and numbers nobody asked for, and replaced names still present in the selected part, at most five lines. The same number written differently is not new: `30-day` for `30 days`, `1st` for `1`, `2.650` for `2650`. These are text comparisons, not a check of meaning. They never block or change the proposal and are not saved in the document.
 
 A correctly quoted but wrong fact still cannot be detected by code.
 

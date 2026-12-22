@@ -74,3 +74,27 @@ def test_number_formatting_and_list_labels_are_not_reported():
 
 def test_text_moved_between_paragraphs_is_not_reported():
     assert _check([" ".join(SOURCE)], "Merge into one paragraph.", sources=[0]) == ()
+
+
+@pytest.mark.parametrize("old,new,instruction", [
+    ("Invoices are due within 30 days.", "There is a 30-day payment period.", "Make it shorter."),
+    ("The term is 24 months.", "It is a 24-month term.", "Use plain words."),
+    ("Due 1 March 2026.", "Due on 1st March 2026.", "Make it formal."),
+    ("Uptime is 99.5 %.", "Uptime is 99.5%.", "Fix the spacing."),
+    ("Clauses 3 and 5 apply.", "Clauses 3-5 apply.", "Make it shorter."),
+    ("The fee is EUR 2,400.00.", "The fee is EUR 2,400.", "Make it shorter."),
+    ("Taxa este 2.400 lei.", "Taxa este 2.650 lei.", "Raise the fee to 2650 lei"),
+    ("Taxa este 2.400,00 lei.", "Taxa este 2400 lei.", "Make it shorter."),
+])
+def test_the_same_number_written_differently_is_not_reported(old, new, instruction):
+    assert _check([new], instruction, [old]) == ()
+
+
+@pytest.mark.parametrize("old,new,instruction,want", [
+    ("Pay in 30 days.", "There is a 45-day period.", "Make it shorter.", "45"),
+    ("Pay in 30 days.", "Pay in 4.5 days.", "Use 45 days.", "4.5"),
+    ("Pay 45 lei.", "Pay 4.500 lei.", "Raise 45", "4.500"),
+    ("Uptime is 99.5%.", "Uptime is 95%.", "Friendlier.", "95%"),
+])
+def test_a_really_different_number_is_still_reported(old, new, instruction, want):
+    assert [w.text for w in _check([new], instruction, [old])] == [want]

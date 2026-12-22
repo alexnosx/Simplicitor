@@ -118,6 +118,13 @@ def _number(label="Amount", kind="decimal", thousands=".", decimal=","):
     ("21 zile lucrătoare", _number("Zile concediu", "integer"), 21),
     ("40 ore/săptămână", _number("Ore pe săptămână", "integer"), 40),
     ("90 days", _number("Notice days", "integer"), 90),
+    ("21 de zile lucrătoare", _number("Zile concediu", "integer"), 21),
+    ("10 working days", _number("Notice days", "integer"), 10),
+    ("30 zile calendaristice", _number("Zile preaviz", "integer"), 30),
+    ("1 an", _number("Ani garanție", "integer"), 1),
+    ("7.850 lei brut", _number("Salariu"), Decimal("7850")),
+    ("7.850 lei/lună", _number("Salariu lunar"), Decimal("7850")),
+    ("2.400 euro", _number(), Decimal("2400")),
 ])
 def test_one_number_with_a_unit_is_that_number(value, column, want):
     result = _check(value, value, column)
@@ -129,6 +136,15 @@ def test_one_number_with_a_unit_is_that_number(value, column, want):
     ("10 la sută", _number()), ("10 percent", _number()),
     ("3 luni", _number("Zile preaviz", "integer")), ("2 years", _number("Notice days", "integer")),
     ("2 ani și 6 luni", _number("Durata", "integer")), ("TOTAL 40", _number()),
+    ("5 mld lei", _number()), ("5 mio EUR", _number()), ("5 mrd", _number()),
+    ("5 trillion", _number()), ("5 EUR million", _number()), ("5 lei (mii)", _number()),
+    ("3 dozen", _number()), ("5 per cent", _number()), ("5 pct", _number()),
+    ("5 bps", _number()), ("5 basis points", _number()), ("5 thousandths", _number()),
+    ("1 an", _number("Zile preaviz", "integer")), ("1 trimestru", _number("Zile preaviz", "integer")),
+    ("2 quarters", _number("Notice days", "integer")), ("1 fortnight", _number("Notice days", "integer")),
+    ("20 zile", _number("Preaviz", "integer")), ("1 lună", _number("Preaviz", "integer")),
+    ("8 ore/zi", _number("Ore pe săptămână", "integer")), ("50 lei/oră", _number("Salariu lunar")),
+    ("2 săptămâni și jumătate", _number("Săptămâni", "integer")), ("5 bucăți", _number("Cantitate")),
 ])
 def test_scaled_mixed_or_differently_measured_numbers_stay_flagged(value, column):
     result = _check(value, value, column)
@@ -160,3 +176,28 @@ def test_separators_follow_the_files_only_when_they_agree(tmp_path, texts, want)
     documents = tuple(SourceDocument(f"s{i}", tmp_path, "x", (_unit(text),), 1)
                       for i, text in enumerate(texts))
     assert number_separators(documents) == want
+
+
+def _date_row():
+    return (_unit("Start date", "one#t:0:r:1:c:0", "cell", "row1"),
+            _unit("1 March 2026", "one#t:0:r:1:c:1", "cell", "row1"),
+            _unit("End date", "one#t:0:r:2:c:0", "cell", "row2"),
+            _unit("28 February 2027", "one#t:0:r:2:c:1", "cell", "row2"))
+
+
+def test_a_rewritten_date_quoted_with_its_table_label_is_repaired():
+    result = _check("01.03.2026", "Start date\n1 March 2026", DATE, *_date_row(),
+                    anchor="one#t:0:r:1:c:1")
+    assert not result.flagged and result.typed_value == date(2026, 3, 1)
+    assert result.correction == "01.03.2026" and result.proposal.anchor == "one#t:0:r:1:c:1"
+    assert result.proposal.value == result.proposal.quote == "1 March 2026"
+
+
+@pytest.mark.parametrize("value,quote", [
+    ("02.03.2026", "Start date 1 March 2026"),            # another day
+    ("01.03.2026", "End date 1 March 2026"),              # no such row
+    ("01.03.2026", "Start date 1 March 2026 End date 28 February 2027"),  # two dates
+])
+def test_a_table_date_the_row_does_not_prove_stays_flagged(value, quote):
+    result = _check(value, quote, DATE, *_date_row(), anchor="one#t:0:r:1:c:1")
+    assert result.flagged and result.data_value == value and result.correction is None
