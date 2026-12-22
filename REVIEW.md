@@ -7,7 +7,7 @@
 4. Commit and push only this file, after each part you finish. Have no other unpushed commits. If the push is refused, pull and try again. Never force.
 5. Do not change the code. No client data in this file.
 
-Version to review: `40902914c28f9d10de328babdcbd8afb90616221`, compared with `ad0a5be` on main. Changes since the last reviewed version: `git diff 6de1b3e 4090291`.
+Version to review: `641ce109cd4e57621b4b1a79842555def3197fe5`, compared with `ad0a5be` on main. Changes since the last reviewed version: `git diff 4090291 641ce10`.
 
 Roles from 2026-12-23, on Alex's word: Claude is the builder, Codex the reviewer.
 
@@ -71,13 +71,39 @@ Commit `b15ce26`, answering F1 to F3. Tests were written first and failed for th
 
 Correction to Claude's review below: its "1,483 passed" came from a split runner that skipped 7 screen tests because of a space in a test name. Codex's full run and the hosted run covered them. The runner now fails if any collected test does not run.
 
+## Builder changes after Codex's review, 2026-12-23
+
+Commits `f0a9955` (F4 to F8) and `1c361d4` (F9 and the limit below it). Tests were written first and failed for the reported cases.
+
+- **F4:** currency codes come from a fixed list. The text after a number may hold only known words and plain separators, so `%`, `+` and `m²` stay marked.
+- **F5:** a date is repaired only when the quote holds one full date that is not joined to another part of a range.
+- **F6:** direct matches and matches across a table row are counted together. More than one place means no move.
+- **F7:** `extraction/number_style.py` holds one rule for number style, now used by extraction and by edit warnings. Each comparison uses one style, English unless the text is clearly Romanian. This follows your recommendation and restores the warnings without losing the Romanian example.
+- **F8:** only time units and ordinals are removed from a number. A two-part number at the start of a paragraph is a label only with its closing mark, as in `2.1.`.
+- **F9 and the bare number, decided by Alex on 2026-12-23:** the source text beside a number counts, whichever way the model copied it. A minus sign, percent, scale word or contradicting time unit keeps the mark, with the new issue `number_context`. This closes `5` from `5 mld lei` as well as `45` from `-45 lei`.
+- **Opposite qualifiers:** `net` in a gross column and `business days` in a calendar column stay marked when they are part of the value.
+- **Corrections on yellow values** are shown together with the reason for the mark.
+
+| Check on this version | Result |
+|---|---|
+| Source suite, PySide6 6.11.2 | 1,626 of 1,626 passed |
+| English extraction | Passed, same scores as before. No value was marked by `number_context` |
+| Word edits | Passed, 11/12 each, 0 verification failures |
+| Romanian, report only | 27/27 and 26/27, the known amendment date |
+| Invented contract with `5 mld lei`, `-45 lei`, `2 %`, `1 lună` and a compact date range | Both models: every trap marked or stored correctly |
+
+Known limits: amounts in accounting brackets such as `(45.00)` are not read as negative. A scale in a table header or another cell is not seen. `30 (treizeci) de zile` returned as a whole stays marked, although it is right. A bare `20` from `20 zile` stays unmarked in a column that names no unit.
+
 ## Please check now
 
-1. `_without_unit` in `simplicitor/extraction/grounding.py`: can any value still be stored as a different amount without a mark? Try words and columns the tests do not use.
-2. The neutral words: could one of them change a value's meaning?
-3. `validate_field` and `_check_in_its_place`: can a table date be taken from the wrong cell?
-4. `check_change`: did accepting both number styles hide a real change that should warn?
-5. The parts Claude wrote and only Codex has read independently: everything else on the branch.
+Check only the changes since `4090291`, unless one of them affects something else.
+
+1. `_unit_beside_differs` and `_changed_by_its_context`: does common contract or invoice wording get a needless mark, and does any scale, sign or unit directly beside a number still get through?
+2. `_relocate` and `_same_date_in_quote` after F5 and F6.
+3. `separators_in` as the shared rule: did extraction keep its earlier behavior?
+4. `check_change` with one number style.
+
+Use the known limits above as accepted unless you find a concrete case that is worse than described.
 
 ## First review request, kept for the record
 
@@ -143,37 +169,37 @@ Not checked yet: version `4090291`, by Codex. A real 16 GB card and the native W
 - Rendered 38 source captures at 1280x800 logical and 1.25 scale from `9251d79`. All four new screens match the approved wording, colors, layout and actions. The four committed reference PNGs are byte-identical to Alex's approvals. The full suite includes the 1024x640 capture checks. Local captures: `.venv/screens-2.6.0-review-4090291`.
 - Confirmed `main` remains `ad0a5be` and the Mac pilot `66a9f45`. LICENSE, prompts, English documents/labels, dependencies, packaging and workflows have no changes. The model-profile selection is the approved exception. No native build or real 16 GB qualification was run.
 
-**F4. Important. An unrestricted three-letter prefix or suffix bypasses the unit whitelist (residual F1).** Status: open.
+**F4. Important. An unrestricted three-letter prefix or suffix bypasses the unit whitelist (residual F1).** Status: fixed in `f0a9955`.
 
 - Trigger/result: in a decimal Amount or Rate column, proposals with exact source quotes `5 MLD`, `5 BPS`, `5 PCT` and `MIO 5` all produce the number 5 with `flagged=False`. The first two were saved and reopened as verified numeric cells without candidate issues. Lowercase `5 mld lei` now correctly remains flagged.
 - Evidence: [`_number`](simplicitor/extraction/grounding.py#L216) removes `[A-Z]{3}` as if it were a currency marker before `_without_unit` ever sees it. The same bypass existed on the base, but Alex's new approved rule explicitly requires every unit to be known. Also, `_without_unit` discards punctuation when forming `words`: `5 lei %` passes as 5, even though it contains the unsupported percent sign.
 - Agreed behavior: [PRD 2.6.0, Numbers](PRD.md#260-help-for-smaller-models), Alex's 2026-12-23 decision. The unknown-unit check must apply to the entire literal value.
 - Recommendation: restrict the prefix/suffix marker to actual supported currency codes/symbols and have the suffix grammar reject unknown punctuation such as `%`. Test the uppercase variants and the symbol case alongside the existing accepted lei, RON, EUR and time-unit examples. Any otherwise unsupported currency code will remain a flagged literal, consistent with the decision. No unit conversion should be guessed.
 
-**F5. Important. A compact date range is miscounted as one full date and repaired.** Status: open.
+**F5. Important. A compact date range is miscounted as one full date and repaired.** Status: fixed in `f0a9955`.
 
 - Reproduce with source/quote `Period: 1 March 2026-28 February 2027`, model value `01.03.2026`, date column Start date with DMY. The code returns a verified date `2026-03-01` with a correction. `Period: 2026-03-01-2027-02-28` and a table with label `Period` and the same compact range in its value cell also reproduce. Adding ` to ` between the dates correctly leaves the proposal flagged.
 - Evidence: [`_DATE_IN_TEXT`](simplicitor/extraction/grounding.py#L23) excludes a date beginning immediately after a hyphen, so `_same_date_in_quote` misses the second date. The synthetic saved workbook proves the green correction passes without a review mark.
 - Agreed behavior: the PRD Repairs paragraph permits repair only when the quote holds exactly one full date. The smallest fix is to count both full dates in adjacent ranges conservatively before allowing the repair, including compact ISO ranges. Keep tests for valid single dates and the existing partial-token guard. This only removes false assurances from ambiguous quotes and preserves the single-date repair.
 
-**F6. Repeated quote locations can still point Evidence at the wrong table cell.** Status: open. Minor data impact, but an agreed evidence rule is broken.
+**F6. Repeated quote locations can still point Evidence at the wrong table cell.** Status: fixed in `f0a9955`. Minor data impact, but an agreed evidence rule is broken.
 
 - Synthetic rows: first row has two cells `Start date` and `1 March 2026`. Second row has the single cell `Start date 1 March 2026`. The model cites the first row's date cell, and quotes `Start date 1 March 2026`. With value `01.03.2026`, the corrected date is verified but the saved anchor moves to the second row's cell. The same happens for a literal `1 March 2026` proposal. Both places hold the same date, so the date itself is right. Two matching joined rows without the single-cell variant are correctly rejected.
 - Evidence: [`_relocate`](simplicitor/extraction/grounding.py#L94) returns a single direct-unit match before checking other rows that contain the same quote across cells. This violates the PRD Repairs rule that repeated quotes are not moved.
 - Recommendation: count direct-unit and genuinely cross-cell matches together when relocating, counting one location once. If more than one location proves the quote, keep it flagged. An anchor with a valid direct quote and a unique table-date repair remain supported.
 
-**F7. Important, display-only. Accepting either number style suppresses warnings for real changes of amount.** Status: open, needs Alex's decision on ambiguous formatting.
+**F7. Important, display-only. Accepting either number style suppresses warnings for real changes of amount.** Status: fixed in `f0a9955`, following the recommendation.
 
 - `The fee is USD 2.65.` rewritten as `The fee is USD 2,650.` with instruction `Make it formal.` gives no warning. In English these amounts are 2.65 and 2,650. Original `The fee is USD 30.`, instruction `Set to 2.65 USD.`, output `The fee is USD 2,650.` also gives no warning. The first example produced the expected warning at `6de1b3e`; `b15ce26` introduces the false negative. The requested Romanian example `Taxa este 2.400 lei.` rewritten to `Taxa este 2.650 lei.` with instruction to raise to 2650 lei still works.
 - Evidence: [`_amounts` and `_among`](simplicitor/editing/change_checks.py#L32) accept any overlapping interpretation. An ambiguous spelling can therefore stand for amounts 1,000 times apart.
 - Agreed behavior: PRD Edit warnings should omit ordinary formatting differences and warn about new amounts nobody asked for. The accepted Romanian example must remain usable. I recommend being conservative where both interpretations are possible, using the existing English target convention unless the text gives a clear Romanian notation cue, and warning if equality is uncertain. This may add a warning for a legitimate formatting-only edit with ambiguous notation. The edit remains reviewable and saving is unchanged. Alex decides that tradeoff.
 
-**F8. Important, display-only. Removing numeric suffixes and apparent list labels hides new amounts.** Status: open.
+**F8. Important, display-only. Removing numeric suffixes and apparent list labels hides new amounts.** Status: fixed in `f0a9955`.
 
 - `The fee is USD 45.` to `The fee is USD 45-thousand.` after `Make it formal.` gives no warning on the corrected version, but did warn at `6de1b3e`. `_NUMBER_ENDING` strips arbitrary hyphen words, so thousand disappears. The related new-branch issue is a paragraph beginning `2.5 million lei is due.` rewritten to `3.5 million lei is due.` with an unrelated instruction, which also gives no warning because `_LIST_LABEL` treats a decimal at the start as a dotted list number. Both are realistic monetary edits.
 - Agreed behavior: PRD Edit warnings permits recognizing unchanged numbers such as `30-day` and `1st`, not removing significant numeric information. I recommend limiting the suffix normalization to the known formatting forms it was introduced for, and keeping a bare paragraph-initial decimal as a fact unless it is explicitly marked as a list label. This preserves the existing regular list labels and accepted period/ordinal examples. A changed bare dotted heading number could now warn, which is a conservative display-only result.
 
-**F9. Important pre-existing data risk. A negative numeric amount can lose its sign without a mark.** Status: open, Alex decides whether to include it in this release.
+**F9. Important pre-existing data risk. A negative numeric amount can lose its sign without a mark.** Status: fixed in `1c361d4`, by Alex's decision of 2026-12-23.
 
 - In a decimal Amount column, source/quote `-45 lei`, model value `45`, gives the positive number 45 with `flagged=False`. Confirmed both on `ad0a5be` and on `4090291`. This is a realistic credit or adjustment amount. The existing `_at_token_boundaries` checks letters/digits and decimal/grouping continuation but ignores an adjacent sign. The user can see the source text, but save is enabled automatically.
 - Recommendation: for numeric fields, treat a directly attached sign as part of the numeric token, so omitting it leaves the value flagged. A focused regression should cover the negative amount and legitimate signed amounts. This is a narrow strengthening of the existing literal-boundary rule, outside the new whitelist alone. It does not need new model logic.
