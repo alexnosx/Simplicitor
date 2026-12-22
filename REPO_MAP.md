@@ -102,6 +102,9 @@ docs/
         edit-document.html
     evaluation/
         2.3.0-edit-model-check.json
+        2.6.0-edit.json
+        2.6.0-extraction.json
+        2.6.0-romanian.json
         2026-10-08-task1-qwen-currency-null.json
         2026-10-08-task1-qwen-currency-null.md
         2026-10-08-task1-rerun.json
@@ -2749,6 +2752,9 @@ requirements.txt
 - docs/design/document-workspace.html: html, 346 lines
 - docs/design/edit-document.html: html, 479 lines
 - docs/evaluation/2.3.0-edit-model-check.json: json, 165 lines
+- docs/evaluation/2.6.0-edit.json: json, 165 lines
+- docs/evaluation/2.6.0-extraction.json: json, 1446 lines
+- docs/evaluation/2.6.0-romanian.json: json, 227 lines
 - docs/evaluation/2026-10-08-task1-qwen-currency-null.json: json, 378 lines
 - docs/evaluation/2026-10-08-task1-qwen-currency-null.md: md, 18 lines
 - docs/evaluation/2026-10-08-task1-rerun.json: json, 780 lines
