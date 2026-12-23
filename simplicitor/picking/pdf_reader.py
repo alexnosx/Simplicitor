@@ -2,8 +2,6 @@
 import re
 
 import pdfplumber
-from pdfminer.pdfdocument import PDFPasswordIncorrect
-from pdfplumber.utils.exceptions import PdfminerException
 
 from app.config.defaults import EXTRACTION_MAX_JOB_PAGES
 from picking.models import PickError, TableBlock, TextBlock, looks_titled, rectangle
@@ -85,8 +83,9 @@ def read_pdf(path) -> tuple[tuple[TextBlock | TableBlock, ...], tuple[str, ...]]
             total = len(pdf.pages)
     except PickError:
         raise
-    except (PDFPasswordIncorrect, PdfminerException) as error:
-        if isinstance(error, PDFPasswordIncorrect) or "Password" in repr(error):
+    except Exception as error:
+        # The library's own exception classes changed between versions; their names did not.
+        if "Password" in repr(error):
             raise PickError("This file is protected with a password.") from None
         raise PickError("This PDF cannot be opened.") from None
     if len(empty) == total:
