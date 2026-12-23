@@ -296,7 +296,7 @@ def test_tints_show_everything_that_was_taken(session):
     words(session, 1, "Exemplu Ana-Maria")
     session.pick_words(Source(1, 2, 9, 5, last_block=3))
     tints = session.tints(1)
-    assert tints.words[1] == [(10, 27, 0)] and tints.words[2] == [(9, 42, 1)] and tints.words[3] == [(0, 5, 1)]
+    assert tints.words[1] == [(10, 27, 2)] and tints.words[2] == [(9, 42, 3)] and tints.words[3] == [(0, 5, 3)]
     assert session.tints(2).words == {}
 
 

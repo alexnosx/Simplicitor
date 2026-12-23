@@ -307,9 +307,12 @@ class PickSession:
         return Cell(text, read_value(text, self.documents[source.document].separators), source)
 
     def _color(self) -> int:
-        used = {column.color for column in self.sheet.columns}
-        free = (color for color in range(len(PICK_COLORS)) if color not in used)
-        return next(free, len(self.sheet.columns) % len(PICK_COLORS))
+        """A colour this sheet does not use, and if possible no other sheet either."""
+        here = {column.color for column in self.sheet.columns}
+        anywhere = {column.color for sheet in self.sheets for column in sheet.columns}
+        colors = range(len(PICK_COLORS))
+        free = [c for c in colors if c not in anywhere] or [c for c in colors if c not in here]
+        return free[0] if free else len(self.sheet.columns) % len(PICK_COLORS)
 
     def _free_name(self, wanted: str) -> str:
         names, name, number = {s.name.casefold() for s in self.sheets}, wanted, 2
