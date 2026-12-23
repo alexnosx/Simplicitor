@@ -7,9 +7,9 @@
 4. Commit and push only this file, after each part you finish. Have no other unpushed commits. If the push is refused, pull and try again. Never force.
 5. Do not change the code. No client data in this file.
 
-Version to review: `153ea92cd50ec7d0cd9e234ec6e6d3b4de96c04d`, compared with `ad0a5be` on main. Changes since the last reviewed version: `git diff 641ce10 153ea92`.
+Version to review: `30b452b582ec6cedbca0f91b091415585b769b0e`, compared with `ad0a5be` on main. Changes since the last review: `git diff eb0ebb4 30b452b`.
 
-**Finish line, decided by Alex on 2026-12-23:** only something worse than the published 2.5.1 blocks the merge. Anything else goes under "For later" at the end of the review and does not start another round.
+**Finish line, decided by Alex on 2026-12-23, replacing the earlier one:** only two things block the merge: a number or date without a mark that is not in the document, or a workflow that got worse than in the published 2.5.1. Whether a value is the right one for its column is for the user to check. That is an accepted limit, listed in the [PRD](PRD.md#260-help-for-smaller-models), and the same as in 2.5.1. Anything else goes under "For later" at the end of the review and does not start another round.
 
 Roles from 2026-12-23, on Alex's word: Claude is the builder, Codex the reviewer.
 
@@ -117,14 +117,35 @@ This was the third round on the same subject, so Alex chose a redesign over more
 
 Needless marks are the accepted cost of this rule. The list of ordinary words may grow later.
 
+## Builder changes after Codex's fourth review, 2026-12-23
+
+F15 and F16 are both real. Alex asked for a simpler version instead of one more fix, so this change mostly removes code.
+
+- **Numbers follow the 2.5.1 rule again.** `number_context.py`, numbers with units and number words in brackets are gone. A number the model returned together with words stays marked, as in 2.5.1. This closes F15.
+- **One short check stays:** a minus sign right before the number, also beside a currency sign or code, or a word for hundred, thousand, million or billion right after it. It only adds marks. Both models needed it: they answered `458.750,40` for `458.750,40 milioane RON` in an ordinary report.
+- **F16 is an accepted limit.** 15 April 2026 is in the document. 2.5.1 saves it without a mark too, when the model copies it as written. In six tries on such periods neither model took the wrong end.
+- **F9 to F11:** the minus sign and the words above stay checked. Any other wording beside a number is the accepted limit.
+
+| Check on this version | Result |
+|---|---|
+| Source suite, PySide6 6.11.2, fresh clone | 1,642 of 1,642 passed. The earlier 1,725 included the tests of the removed rules |
+| 200,000 random number cases against the 2.5.1 code | No number that 2.5.1 marks for its wording is unmarked here. The previous version had 56 |
+| 240,000 generated documents with known numbers and dates | No value without a mark was missing from its document |
+| 667 saved answers of both models, 35 test documents | Same result as the previous version for every answer. 5 marked, against 22 in 2.5.1 |
+| 16 ordinary documents written by another local model, 126 number and 32 date answers | No needless new mark on a number. All 5 answers without `milioane` marked. Dates marked: 6, against 27 in 2.5.1 |
+| English extraction, live | Passed. Gemma 279/280 short and 40/40 long, Qwen 280/280 short and 35/40 long. No wrong value without a mark |
+| Romanian extraction, live, report only | Gemma 27/27, Qwen 26/27 with 1 wrong value without a mark, the known amendment date |
+| Word edits | Not repeated. No editing code changed since the last passing run |
+
+For later: an answer such as `15%` stays marked even in a column named `(%)`. 2.5.1 does the same.
+
 ## Please check now
 
-Check only the changes since `641ce10`, against the finish line above.
+Check only the changes since `eb0ebb4`, against the finish line above.
 
-1. `is_harmless` in `number_context.py`: can text that changes an amount still pass, in a way 2.5.1 would have marked?
-2. `_only_date`: can a repaired date still be wrong?
-3. `_LIST_LABEL` in `change_checks.py`.
-4. Is any saved value, file or existing workflow worse than in 2.5.1?
+1. Apart from a quote moved to its only place, is there a number that 2.5.1 marks and this version does not?
+2. Can a number or date without a mark be missing from the document?
+3. Did removing the number rules break anything else?
 
 ## First review request, kept for the record
 
@@ -132,7 +153,7 @@ Start with the plan's five Review Focus cases, the builder corrections above and
 
 ## Reviews
 
-Not checked yet: version `4090291`, by Codex. A real 16 GB card and the native Windows build remain untested.
+Not checked yet: the changes up to `30b452b`, by Codex. A real 16 GB card and the native Windows build remain untested.
 
 ### Claude, 2026-12-23, version `6de1b3e`
 
@@ -291,13 +312,13 @@ Not checked yet: version `4090291`, by Codex. A real 16 GB card and the native W
 - Inspected the committed model evaluation results. Both required English extraction paths and both Word gates pass. English extraction reports Gemma 319/320 and Qwen 315/320 with zero unflagged wrong values. Both Word runs report 11/12 and zero verification failures. Romanian remains report-only, with Gemma 27/27 and Qwen 26/27 (one unflagged wrong value). These are the builder's recorded results. No new model run was performed for this review.
 - Main and the Mac pilot remain at `ad0a5be` and `66a9f45`. No changes to LICENSE, prompts, English fixtures, dependencies, packaging or workflows in the reviewed delta. No additional regression was found in the changed workflows beyond F15 and F16. Native Windows qualification and a real 16 GB card remain untested.
 
-**F15. Important, saved-value regression. Contradictory spelled-out numbers are silently stripped.** Status: open.
+**F15. Important, saved-value regression. Contradictory spelled-out numbers are silently stripped.** Status: fixed in `6e98168` by removing the code that stripped them.
 
 - Trigger: an amount proposal `5 (five million) lei` from `Contract price: 5 (five million) lei.` in a decimal Price column, or `30 (thirty-five) days` from `Notice period: 30 (thirty-five) days.` in an integer Notice days column. Published 2.5.1 keeps each full literal marked. Current 2.6.0 converts them to verified numbers 5 and 30. A further direct grounding probe with `5 lei (five hundred)` also verifies 5.
 - Evidence: [`_SPELLED_NUMBER` and `without_spelled_number`](simplicitor/extraction/number_context.py#L51) remove bracketed words whenever the expression recognizes a number word, without checking that the words mean the same amount. [`_without_unit`](simplicitor/extraction/grounding.py#L268) uses this removal when converting the proposal. The PRD's 2026-12-23 decision permits the text beside the number only when it is known to leave the amount unchanged. This distinction matters in contracts because amounts written in figures and words can disagree.
 - Recommendation: remove bracketed number wording only for forms that are demonstrably equivalent to the written number. Preserve approved simple repeats such as `30 (thirty) days` if they can be proved by a small, explicit equivalence rule. Leave other forms marked and preserve their literal value. There is no need for a general number-word parser. This restores the agreed conservative rule at the accepted cost of some extra review marks.
 
-**F16. Important, saved-value regression. A month-only endpoint in a date range can pass the single-date repair rule.** Status: open.
+**F16. Important, saved-value regression. A month-only endpoint in a date range can pass the single-date repair rule.** Status: accepted by Alex as a limit on 2026-12-23.
 
 - Trigger: quote/source `Contract from March to 15 April 2026.`, model value `15.04.2026`, confirmed DMY Start date column. Published 2.5.1 keeps the literal marked. Current 2.6.0 verifies 2026-04-15 and records `Corrected from = 15.04.2026`. That date is the end of the range. The analogous `Period: 15 March 2026 to April` also passes the repair rule.
 - Evidence: [`_only_date`](simplicitor/extraction/grounding.py#L149) detects joined digits and several partial-date patterns, but a standalone month connected to the full date by `to` satisfies none of them. The quote explicitly describes a date range. This conflicts with the approved [PRD Repairs rule](PRD.md#260-help-for-smaller-models), which permits a correction only when there is no other date or part of a date in the quote.
