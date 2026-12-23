@@ -53,6 +53,7 @@ class PickScreen(QWidget):
         self._folder = ""
         self._saved_path = ""
         self._busy = self._unsaved = False
+        self._split = 0.52  # The document's share of the width, until the user moves the divider.
         self.setObjectName("pickWorkspace")
         self.setAcceptDrops(True)
         self.setFont(QFont(APP_FONT_FAMILY, FONT_SIZE_BODY_PT))
@@ -98,7 +99,8 @@ class PickScreen(QWidget):
         page = QWidget()
         outer = QVBoxLayout(page)
         self._drop = DropArea()
-        self._drop.setStyleSheet(f"background: {WHITE}; border-radius: 8px;")
+        self._drop.setObjectName("pickDrop")
+        self._drop.setStyleSheet(f"QLabel#pickDrop {{ background: {WHITE}; border-radius: 8px; }}")
         self._drop.setFixedSize(620, 230)
         inner = QVBoxLayout(self._drop)
         inner.addStretch()
@@ -142,8 +144,7 @@ class PickScreen(QWidget):
         self._splitter.setHandleWidth(12)
         self._splitter.addWidget(self._build_document_card())
         self._splitter.addWidget(self._build_table_card())
-        self._splitter.setStretchFactor(0, 13)
-        self._splitter.setStretchFactor(1, 12)
+        self._splitter.splitterMoved.connect(self._keep_split)
         layout.addWidget(self._splitter, 1)
         return page
 
@@ -179,6 +180,7 @@ class PickScreen(QWidget):
         card, layout = self._card()
         caption = QHBoxLayout()
         caption.setContentsMargins(12, 9, 12, 7)
+        caption.setSpacing(9)
         mark = QLabel()
         mark.setPixmap(file_mark("Excel (.xlsx)").pixmap(18, 18))
         title = QLabel("Your Excel table")
@@ -199,6 +201,7 @@ class PickScreen(QWidget):
         layout.addWidget(self._table, 1)
         self._sheets = self._tab_bar()
         self._sheets.setShape(QTabBar.Shape.RoundedSouth)
+        self._sheets.setElideMode(Qt.TextElideMode.ElideNone)
         self._sheets.setAccessibleName("Sheets")
         self._sheets.currentChanged.connect(self._open_sheet)
         layout.addWidget(self._sheets)
@@ -266,7 +269,7 @@ class PickScreen(QWidget):
         bar.setElideMode(Qt.TextElideMode.ElideMiddle)
         bar.setStyleSheet(
             f"QTabBar::tab {{ background: transparent; color: {MUTED_TEXT_COLOR}; border: none; "
-            "border-bottom: 3px solid transparent; padding: 6px 10px; max-width: 220px; }"
+            "border-bottom: 3px solid transparent; padding: 6px 14px 6px 10px; max-width: 220px; }"
             f"QTabBar::tab:selected {{ color: {SUCCESS_COLOR}; border-bottom: 3px solid {SUCCESS_COLOR}; "
             "font-weight: 600; }"
             f"QTabBar::tab:hover:!selected {{ background: {INFO_BANNER_BG_COLOR}; }}"
@@ -529,7 +532,20 @@ class PickScreen(QWidget):
         if self.confirm_discard():
             self.reset()
 
+    def _keep_split(self, *_moved) -> None:
+        left, right = self._splitter.sizes()
+        self._split = left / max(1, left + right)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._apply_split()
+
+    def _apply_split(self) -> None:
+        width = self.width() - 60
+        self._splitter.setSizes([round(width * self._split), round(width * (1 - self._split))])
+
     def _show_page(self, page: QWidget) -> None:
         self._pages.setCurrentWidget(page)
         self._steps.set_current((self._start_page, self._work_page, self._saved_page).index(page))
         self._cancel_btn.setVisible(self._busy)
+        self._apply_split()

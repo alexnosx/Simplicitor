@@ -476,13 +476,14 @@ def test_capture_cli_full_minimum_set_keeps_review_actions_reachable(tmp_path):
                              "--size", "1024x640"], env=env, capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stderr
     data = json.loads((out / "capture-metadata.json").read_text(encoding="utf-8"))
-    assert len(data["screens"]) == 38
+    assert len(data["screens"]) == 44
     assert data["built_in_templates"] == ["business_pitch", "technical_overview"]
     names = {entry["image"] for entry in data["screens"]}
     assert {"4-review-and-save-actions.png", "4b-highlighted-values-actions.png",
             "4c-reading-problems-actions.png", "9-edit-deletion-review-actions.png",
             "10a-corrected-value-actions.png", "10b-edit-warnings-actions.png",
-            "10c-create-too-long.png", "10d-model-too-big.png"} <= names
+            "10c-create-too-long.png", "10d-model-too-big.png", "11a-pick-start.png",
+            "11b-pick-table-actions.png", "11c-pick-contracts-actions.png", "11d-pick-saved.png"} <= names
 
 
 @pytest.fixture

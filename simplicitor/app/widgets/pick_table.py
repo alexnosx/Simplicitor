@@ -13,7 +13,7 @@ from app.config.defaults import (
 from picking.session import PickSession
 
 LANDS_HERE = "lands here"
-_MIN_ROWS, _MIN_COLUMNS, _ROW, _NARROW, _WIDE = 13, 4, 28, 104, 230
+_MIN_ROWS, _MIN_COLUMNS, _ROW, _NARROW, _TITLE_ROOM, _WIDE = 12, 4, 28, 104, 150, 230
 _LANDED, _GREEN, _TITLE, _GRID = "#BFE6CF", "#F0FAF4", "#F7FAFD", "#DDE3EA"
 _FLASH_MS = 900
 
@@ -95,8 +95,16 @@ class _Delegate(QStyledItemDelegate):
     """The green cell where the next pick lands, and the blue one being checked."""
 
     def paint(self, painter: QPainter, option, index) -> None:
-        super().paint(painter, option, index)
-        model = index.model()
+        model, role = index.model(), Qt.ItemDataRole
+        background, text = index.data(role.BackgroundRole), index.data(role.DisplayRole)
+        if background is not None:
+            painter.fillRect(option.rect, background)
+        if text:
+            room = option.rect.adjusted(8, 0, -8, 0)
+            painter.setFont(self.parent().font())
+            painter.setPen(index.data(role.ForegroundRole))
+            painter.drawText(room, index.data(role.TextAlignmentRole), painter.fontMetrics().elidedText(
+                text, Qt.TextElideMode.ElideRight, room.width()))
         color = (PRIMARY_ACCENT_COLOR if index.row() and model.is_looked_at(index)
                  else SUCCESS_COLOR if index.row() and model.is_target(index) else None)
         if color:
@@ -267,15 +275,16 @@ class PickTable(QTableView):
         """Wide enough for the first rows, and together at least as wide as the card."""
         model, session = self.model(), self.model().session
         plain = QFontMetrics(self.font())
+        bold = QFontMetrics(QFont(APP_FONT_FAMILY, FONT_SIZE_BODY_PT, QFont.Weight.DemiBold))
         widths = []
         for column in range(model.columnCount()):
             width = _NARROW
             if column < len(session.sheet.columns):
-                width = max(width, int(plain.horizontalAdvance(session.sheet.columns[column].name) * 1.1) + 40)
+                width = max(width, min(_TITLE_ROOM, bold.horizontalAdvance(session.sheet.columns[column].name) + 38))
                 for row in range(min(60, len(session.sheet.rows))):
                     cell = session.cell(row, column)
                     if cell is not None:
-                        width = max(width, plain.horizontalAdvance(cell.value.shown[:60]) + 18)
+                        width = max(width, plain.horizontalAdvance(cell.value.shown[:60]) + 24)
             widths.append(min(_WIDE, width))
         spare = self.viewport().width() - sum(widths)
         for column, width in enumerate(widths):

@@ -74,14 +74,6 @@ def _index(text: str, units: int) -> int:
     return len(text.encode("utf-16-le")[:2 * units].decode("utf-16-le", "ignore"))
 
 
-def _mark(start: int, end: int, color: str) -> QTextLayout.FormatRange:
-    found = QTextLayout.FormatRange()
-    found.start, found.length = start, end - start
-    found.format = QTextCharFormat()
-    found.format.setBackground(QColor(color))
-    return found
-
-
 class PickPage(QAbstractScrollArea):
     """One document. Every signal names blocks of that document."""
 
@@ -120,8 +112,8 @@ class PickPage(QAbstractScrollArea):
         self.viewport().setMouseTracking(True)
         self.setAccessibleName("Your document")
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.setStyleSheet(f"QAbstractScrollArea {{ background: {WHITE}; border: 1px solid {BORDER_COLOR}; }}"
-                           f"QAbstractScrollArea:focus {{ border: 1px solid {PRIMARY_ACCENT_COLOR}; }}")
+        self.setStyleSheet(f"PickPage {{ background: {WHITE}; border: none; border-top: 1px solid {BORDER_COLOR}; }}"
+                           f"PickPage:focus {{ border-top: 1px solid {PRIMARY_ACCENT_COLOR}; }}")
 
     # What is shown
 
@@ -412,16 +404,27 @@ class PickPage(QAbstractScrollArea):
         if block.label:
             painter.drawText(MARGIN, top + self._lead(index) - 4, block.label)
         layout, origin, text = self._line_layout(index)
+        self._draw_marks(painter, layout, origin, text, self._tints.words.get(index, ()),
+                         self._selected(line), self._prefix(index, -1))
         painter.setPen(QColor(_INK))
-        layout.draw(painter, origin, self._marks(
-            text, self._tints.words.get(index, ()), self._selected(line), self._prefix(index, -1)))
+        layout.draw(painter, origin)
 
     @staticmethod
-    def _marks(text: str, tints, selected, prefix: int = 0) -> list:
+    def _draw_marks(painter: QPainter, layout: QTextLayout, origin: QPointF, text: str, tints, selected,
+                    prefix: int = 0) -> None:
+        """Paint tints and the selection behind the letters. Qt's own selections clip the letters."""
         ranges = [(a, z, PICK_COLORS[color][0]) for a, z, color in tints]
         if selected:
             ranges.append((*selected, _SELECTION))
-        return [_mark(_units(text, a) + prefix, _units(text, z) + prefix, color) for a, z, color in ranges if z > a]
+        for a, z, color in ranges:
+            start, end = _units(text, a) + prefix, _units(text, z) + prefix
+            for number in range(layout.lineCount()):
+                line = layout.lineAt(number)
+                first, last = max(start, line.textStart()), min(end, line.textStart() + line.textLength())
+                if first < last:
+                    left, right = line.cursorToX(first)[0], line.cursorToX(last)[0]
+                    painter.fillRect(QRectF(origin.x() + left - 1, origin.y() + line.y(), right - left + 2,
+                                            line.height()), QColor(color))
 
     def _draw_above_table(self, painter: QPainter, index: int) -> None:
         table = self._block(index)
@@ -468,9 +471,10 @@ class PickPage(QAbstractScrollArea):
             painter.drawRect(rect)
             layout, origin, text = self._line_layout(index, row, column)
             selected = self._selected(line, column) if block is None else None
+            self._draw_marks(painter, layout, origin, text,
+                             self._tints.cell_words.get((index, row, column), ()), selected)
             painter.setPen(QColor(_INK))
-            layout.draw(painter, origin, self._marks(
-                text, self._tints.cell_words.get((index, row, column), ()), selected))
+            layout.draw(painter, origin)
             if title:
                 painter.setFont(self._strong)
                 painter.setPen(QColor(SUCCESS_COLOR if tint is not None else PRIMARY_ACCENT_COLOR))
