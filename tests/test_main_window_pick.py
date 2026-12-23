@@ -15,9 +15,9 @@ from picking.session import Source
 def window(qtbot, isolated_profile):
     from app.main_window import MainWindow
     win = MainWindow(isolated_profile)
-    qtbot.addWidget(win)
-    yield win
-    win._pick_page._unsaved = False  # The window would ask before losing the test's picks.
+    # Closing with picks asks first; the test's own picks may go.
+    qtbot.addWidget(win, before_close_func=lambda w: w._pick_page.reset())
+    return win
 
 
 @pytest.fixture

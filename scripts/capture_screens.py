@@ -62,7 +62,7 @@ def _offline_client(*args, **kwargs):
 main_window.OllamaClient = _offline_client
 MainWindow._start_extraction = lambda self, *args, **kwargs: None
 _THREADS = ("_ollama_thread", "_extraction_thread", "_generate_thread",
-            "_template_thread", "_manipulate_thread", "_edit_thread")
+            "_template_thread", "_manipulate_thread", "_edit_thread", "_pick_thread")
 
 
 STATE_NAMES = (
