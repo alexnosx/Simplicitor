@@ -240,3 +240,19 @@ def test_footnotes_are_shown(tmp_path):
     result = read_document(_save(document, tmp_path))
     assert _texts(result) == ["Text cu notă", "Nota de subsol"]
     assert result.blocks[-1].label == "Footnote"
+
+
+def test_a_long_word_file_is_read_quickly(tmp_path):
+    """python-docx searches every style for every paragraph; a long file once took a minute."""
+    import time
+    document = Document()
+    for i in range(600):
+        document.add_paragraph(f"Articolul {i}. Termenul de plată este de 30 de zile.")
+    table = document.add_table(rows=150, cols=8)
+    for r, tr in enumerate(table._tbl.tr_lst):
+        for c, tc in enumerate(tr.tc_lst):
+            tc.p_lst[0].add_r().text = f"{r}.{c}"
+    path = _save(document, tmp_path)
+    started = time.perf_counter()
+    result = read_document(path)
+    assert time.perf_counter() - started < 3 and len(result.blocks) == 601

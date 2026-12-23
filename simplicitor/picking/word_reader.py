@@ -7,7 +7,7 @@ from typing import Iterator
 
 from docx import Document
 from docx.oxml import parse_xml
-from docx.oxml.ns import qn
+from docx.oxml.ns import nsdecls, qn
 from docx.text.paragraph import Paragraph
 from docx.text.run import Run
 
@@ -51,10 +51,26 @@ def _boxes(element) -> Iterator:
             yield from _boxes(child)
 
 
+def _first(element, *tags: str):
+    """The first child along a path of w: tags, or None."""
+    for tag in tags:
+        element = element.find(qn("w:" + tag)) if element is not None else None
+    return element
+
+
+def _style_id(element, properties: str, style: str) -> str | None:
+    found = _first(element, properties, style)
+    return found.get(qn("w:val")) if found is not None else None
+
+
 class _Reader:
+    """Styles are looked up once each: python-docx searches the whole style list every time."""
+
     def __init__(self, document) -> None:
         self._document = document
         self._defaults = run_defaults(document)
+        self._styles: dict[str | None, tuple[int, bool]] = {}
+        self._emphasis: dict[tuple, bool] = {}
 
     def blocks(self, container, parent, label: str = "") -> Iterator[TextBlock | TableBlock]:
         for child in container:
@@ -67,66 +83,92 @@ class _Reader:
             elif child.tag in _THROUGH:
                 yield from self.blocks(child, parent, label)
 
-    def _runs(self, element, paragraph) -> Iterator[tuple[Run, str]]:
-        for run in _inside(element, qn("w:r")):
-            text = Run(run, paragraph).text
-            if text:
-                yield Run(run, paragraph), text
+    def _style(self, element, parent) -> tuple[int, bool]:
+        """Heading level, and whether the paragraph is a list item."""
+        name = _style_id(element, "pPr", "pStyle")
+        if name not in self._styles:
+            # A bare paragraph with this style: what remains is what the style itself says.
+            bare = Paragraph(parse_xml(f'<w:p {nsdecls("w")}/>'), parent)
+            if name is not None:
+                bare._p.get_or_add_pPr().style = name
+            style = bare.style
+            self._styles[name] = heading_level(style.name if style is not None else ""), is_list_item(bare)
+        heading, listed = self._styles[name]
+        direct = _first(element, "pPr", "numPr", "numId")
+        return heading, listed if direct is None else direct.get(qn("w:val")) != "0"
+
+    def _bold_italic(self, run, element, parent) -> tuple[bool, bool]:
+        found = []
+        for tag in ("b", "i"):
+            if _first(run, "rPr", tag) is not None:
+                found.append(effective(Run(run, None), None, self._defaults, tag))
+                continue
+            key = _style_id(element, "pPr", "pStyle"), _style_id(run, "rPr", "rStyle"), tag
+            if key not in self._emphasis:
+                paragraph = Paragraph(element, parent)
+                self._emphasis[key] = effective(Run(run, paragraph), paragraph, self._defaults, tag)
+            found.append(self._emphasis[key])
+        return found[0], found[1]
 
     def _paragraph(self, element, parent, label: str) -> Iterator[TextBlock | TableBlock]:
-        paragraph = Paragraph(element, parent)
-        spans = tuple(Span(text, effective(run, paragraph, self._defaults, "b"),
-                           effective(run, paragraph, self._defaults, "i"))
-                      for run, text in self._runs(element, paragraph))
+        spans = tuple(Span(run.text, *self._bold_italic(run, element, parent))
+                      for run in _inside(element, qn("w:r")) if run.text)
         text = "".join(span.text for span in spans)
         if text.strip():
-            style = paragraph.style.name if paragraph.style is not None else ""
-            yield TextBlock(text, heading_level(style), is_list_item(paragraph), spans, label)
+            yield TextBlock(text, *self._style(element, parent), spans, label)
         for box in _boxes(element):
             yield from self.blocks(box, parent, "Text box")
 
-    def _plain(self, container, parent) -> str:
-        """All text of a cell, a header or a note; a nested table gives one line per row."""
-        lines = []
-        for block in self.blocks(container, parent):
-            if isinstance(block, TextBlock):
-                lines.append(block.text)
-            else:
-                lines += [" ".join(cell for cell in row if cell) for row in block.rows]
-        return "\n".join(lines).strip()
+    def _lines(self, container) -> Iterator[str]:
+        """The text of a cell, a header or a note; a nested table gives one line per row."""
+        for child in container:
+            if child.tag == qn("w:p"):
+                text = "".join(run.text for run in _inside(child, qn("w:r")))
+                if text.strip():
+                    yield text
+                for box in _boxes(child):
+                    yield from self._lines(box)
+            elif child.tag == qn("w:tbl"):
+                for row in self._rows(child):
+                    yield " ".join(cell for cell in row if cell)
+            elif child.tag in _THROUGH:
+                yield from self._lines(child)
 
-    def _table(self, element, parent) -> TableBlock | None:
+    def _plain(self, container) -> str:
+        return "\n".join(self._lines(container)).strip()
+
+    def _rows(self, element) -> tuple[tuple[str, ...], ...]:
         rows, above = [], {}
         for tr in _inside(element, qn("w:tr")):
-            if tr.xpath("./w:trPr/w:del"):
+            if _first(tr, "trPr", "del") is not None:
                 continue
-            skipped = tr.xpath("./w:trPr/w:gridBefore/@w:val")
-            row = [""] * (int(skipped[0]) if skipped else 0)
+            skipped = _first(tr, "trPr", "gridBefore")
+            row = [""] * (int(skipped.get(qn("w:val"))) if skipped is not None else 0)
             for tc in _inside(tr, qn("w:tc")):
-                span = tc.xpath("./w:tcPr/w:gridSpan/@w:val")
-                merge = tc.xpath("./w:tcPr/w:vMerge")
-                text = self._plain(tc, parent)
-                column = len(row)
-                if merge and merge[0].get(qn("w:val")) != "restart":
+                span, merge = _first(tc, "tcPr", "gridSpan"), _first(tc, "tcPr", "vMerge")
+                text, column = self._plain(tc), len(row)
+                if merge is not None and merge.get(qn("w:val")) != "restart":
                     text = text or above.get(column, "")
-                above[column] = text if merge else ""
-                row += [text] + [""] * (int(span[0]) - 1 if span else 0)
+                above[column] = text if merge is not None else ""
+                row += [text] + [""] * (int(span.get(qn("w:val"))) - 1 if span is not None else 0)
             rows.append(row)
-        rows = rectangle(rows)
+        return rectangle(rows)
+
+    def _table(self, element, parent) -> TableBlock | None:
+        rows = self._rows(element)
         if not rows or not rows[0]:
             return None
         return TableBlock(rows, looks_titled(rows, is_number, self._emphasized(element, parent)))
 
     def _emphasized(self, element, parent) -> bool:
         """Whether Word repeats the first row as a header, or only that row is bold."""
-        trs = list(_inside(element, qn("w:tr")))
-        if trs[0].xpath("./w:trPr/w:tblHeader"):
+        trs = list(_inside(element, qn("w:tr")))[:2]
+        if _first(trs[0], "trPr", "tblHeader") is not None:
             return True
 
         def bold(tr) -> bool:
-            marks = [effective(run, Paragraph(p, parent), self._defaults, "b")
-                     for p in tr.iter(qn("w:p")) for run, text in self._runs(p, Paragraph(p, parent))
-                     if text.strip()]
+            marks = [self._bold_italic(run, p, parent)[0] for p in tr.iter(qn("w:p"))
+                     for run in _inside(p, qn("w:r")) if run.text.strip()]
             return bool(marks) and all(marks)
         return len(trs) > 1 and bold(trs[0]) and not bold(trs[1])
 
@@ -139,7 +181,7 @@ class _Reader:
                 if part.is_linked_to_previous or part.part.partname in seen:
                     continue
                 seen.add(part.part.partname)
-                text = self._plain(part._element, part)
+                text = self._plain(part._element)
                 if text:
                     yield TextBlock(text, label=kind.capitalize())
 
@@ -148,7 +190,7 @@ class _Reader:
             for name, label in (("footnote", "Footnote"), ("endnote", "Endnote")):
                 if str(part.partname) == f"/word/{name}s.xml":
                     for note in parse_xml(part.blob).iter(qn("w:" + name)):
-                        text = self._plain(note, self._document)
+                        text = self._plain(note)
                         if text and note.get(qn("w:type")) in (None, "normal"):
                             yield TextBlock(text, label=label)
 
