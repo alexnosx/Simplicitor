@@ -278,3 +278,43 @@ Not checked yet: version `4090291`, by Codex. A real 16 GB card and the native W
 - The PRD says repeated quotes are not moved. Fully enforcing that within one row would mean distinguishing the actual cross-cell quote interval from a direct-cell match, rather than counting a row as one place. Given the limited impact and the risk of adding more relocation complexity, I recommend accepting this case as the remaining evidence-location limit for 2.6.0. Alex decides. If he requires the strict rule, count distinct direct and genuinely cross-cell occurrences before relocation and keep the field flagged when both exist.
 
 **Not checked yet:** any subsequent fix, actual 16 GB hardware, or native Windows qualification. No further application changes were made by the reviewer.
+
+### Codex, 2026-12-23, version `153ea92cd50ec7d0cd9e234ec6e6d3b4de96c04d`
+
+**Result:** two regressions against published 2.5.1 block the merge under Alex's final review rule. Both remove a previous review mark from an unsupported value. F10 to F13 are fixed for the previously reported cases. F14 remains accepted. I recommend only the two narrow corrections below and no further round for the other limits.
+
+**Checked**
+
+- Reviewed `641ce10..153ea92`, with branch head `211a53f1377ac740642e34fe1829c6c85d8fd09e` changing only REVIEW.md. Compared production grounding and the XLSX writing path against the published `v2.5.1` tag (`8a6310ed07cf8bcfb82dc565228835da46b5a28d`). The main base `ad0a5be` has no intervening changes in application code or tests since that tag.
+- Full isolated local suite: **1,725 passed in 281.56 seconds**, with the existing pytest-cache permission warning and no timeout dump. [Hosted run 51288507656](https://github.com/alexnosx/Simplicitor/actions/runs/51288507656) on `211a53f` passed all **1,725 tests** in 444.18 seconds and skipped the build.
+- Rechecked 5% per month in an annual-interest column, `-$ 45`, `usd 5 m`, quarters in a days column, and the reported ranges `1 - 15 March 2026` and `1 March to 15 March 2026`. They now stay marked. The single date `Date - 15 March 2026` still repairs correctly. The change from `2.500.000 lei sunt datorati.` to `3.500.000 lei sunt datorati.` now produces a warning. Ordinary dotted heading numbering stays quiet.
+- Inspected the committed model evaluation results. Both required English extraction paths and both Word gates pass. English extraction reports Gemma 319/320 and Qwen 315/320 with zero unflagged wrong values. Both Word runs report 11/12 and zero verification failures. Romanian remains report-only, with Gemma 27/27 and Qwen 26/27 (one unflagged wrong value). These are the builder's recorded results. No new model run was performed for this review.
+- Main and the Mac pilot remain at `ad0a5be` and `66a9f45`. No changes to LICENSE, prompts, English fixtures, dependencies, packaging or workflows in the reviewed delta. No additional regression was found in the changed workflows beyond F15 and F16. Native Windows qualification and a real 16 GB card remain untested.
+
+**F15. Important, saved-value regression. Contradictory spelled-out numbers are silently stripped.** Status: open.
+
+- Trigger: an amount proposal `5 (five million) lei` from `Contract price: 5 (five million) lei.` in a decimal Price column, or `30 (thirty-five) days` from `Notice period: 30 (thirty-five) days.` in an integer Notice days column. Published 2.5.1 keeps each full literal marked. Current 2.6.0 converts them to verified numbers 5 and 30. A further direct grounding probe with `5 lei (five hundred)` also verifies 5.
+- Evidence: [`_SPELLED_NUMBER` and `without_spelled_number`](simplicitor/extraction/number_context.py#L51) remove bracketed words whenever the expression recognizes a number word, without checking that the words mean the same amount. [`_without_unit`](simplicitor/extraction/grounding.py#L268) uses this removal when converting the proposal. The PRD's 2026-12-23 decision permits the text beside the number only when it is known to leave the amount unchanged. This distinction matters in contracts because amounts written in figures and words can disagree.
+- Recommendation: remove bracketed number wording only for forms that are demonstrably equivalent to the written number. Preserve approved simple repeats such as `30 (thirty) days` if they can be proved by a small, explicit equivalence rule. Leave other forms marked and preserve their literal value. There is no need for a general number-word parser. This restores the agreed conservative rule at the accepted cost of some extra review marks.
+
+**F16. Important, saved-value regression. A month-only endpoint in a date range can pass the single-date repair rule.** Status: open.
+
+- Trigger: quote/source `Contract from March to 15 April 2026.`, model value `15.04.2026`, confirmed DMY Start date column. Published 2.5.1 keeps the literal marked. Current 2.6.0 verifies 2026-04-15 and records `Corrected from = 15.04.2026`. That date is the end of the range. The analogous `Period: 15 March 2026 to April` also passes the repair rule.
+- Evidence: [`_only_date`](simplicitor/extraction/grounding.py#L149) detects joined digits and several partial-date patterns, but a standalone month connected to the full date by `to` satisfies none of them. The quote explicitly describes a date range. This conflicts with the approved [PRD Repairs rule](PRD.md#260-help-for-smaller-models), which permits a correction only when there is no other date or part of a date in the quote.
+- Recommendation: keep the repair marked when a month-only endpoint is joined to a full date with a range connector, in either order. Include these two examples and keep `Date - 15 March 2026` and an ordinary sentence using modal `may` before a full date as passing cases. A small range check suffices. The correction need not classify every occurrence of a month word as a date.
+
+**Saved-output evidence for F15 and F16**
+
+I wrote identical synthetic proposals through the production paths from the published tag and the reviewed version, then reopened the resulting XLSX files. This is the observed content of the Data cells and the Evidence status:
+
+| Column | Published 2.5.1 | Reviewed 2.6.0 |
+| --- | --- | --- |
+| Contract price | `5 (five million) lei`, text, flagged | `5`, number, verified |
+| Notice days | `30 (thirty-five) days`, text, flagged | `30`, number, verified |
+| Start date | `15.04.2026`, text, flagged | `2026-04-15`, date, verified |
+
+The 2.5.1 candidate had three issues requiring acknowledgement. The 2.6.0 candidate had zero. Local synthetic workbooks are under `.venv/2.6.0-review-153ea92-probes/`. No review fixture or application file was changed.
+
+**For later:** When the model proposes just `5` in a source that gives the contradictory number wording above, both versions can accept the bare number. That already existed in 2.5.1 and does not independently block this merge. Other accepted limits, including F14, needless marks on ordinary wording and the possibility of a correctly quoted but semantically wrong fact, remain closed for this release.
+
+**Next step:** Alex decides on the two demonstrated regressions. Claude receives this review and awaits that decision. No code change, merge, milestone, tag or release was performed by the reviewer.
