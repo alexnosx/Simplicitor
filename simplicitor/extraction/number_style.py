@@ -14,3 +14,8 @@ def separators_in(texts: Iterable[str]) -> tuple[str, str]:
     continental = any(_CONTINENTAL.search(text) for text in texts)
     english = any(_ENGLISH.search(text) for text in texts)
     return (".", ",") if continental and not english else (",", ".")
+
+
+def has_english_numbers(texts: Iterable[str]) -> bool:
+    """Whether any text writes thousands as 7,850."""
+    return any(_ENGLISH.search(text) for text in texts)

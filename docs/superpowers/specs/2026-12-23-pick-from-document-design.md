@@ -51,7 +51,7 @@ The AI way makes one row per file. A timesheet with 12 people gives the first pe
 A value becomes a number, a percentage or a date only when that is certain. Otherwise it stays text, exactly as in the document. **Builder's call**, following the rule of 2.5.1.
 
 - Numbers: `7850`, `7.850,00`, `7,850.00`, with a sign and with a currency sign, code or `lei`. The style comes from the file.
-- Text: a single separator before exactly three digits that could mean either, leading zeros, 12 or more digits without separators (personal and account numbers), more than 15 significant digits.
+- Text: a single separator before exactly three digits that could mean either, leading zeros, 10 or more digits without separators (phone, personal and account numbers), more than 15 significant digits.
 - Percentages: `15%` is 15% in Excel.
 - Dates: English and Romanian month names, ISO, `01.03.2026`. With `/` or `-` only when the day and month cannot be swapped, or the file uses Romanian numbers.
 - Text that starts with `=`, `+` or `@` never becomes a formula.
