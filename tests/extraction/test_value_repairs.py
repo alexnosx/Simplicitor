@@ -404,3 +404,22 @@ def test_ordinary_romanian_sentences_add_no_mark(value, source, label):
 ])
 def test_teaching_ordinary_words_did_not_open_a_gap(value, source, label):
     assert _check(value, source, _number(label)).issues == ("number_context",)
+
+
+@pytest.mark.parametrize("value,source,label", [
+    ("3", "Severance of 3 monthly salaries.", "Severance"), ("20", "între 10 și 20 de zile", "Zile"),
+    ("20", "from 10 to 20 lei", "Suma"), ("20", "10 sau 20 lei", "Suma"), ("20", "10 până la 20 lei", "Suma"),
+    ("4", "one part 1 in 4", "Parts"),
+])
+def test_the_end_of_a_joined_pair_and_an_adjective_keep_the_mark(value, source, label):
+    assert _check(value, source, _number(label)).issues == ("number_context",)
+
+
+@pytest.mark.parametrize("value,source,label", [
+    ("750", "The deposit of EUR 750 plus VAT is refundable.", "Deposit"),
+    ("2.000", "Rent: £2.000 pcm", "Rent"), ("5", "Interest of 5% monthly.", "Monthly interest (%)"),
+    ("100", "Art. 7. Prețul este de 100 lei.", "Preț"), ("3.500", "Avans 3.500 EUR la semnare.", "Avans"),
+    ("50.000", "Capped at EUR 50.000 in aggregate.", "Cap"),
+])
+def test_added_tax_and_money_rates_add_no_mark(value, source, label):
+    assert not _check(value, source, _number(label)).flagged

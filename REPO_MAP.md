@@ -1274,7 +1274,7 @@ requirements.txt
 - def column_words(column: ColumnSpec) -> set[str]
 - def is_harmless(text: str, start: int, end: int, column: ColumnSpec) -> bool: Whether text[start:end] keeps its amount in place; line breaks are single newlines.
 - def _harmless_before(before: str) -> bool
-- def _harmless_after(after: str, described: set[str]) -> bool
+- def _harmless_after(after: str, described: set[str], started: bool) -> bool: started: a currency already stands with the number, so "monthly" is its rate.
 
 ### simplicitor/extraction/number_style.py
 
@@ -1761,6 +1761,8 @@ requirements.txt
 - def test_ordinary_english_sentences_add_no_mark(value, source, label)
 - def test_ordinary_romanian_sentences_add_no_mark(value, source, label)
 - def test_teaching_ordinary_words_did_not_open_a_gap(value, source, label)
+- def test_the_end_of_a_joined_pair_and_an_adjective_keep_the_mark(value, source, label)
+- def test_added_tax_and_money_rates_add_no_mark(value, source, label)
 
 ### tests/extraction/test_window.py
 

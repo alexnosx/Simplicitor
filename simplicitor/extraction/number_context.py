@@ -16,7 +16,8 @@ TIME_UNITS = {
 }
 _TIME_ADJECTIVES = {
     "hour": {"hourly", "orar", "orară"}, "day": {"daily", "zilnic", "zilnică"},
-    "week": {"weekly", "săptămânal", "săptămânală"}, "month": {"monthly", "lunar", "lunară"},
+    "week": {"weekly", "săptămânal", "săptămânală"},
+    "month": {"monthly", "pcm", "lunar", "lunară"},
     "year": {"yearly", "annual", "annually", "anual", "anuală"},
 }
 _TIME_BESIDE = {name: forms | _TIME_ADJECTIVES[name] for name, forms in TIME_UNITS.items()}
@@ -40,7 +41,10 @@ _ENDS_PHRASE = frozenset(
     "paid payable pentru plătibil plătit plătită reprezentând representing se shall subject sunt tax "
     "taxes today total tva upon va vat vor was were which will with within without este din cu care "
     "prin".split())
-_AND = frozenset(("and", "și", "si"))
+_AND = frozenset(("and", "plus", "și", "si"))
+_AFTER_MONEY = frozenset(("in", "la", "în"))  # "3.500 EUR la semnare", but "5 in" and "10 la sută"
+_JOINED_TO_A_NUMBER = re.compile(
+    r"\d\s*(?:and|or|to|till|until|through|by|in|of|x|și|si|sau|la|până la|pana la|din)$", re.IGNORECASE)
 _AND_MORE = re.compile(
     r"\s+(?:and|și|si|plus)\s+(?:\d|(?:(?:a|one|three|o|un|trei)\s+)?"
     r"(?:half|quarter|quarters|third|jumătate|jumatate|sfert|sferturi)\b)", re.IGNORECASE)
@@ -72,7 +76,8 @@ def is_harmless(text: str, start: int, end: int, column: ColumnSpec) -> bool:
     if (before.rstrip().endswith("(") and after.lstrip().startswith(")")
             and re.search(r"[.,]", text[start:end])):
         return False  # Accounting writes negative amounts as (1,250.00).
-    return _harmless_after(after, column_words(column))
+    money = bool(_MONEY_BEFORE.search(before) or re.search(r"[£$€¥]|[^\W\d_]", text[start:end]))
+    return _harmless_after(after, column_words(column), money)
 
 
 def _harmless_before(before: str) -> bool:
@@ -85,10 +90,13 @@ def _harmless_before(before: str) -> bool:
     line = line.rstrip()
     if line[-1] in "-−–—":  # "Suma - 45" separates a label; "Sold: - 45" and "10 - 20" do not.
         return bool(re.search(r"[^\W\d_]\)?\s+[-−–—]$", line))
-    return not line[-1].isdigit() and re.search(r"\b(?:minus|negative|negativ|less)$", line, re.IGNORECASE) is None
+    if line[-1].isdigit() or _JOINED_TO_A_NUMBER.search(line):  # 7 850, or 10 to 20
+        return False
+    return re.search(r"\b(?:minus|negative|negativ|less)$", line, re.IGNORECASE) is None
 
 
-def _harmless_after(after: str, described: set[str]) -> bool:
+def _harmless_after(after: str, described: set[str], started: bool) -> bool:
+    """started: a currency already stands with the number, so "monthly" is its rate."""
     after = without_spelled_number(after)
     named = {name for name, forms in TIME_IN_COLUMN.items() if forms & described}
     # Nothing after its unit rescales a number: "30 days of receipt", "5% of the price". Money
@@ -113,6 +121,8 @@ def _harmless_after(after: str, described: set[str]) -> bool:
         at += match.end()
         unit = next((name for name, forms in _TIME_BESIDE.items() if word in forms), None)
         if unit is not None:
+            if word not in TIME_UNITS[unit] and not started:
+                return False  # "3 monthly salaries" counts salaries, not months.
             # After "8 ore", "pe zi" matters only to a column that names a rate.
             if named and unit not in named and (not timed or len(named) > 1):
                 return False
@@ -120,10 +130,13 @@ def _harmless_after(after: str, described: set[str]) -> bool:
         elif word in _PERCENT:
             if not _PERCENT & described:
                 return False
-            settled = True
-        elif word in _MONEY_WORDS or word in NEUTRAL:
+            settled = started = True
+        elif word in _MONEY_WORDS:
+            started = True
+        elif word in NEUTRAL:
             continue
         elif word in described:
-            settled = True
+            settled = started = True
         else:
-            return settled or word in _ENDS_PHRASE or word in _AND
+            return (settled or word in _ENDS_PHRASE or word in _AND
+                    or (started and word in _AFTER_MONEY))
