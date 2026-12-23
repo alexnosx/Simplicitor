@@ -6,7 +6,7 @@ Windows desktop document work with local models.
 
 The blue workspace keeps creation and Word editing in two clear modes, with four file-format choices and review before saving edits. Your documents and the AI processing stay on your computer.
 
-English is the target language. Pull information into Excel also understands Romanian dates, amounts and numbers with units, with accuracy reported in the model checks. Other languages may work but are not tested or claimed.
+English is the target language. Pull information into Excel also understands Romanian dates and amounts, with accuracy reported in the model checks. Other languages may work but are not tested or claimed.
 
 ## Project direction
 
