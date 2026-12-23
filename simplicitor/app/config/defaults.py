@@ -65,6 +65,10 @@ EXTRACTION_FLAG_COLOR = "#FEF3C7"
 EXTRACTION_CORRECTED_COLOR = "#CDEEDB"
 EXTRACTION_SOURCE_FILTER = "Source documents (*.docx *.pdf)"
 EXTRACTION_SAVE_FILTER = "Excel workbook (*.xlsx)"
+# Picking from a document: a tint for what was taken, and its line above the column.
+PICK_COLORS = (("#D5E4FF", "#1762DC"), ("#CFEFDD", "#1C8A5B"), ("#FFE9B5", "#C58A17"),
+               ("#EBDCFF", "#7F47C9"), ("#FFDCD8", "#C2503F"), ("#CFF0F5", "#12879A"),
+               ("#E3E8EF", "#5B6B7E"))
 EXTRACTION_MODEL_PARAM_THRESHOLD = 8_000_000_000
 EXTRACTION_MODEL_WARNING = "Simplicitor works best with models of 8B parameters or more."
 MODEL_TOO_BIG_WARNING = ("This model doesn't fully fit on your graphics card, so it may be slow. "

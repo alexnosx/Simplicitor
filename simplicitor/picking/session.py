@@ -1,0 +1,438 @@
+"""What has been picked so far: the sheets, the cell the next pick lands in, and undo.
+
+Two rules keep the table honest. Looking at a value never changes where the next pick lands,
+and opening a file always continues that file's own row.
+"""
+from dataclasses import dataclass, field, replace
+import re
+from typing import Iterable
+
+from app.config.defaults import PICK_COLORS
+from picking.models import PickDocument, TableBlock, TextBlock
+from picking.values import Value, is_number, read_value
+
+_UNDO_STEPS = 50
+
+
+@dataclass(frozen=True)
+class Source:
+    """Where a value stands. Words end in last_block when they run over several paragraphs."""
+    document: int
+    block: int
+    start: int = 0
+    end: int = 0
+    last_block: int = -1
+    row: int = -1
+    column: int = -1
+
+
+@dataclass(frozen=True)
+class Cell:
+    text: str
+    value: Value
+    source: Source
+
+
+@dataclass
+class Column:
+    name: str
+    color: int
+
+
+@dataclass
+class Row:
+    """place is the document, block and table row it was taken from, for a table sheet."""
+    document: int
+    cells: list[Cell | None] = field(default_factory=list)
+    place: tuple[int, int, int] | None = None
+
+
+@dataclass
+class Sheet:
+    """kind: empty, table (rows of a document table) or facts (one row per file).
+
+    For a table, taken lists the document column behind each sheet column, and parts the
+    document, block, first and last row of every table that gave rows.
+    """
+    name: str
+    kind: str = "empty"
+    columns: list[Column] = field(default_factory=list)
+    rows: list[Row] = field(default_factory=list)
+    titles: tuple[str, ...] = ()
+    taken: list[int] = field(default_factory=list)
+    parts: list[tuple[int, int, int, int]] = field(default_factory=list)
+
+    def copy(self) -> "Sheet":
+        return replace(self, columns=[replace(c) for c in self.columns],
+                       rows=[Row(r.document, list(r.cells), r.place) for r in self.rows],
+                       taken=list(self.taken), parts=list(self.parts))
+
+
+@dataclass(frozen=True)
+class Tints:
+    """Colours to show in one document: words, whole cells, words in cells, taken titles."""
+    words: dict[int, list[tuple[int, int, int]]]
+    cells: dict[tuple[int, int, int], int]
+    cell_words: dict[tuple[int, int, int], list[tuple[int, int, int]]]
+    titles: dict[tuple[int, int], int]
+
+
+def suggest_name(before: str) -> str:
+    """A column name from the words before the pick: "Salariat: " gives "Salariat"."""
+    sentence = re.split(r"[.;]\s+(?=\w)|\n", before)[-1].strip()
+    if sentence.endswith(":"):
+        return re.split(r",\s|:\s", sentence[:-1])[-1].strip()
+    label = re.sub(r"(?:\s+(?:este|sunt|is|are|de|of|la|din|în|in|nr\.?|no\.?))+$", "", sentence,
+                   flags=re.IGNORECASE).strip(" ,(")
+    return label if len(label.split()) <= 7 and ":" not in label else ""
+
+
+class PickSession:
+    """The state behind the pick screen, without any widget."""
+
+    def __init__(self) -> None:
+        self.documents: list[PickDocument] = []
+        self.current = 0
+        self.sheets = [Sheet("Sheet 1")]
+        self.sheet_index = 0
+        self.target: tuple[int, int] | None = (0, 0)
+        self.looked_at: tuple[int, int] | None = None
+        self.landed: tuple[int, int, int, int] | None = None
+        self._past: list[tuple] = []
+
+    @property
+    def sheet(self) -> Sheet:
+        return self.sheets[self.sheet_index]
+
+    @property
+    def can_undo(self) -> bool:
+        return bool(self._past)
+
+    @property
+    def has_picks(self) -> bool:
+        return any(sheet.columns for sheet in self.sheets)
+
+    # Files and sheets
+
+    def add_documents(self, documents: Iterable[PickDocument]) -> None:
+        self.documents.extend(documents)
+
+    def open_document(self, index: int) -> None:
+        """Show a file and continue its own row."""
+        self.current, self.looked_at, self.landed = index, None, None
+        self.target = self._free_cell(self.sheet, index)
+
+    def open_sheet(self, index: int) -> None:
+        self.sheet_index, self.looked_at, self.landed = index, None, None
+        self.target = self._free_cell(self.sheet, self.current)
+
+    def flip_titles(self, block: int) -> None:
+        """The first row of a table is data after all, or holds titles after all."""
+        document = self.documents[self.current]
+        blocks = list(document.blocks)
+        blocks[block] = replace(blocks[block], titled=not blocks[block].titled)
+        self.documents[self.current] = replace(document, blocks=tuple(blocks))
+
+    # Picking
+
+    def text_of(self, source: Source) -> str:
+        """The picked text, with paragraphs joined by a space."""
+        blocks = self.documents[source.document].blocks
+        if source.row >= 0:
+            return blocks[source.block].rows[source.row][source.column][source.start:source.end]
+        last = max(source.block, source.last_block)
+        if last == source.block:
+            return blocks[last].text[source.start:source.end]
+        middle = [b.text for b in blocks[source.block + 1:last] if isinstance(b, TextBlock)]
+        return " ".join(part.strip() for part in (
+            blocks[source.block].text[source.start:], *middle, blocks[last].text[:source.end])
+            if part.strip())
+
+    def pick_words(self, source: Source) -> None:
+        """Put words from a paragraph, or from inside a cell, into the green cell."""
+        text = self.text_of(source)
+        if not text.strip():
+            return
+        self._remember()
+        self._place(self._cell(source, text), self._name_for(source))
+
+    def pick_cells(self, block: int, r1: int, c1: int, r2: int, c2: int) -> None:
+        """One cell is one value. More cells come with their column titles."""
+        table = self.documents[self.current].blocks[block]
+        r1, r2, c1, c2 = min(r1, r2), max(r1, r2), min(c1, c2), max(c1, c2)
+        if r1 == r2 and c1 == c2 and not (table.titled and r1 == 0):
+            text = table.rows[r1][c1]
+            if text.strip():
+                source = Source(self.current, block, 0, len(text), row=r1, column=c1)
+                self._remember()
+                self._place(self._cell(source, text), self._name_for(source))
+            return
+        first = 1 if table.titled else 0
+        if table.titled and r2 == 0:
+            r2 = len(table.rows) - 1
+        self._remember()
+        self._take(block, max(first, r1), r2, range(c1, c2 + 1))
+
+    def toggle_column(self, block: int, column: int) -> None:
+        """Take the column under a title, or give it back when it was taken."""
+        sheet, part = self.sheet, self._whole(self.current, block)
+        if sheet.kind == "table" and part in sheet.parts and column in sheet.taken:
+            self.remove_column(sheet.taken.index(column))
+            return
+        self._remember()
+        self._take(block, part[2], part[3], (column,))
+
+    def take_table(self, block: int) -> None:
+        table = self.documents[self.current].blocks[block]
+        self._remember()
+        self._take(block, *self._whole(self.current, block)[2:], range(table.width))
+
+    def same_tables(self) -> list[tuple[int, int]]:
+        """Tables in any file with this sheet's titles that have not given their rows yet."""
+        sheet = self.sheet
+        if sheet.kind != "table" or not any(sheet.titles):
+            return []
+        return [(d, b) for d, document in enumerate(self.documents) for b, table in enumerate(document.blocks)
+                if isinstance(table, TableBlock) and table.titled and table.titles == sheet.titles
+                and not any(part[:2] == (d, b) for part in sheet.parts)]
+
+    def add_same_tables(self) -> None:
+        """Add the rows of those tables, with the columns taken so far."""
+        found = self.same_tables()
+        if found:
+            self._remember()
+            before = len(self.sheet.rows)
+            for document, block in found:
+                self._add_rows(self._whole(document, block))
+            self.landed = (before, 0, len(self.sheet.rows) - 1, len(self.sheet.columns) - 1)
+
+    # The table on the right
+
+    def look_at(self, row: int, column: int) -> Source | None:
+        """Show where a value came from. The next pick still lands where it would have."""
+        cell = self.cell(row, column)
+        if cell is None:
+            return None
+        if cell.source.document != self.current:
+            self.open_document(cell.source.document)
+        self.looked_at, self.landed = (row, column), None
+        return cell.source
+
+    def aim_at(self, row: int, column: int) -> None:
+        """Let the next pick land in an empty cell the user clicked."""
+        sheet = self.sheet
+        self.looked_at = self.landed = None
+        inside = row < len(sheet.rows) and column < len(sheet.columns)
+        if inside or (sheet.kind == "facts" and row <= len(sheet.rows) and column <= len(sheet.columns)):
+            self.target = (row, column)
+
+    def empty_looked_at(self) -> None:
+        if self.looked_at is not None:
+            row, column = self.looked_at
+            self._remember()
+            self.sheet.rows[row].cells[column] = None
+            self.target = (row, column)
+
+    def cell(self, row: int, column: int) -> Cell | None:
+        rows = self.sheet.rows
+        if 0 <= row < len(rows) and 0 <= column < len(rows[row].cells):
+            return rows[row].cells[column]
+        return None
+
+    def rename_column(self, column: int, name: str) -> None:
+        self.sheet.columns[column].name = name
+
+    def remove_column(self, column: int) -> None:
+        self._remember()
+        sheet = self.sheet
+        del sheet.columns[column]
+        if sheet.taken:
+            del sheet.taken[column]
+        for row in sheet.rows:
+            if column < len(row.cells):
+                del row.cells[column]
+        self._after_removal()
+
+    def remove_row(self, row: int) -> None:
+        self._remember()
+        del self.sheet.rows[row]
+        self._after_removal()
+
+    def undo(self) -> None:
+        if self._past:
+            self.sheets, self.sheet_index, self.target, self.current = self._past.pop()
+            self.looked_at = self.landed = None
+
+    def tints(self, document: int) -> Tints:
+        tints = Tints({}, {}, {}, {})
+        for sheet in self.sheets:
+            for row in sheet.rows:
+                for column, cell in zip(sheet.columns, row.cells):
+                    if cell is not None and cell.source.document == document:
+                        self._tint(tints, cell, column.color)
+            if any(sheet.titles):
+                for part in sheet.parts:
+                    if part[0] == document:
+                        tints.titles.update({(part[1], c): column.color
+                                             for c, column in zip(sheet.taken, sheet.columns)})
+        for marks in (*tints.words.values(), *tints.cell_words.values()):
+            marks.sort()
+        return tints
+
+    def _tint(self, tints: Tints, cell: Cell, color: int) -> None:
+        source = cell.source
+        blocks = self.documents[source.document].blocks
+        if source.row >= 0:
+            place = (source.block, source.row, source.column)
+            if source.start == 0 and source.end == len(blocks[source.block].rows[source.row][source.column]):
+                tints.cells[place] = color
+            else:
+                tints.cell_words.setdefault(place, []).append((source.start, source.end, color))
+            return
+        last = max(source.block, source.last_block)
+        for index in range(source.block, last + 1):
+            if isinstance(blocks[index], TextBlock) and blocks[index].text:
+                tints.words.setdefault(index, []).append((
+                    source.start if index == source.block else 0,
+                    source.end if index == last else len(blocks[index].text), color))
+
+    # Inside
+
+    def _remember(self) -> None:
+        self.looked_at = self.landed = None
+        self._past.append(([s.copy() for s in self.sheets], self.sheet_index, self.target, self.current))
+        del self._past[:-_UNDO_STEPS]
+
+    def _cell(self, source: Source, text: str) -> Cell:
+        return Cell(text, read_value(text, self.documents[source.document].separators), source)
+
+    def _color(self) -> int:
+        used = {column.color for column in self.sheet.columns}
+        free = (color for color in range(len(PICK_COLORS)) if color not in used)
+        return next(free, len(self.sheet.columns) % len(PICK_COLORS))
+
+    def _free_name(self, wanted: str) -> str:
+        names, name, number = {s.name.casefold() for s in self.sheets}, wanted, 2
+        while name.casefold() in names:
+            name, number = f"{wanted} ({number})", number + 1
+        return name
+
+    def _name_for(self, source: Source) -> str:
+        block = self.documents[source.document].blocks[source.block]
+        if source.row < 0:
+            before = block.text[:source.start]
+            if not before.strip() and source.block:
+                above = self.documents[source.document].blocks[source.block - 1]
+                before = above.text if isinstance(above, TextBlock) and above.text.rstrip().endswith(":") else ""
+            return suggest_name(before)
+        name = block.titles[source.column]
+        if not name and source.column:
+            left = block.rows[source.row][source.column - 1]
+            name = "" if is_number(left) or len(left.split()) > 7 else left
+        return " ".join(name.split()).rstrip(": ")
+
+    def _free_cell(self, sheet: Sheet, document: int) -> tuple[int, int] | None:
+        """Where the next pick from this file lands: its own row, or a new one."""
+        if sheet.kind == "empty":
+            return 0, 0
+        if sheet.kind == "table":
+            return None
+        row = next((r for r, found in enumerate(sheet.rows) if found.document == document), None)
+        return (len(sheet.rows), 0) if row is None else self._next_in_row(sheet, row, -1)
+
+    @staticmethod
+    def _next_in_row(sheet: Sheet, row: int, column: int) -> tuple[int, int] | None:
+        """The next empty cell of a row, going round. The first row can grow a new column."""
+        cells = sheet.rows[row].cells
+        for step in range(1, len(sheet.columns) + 1):
+            c = (column + step) % len(sheet.columns)
+            if c >= len(cells) or cells[c] is None:
+                return row, c
+        return (0, len(sheet.columns)) if row == 0 else None
+
+    def _place(self, cell: Cell, name: str) -> None:
+        if self.target is None and self.sheet.kind == "table":
+            index = next((i for i, s in enumerate(self.sheets) if s.kind != "table"), None)
+            if index is None:
+                self.sheets.append(Sheet(self._free_name(f"Sheet {len(self.sheets) + 1}")))
+                index = len(self.sheets) - 1
+            self.sheet_index = index
+        sheet = self.sheet
+        if self.target is None:
+            self.target = self._free_cell(sheet, self.current)
+        if self.target is None:  # The file's row is full, so this is one more fact.
+            self.target = (next(r for r, found in enumerate(sheet.rows) if found.document == self.current),
+                           len(sheet.columns))
+        row, column = self.target
+        if sheet.kind == "empty":
+            sheet.kind = "facts"
+        if row >= len(sheet.rows):
+            sheet.rows.append(Row(self.current))
+        if column >= len(sheet.columns):
+            sheet.columns.append(Column(name, self._color()))
+        elif not sheet.columns[column].name:
+            sheet.columns[column].name = name
+        cells = sheet.rows[row].cells
+        cells.extend([None] * (column + 1 - len(cells)))
+        cells[column] = cell
+        self.landed = (row, column, row, column)
+        self.target = self._next_in_row(sheet, row, column) if sheet.kind == "facts" else None
+
+    def _whole(self, document: int, block: int) -> tuple[int, int, int, int]:
+        table = self.documents[document].blocks[block]
+        return document, block, 1 if table.titled else 0, len(table.rows) - 1
+
+    def _take(self, block: int, first: int, last: int, columns: Iterable[int]) -> None:
+        """Take table columns: into this sheet when it holds the same rows or titles."""
+        table = self.documents[self.current].blocks[block]
+        part = (self.current, block, first, last)
+        sheet = self.sheet
+        if sheet.kind == "table" and part not in sheet.parts:
+            whole = part == self._whole(self.current, block)
+            if whole and table.titled and table.titles == sheet.titles:
+                self._add_rows(part)
+            else:
+                sheet = None
+        elif sheet.kind == "facts":
+            sheet = None
+        if sheet is None:
+            self.sheets.append(Sheet(""))
+            self.sheet_index = len(self.sheets) - 1
+        sheet = self.sheet
+        if sheet.kind == "empty":
+            sheet.name = self._free_name(self.documents[self.current].path.stem)
+            sheet.kind, sheet.titles = "table", table.titles
+            self._add_rows(part)
+        before = len(sheet.columns)
+        for column in columns:
+            if column in sheet.taken:
+                continue
+            sheet.taken.append(column)
+            name = " ".join(table.titles[column].split()) if table.titled else ""
+            sheet.columns.append(Column(name, self._color()))
+            for row in sheet.rows:
+                row.cells.append(self._table_cell(*row.place, column))
+        self.landed = (0, before, len(sheet.rows) - 1, len(sheet.columns) - 1)
+        self.target = None
+
+    def _add_rows(self, part: tuple[int, int, int, int]) -> None:
+        document, block, first, last = part
+        self.sheet.parts.append(part)
+        for r in range(first, last + 1):
+            self.sheet.rows.append(Row(document, [self._table_cell(document, block, r, c)
+                                                  for c in self.sheet.taken], (document, block, r)))
+
+    def _table_cell(self, document: int, block: int, row: int, column: int) -> Cell | None:
+        text = self.documents[document].blocks[block].rows[row][column]
+        if not text.strip():
+            return None
+        return self._cell(Source(document, block, 0, len(text), row=row, column=column), text)
+
+    def _after_removal(self) -> None:
+        if not self.sheet.columns or not self.sheet.rows:
+            if len(self.sheets) > 1:
+                del self.sheets[self.sheet_index]
+                self.sheet_index = max(0, self.sheet_index - 1)
+            else:
+                self.sheets[0] = Sheet("Sheet 1")
+        self.target = self._free_cell(self.sheet, self.current)
