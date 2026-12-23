@@ -1,6 +1,6 @@
 # Simplicitor project status
 
-Updated 2026-12-23: Claude is the builder of the 2.6.0 branch and Codex the reviewer, on Alex's word. Alex chose the simple number rule: the published rule of 2.5.1 plus one short check for a minus sign and words such as million ([PRD](../PRD.md#260-help-for-smaller-models)). What other words around a number or date mean is an accepted limit, as in 2.5.1. All 1,642 tests pass with PySide6 6.11.2, and the extraction checks were repeated on the final code. Finish line for the merge: only a number or date without a mark that is not in the document, or a workflow that got worse than in 2.5.1, blocks it.
+Updated 2026-12-23: the 2.6.0 review is closed. Codex found nothing that blocks in version `30b452b` and asked for no further round. Alex approved the merge into main and the milestone build. The tag and the release stay his separate decision. Claude is the builder and Codex the reviewer, on Alex's word. Alex chose the simple number rule: the published rule of 2.5.1 plus one short check for a minus sign and words such as million ([PRD](../PRD.md#260-help-for-smaller-models)). What other words around a number or date mean is an accepted limit, as in 2.5.1. All 1,642 tests pass locally and on GitHub, and the extraction checks were repeated on the final code. Compared with the published 2.5.1, no number lost its review mark in 200,000 random cases, nor in 70,560 cases that Codex tried separately. In 16 ordinary documents written by another local model, 2.5.1 marks 27 of 32 dates and 2.6.0 marks 6. The full review is `REVIEW.md` in commit `9c42e72`.
 
 Updated 2026-12-22 for the 2.6.0 help-for-smaller-models feature branch. Alex approved the [plan and decisions](superpowers/plans/2026-12-22-release-2.6.0.md) and [four screens](design/2.6.0). Tasks 0 to 6 prepare the release for Claude's independent review and Alex's merge decision. After setting the version to 2.6.0, the full isolated suite passed 1,499 tests in 250.41 seconds. The published Windows release is still v2.5.1.
 
@@ -157,8 +157,12 @@ The local result and complete log remain in `.venv/worker-teardown-acceptance/ta
 
 - Exact Windows warning/detection and tested unsigned artifact behavior.
 
+## For later
+
+- An answer such as `15%` stays marked, even in a column named `(%)`. 2.5.1 does the same. In 16 ordinary documents, 6 of 89 number answers were written this way.
+
 ## Next step
 
-Codex reviews the 2.6.0 feature branch using `REVIEW.md`. Alex decides whether to approve the merge, milestone build, and eventual publication. The Apple silicon pilot native trial remains with Alex.
+Alex tries the portable app from the 2.6.0 milestone build, ideally on a PC with a 16 GB card, and decides on the tag and the release. The Apple silicon pilot native trial remains with Alex.
 
 Input from Claude's review: in the app, ask to discard after the new file is picked, so cancelling the file picker keeps the current work.

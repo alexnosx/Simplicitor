@@ -779,7 +779,6 @@ LICENSE
 LICENSE_NOTICE.md
 PRD.md
 README.md
-REVIEW.md
 SECURITY.md
 build.bat
 build.py
@@ -2740,7 +2739,6 @@ requirements.txt
 - LICENSE_NOTICE.md: md, 11 lines
 - PRD.md: md, 186 lines
 - README.md: md, 140 lines
-- REVIEW.md: md, 320 lines
 - SECURITY.md: md, 15 lines
 - assets/icons/simplicitor.ico: ico (binary)
 - assets/icons/simplicitor_128.png: png (binary)
@@ -2752,7 +2750,7 @@ requirements.txt
 - assets/icons/simplicitor_512.png: png (binary)
 - assets/icons/simplicitor_64.png: png (binary)
 - build.bat: bat, 10 lines
-- docs/PROJECT_STATUS.md: md, 164 lines
+- docs/PROJECT_STATUS.md: md, 168 lines
 - docs/Simplicitor_BugFixes_and_Features.md: md, 81 lines
 - docs/Simplicitor_Implementation_Guide.md: md, 347 lines
 - docs/Simplicitor_PRD_v1.2.docx: docx (binary)
