@@ -1,4 +1,5 @@
 """One Create workspace for prompt generation and read-only source extraction."""
+from html import escape
 import logging
 import os
 from datetime import date
@@ -19,7 +20,7 @@ from app.config.defaults import (
     PRIMARY_ACCENT_COLOR, FONT_SIZE_BODY_PT, CHOICE_SELECTED_COLOR,
     SECONDARY_PRESSED_COLOR, INFO_BANNER_BG_COLOR, BODY_TEXT_COLOR,
     PROMPT_COMPLEXITY_THRESHOLD_CHARS, PROMPT_PLACEHOLDERS, STYLING_KEYWORDS,
-    EXTRACTION_SOURCE_FILTER, TEMPLATE_FILE_TYPE, EXTRACTION_FLAG_COLOR,
+    EXTRACTION_SOURCE_FILTER, TEMPLATE_FILE_TYPE, EXTRACTION_FLAG_COLOR, EXTRACTION_CORRECTED_COLOR,
     EXTRACTION_VISIBLE_COLUMN_ROWS, EXTRACTION_PROGRESS_HEIGHT_PX,
     APP_FONT_FAMILY, MUTED_TEXT_COLOR, SUCCESS_COLOR, SUCCESS_BG_COLOR,
     WARNING_BG_COLOR, WARNING_TEXT_COLOR,
@@ -34,7 +35,8 @@ from app.widgets.status_banner import StatusBanner
 from app.widgets.step_indicator import StepIndicator
 from app.workers.extraction_worker import ExtractionSetup
 from extraction.models import Candidate, ColumnSpec, ExtractionProfile, ReviewCell
-from extraction.pipeline import ambiguous_date_columns
+from extraction.pipeline import ambiguous_date_columns, number_separators
+from extraction.source_text import sentence_around
 
 logger = logging.getLogger(__name__)
 EXCEL = "Excel (.xlsx)"
@@ -910,10 +912,8 @@ class CreateScreen(QWidget):
         splitter = QSplitter(Qt.Orientation.Horizontal)
         review, left = self._card()
         left.addWidget(self._card_title("4. Review your table"))
-        self._review_note = QLabel("Highlighted values need a check before you save.")
+        self._review_note = QLabel()
         self._review_note.setWordWrap(True)
-        self._review_note.setStyleSheet(
-            f"background: {WARNING_BG_COLOR}; color: {WARNING_TEXT_COLOR}; padding: 10px;")
         left.addWidget(self._review_note)
         self._grid = QTableWidget()
         self._grid.setMinimumHeight(110)
@@ -1048,7 +1048,7 @@ class CreateScreen(QWidget):
         self._grid.setRowCount(rows)
         self._grid.setColumnCount(cols)
         labels = ["File"] + [""] * (cols - 1)
-        highlighted = False
+        highlighted = corrected = False
         coverage = set()
         for (row, col), cell in self._cells.items():
             entry = cell.evidence[0]
@@ -1071,6 +1071,9 @@ class CreateScreen(QWidget):
             if flagged:
                 highlighted = True
                 item.setBackground(QColor(EXTRACTION_FLAG_COLOR))
+            elif entry.get("Corrected from"):
+                corrected = True
+                item.setBackground(QColor(EXTRACTION_CORRECTED_COLOR))
             self._grid.setItem(row, col, item)
             for entry in cell.evidence:
                 if entry["Status"] == "coverage":
@@ -1086,7 +1089,14 @@ class CreateScreen(QWidget):
                 coverage.add(describe_coverage(labels_by_source.get(issue.source_id, "Source file"),
                                               issue.anchor, issue.code))
         self._set_coverage("\n".join(sorted(coverage)))
-        self._review_note.setVisible(highlighted)
+        self._review_note.setText("\n".join(
+            (["Yellow values need a check before you save."] if highlighted else [])
+            + (["Green values were corrected to match the source text. "
+                "You don't need to do anything."] if corrected else [])))
+        self._review_note.setStyleSheet(
+            f"background: {WARNING_BG_COLOR if highlighted else SUCCESS_BG_COLOR}; "
+            f"color: {WARNING_TEXT_COLOR if highlighted else SUCCESS_COLOR}; padding: 10px;")
+        self._review_note.setVisible(highlighted or corrected)
         self._ack_checkbox.setText(
             "I have checked the highlighted values and reading problems" if highlighted and reading
             else "I have checked the highlighted values" if highlighted
@@ -1106,22 +1116,40 @@ class CreateScreen(QWidget):
         if not cell:
             self._evidence.clear()
             return
-        blocks = []
+        self._evidence.clear()
         for entry in cell.evidence:
             where = describe_anchor(entry.get("Anchor") or "")
             value = entry.get("Value")
-            lines = [f"Value: {value if value is not None and value != '' else 'Not found'}",
-                     f"Source text: {entry.get('Quote') or ''}",
-                     f"Found in: {entry.get('File') or ''}" + (f", {where}" if where else "")]
+            lines = [("Value", escape(value) if value is not None and value != "" else "Not found"),
+                     self._source_line(entry),
+                     ("Found in", escape(entry.get("File") or "") + (f", {where}" if where else ""))]
             check = describe_issues(entry.get("Issue") or "")
             if not check:
                 check = ("The source text did not contain a value for this column."
                          if value is None or value == "" else
                          "The value was found in the source text."
                          if entry.get("Status") == "verified" else "Check this value.")
-            lines.append(f"Check: {check}")
-            blocks.append("\n".join(lines))
-        self._evidence.setPlainText("\n\n".join(blocks))
+            if entry.get("Corrected from"):
+                correction = (f"The AI wrote this date as {entry['Corrected from']}. "
+                              "Simplicitor used the date from the source text.")
+                check = correction if entry.get("Status") == "verified" else f"{check} {correction}"
+            lines.append(("Check", escape(check)))
+            for title, text in lines:
+                self._evidence.appendHtml(f"<b>{title}:</b> {text}")
+                self._evidence.appendPlainText("")
+        self._evidence.verticalScrollBar().setValue(0)
+
+    def _source_line(self, entry) -> tuple[str, str]:
+        """The full sentence with the quote marked, or the quote when its source is not loaded."""
+        quote, anchor = entry.get("Quote") or "", entry.get("Anchor") or ""
+        unit = next((u for doc in self._documents for u in doc.units if u.anchor == anchor), None)
+        found = sentence_around(unit.text, quote) if unit is not None else None
+        if found is None:
+            return "Source text", escape(quote)
+        before, marked, after = found
+        return "Full sentence", (f"{escape(before)}<span style='background-color: "
+                                 f"{EXTRACTION_CORRECTED_COLOR};'><b>{escape(marked)}</b></span>"
+                                 f"{escape(after)}")
 
     def _primary_clicked(self) -> None:
         if not self._primary_btn.isEnabled():
@@ -1154,7 +1182,9 @@ class CreateScreen(QWidget):
 
     def _add_column(self) -> None:
             self._loading = True
-            self._append_column(ColumnSpec("", f"Column {self._next_column + 1}", ""))
+            thousands, decimal = number_separators(self._documents)
+            self._append_column(ColumnSpec("", f"Column {self._next_column + 1}", "",
+                                           thousands_separator=thousands, decimal_separator=decimal))
             self._loading = False
             self._columns_table.selectRow(self._columns_table.rowCount() - 1)
             self._setup_edited()

@@ -91,12 +91,20 @@ docs/
         2026-10-12-c2-test-followup.json
         2026-10-12-c2-ui-followup.json
     design/
+        2.6.0/
+            1-corrected-value.png
+            2-edit-warnings.png
+            3-too-long.png
+            4-model-too-big.png
         azure-desktop-acceptance.md
         azure-desktop.html
         document-workspace.html
         edit-document.html
     evaluation/
         2.3.0-edit-model-check.json
+        2.6.0-edit.json
+        2.6.0-extraction.json
+        2.6.0-romanian.json
         2026-10-08-task1-qwen-currency-null.json
         2026-10-08-task1-qwen-currency-null.md
         2026-10-08-task1-rerun.json
@@ -130,6 +138,7 @@ docs/
         v2.5.0.json
         v2.5.1-notes.md
         v2.5.1.json
+        v2.6.0-notes.md
     reviews/
         2026-10-09-release-2.1.0-codex-revision-2.md
         2026-10-09-release-2.1.0-codex.md
@@ -157,6 +166,7 @@ docs/
             2026-10-14-release-2.3.1.md
             2026-10-16-release-2.5.0.md
             2026-10-18-macos-apple-silicon-pilot.md
+            2026-12-22-release-2.6.0.md
         specs/
             2026-05-29-phase-h-renderer-design.md
             2026-06-01-phase-i-prompt-builder-design.md
@@ -465,6 +475,7 @@ scripts/
     build_business_pitch_pptx.py
     build_edit_samples.py
     build_extraction_fixtures.py
+    build_romanian_fixtures.py
     build_sectioned_fixtures.py
     build_third_party_notices.py
     capture_screens.py
@@ -532,6 +543,7 @@ simplicitor/
     editing/
         __init__.py
         body_map.py
+        change_checks.py
         models.py
         package.py
         patch.py
@@ -543,10 +555,13 @@ simplicitor/
         grounding.py
         jobs.py
         models.py
+        number_style.py
         pipeline.py
         request_format.py
         sectioning.py
         source_readers.py
+        source_text.py
+        window.py
         xlsx_writer.py
     prompts/
         system_excel.txt
@@ -590,6 +605,7 @@ tests/
         docx_builder.py
         test_body_map.py
         test_build_edit_samples.py
+        test_change_checks.py
         test_evaluate_editing.py
         test_package.py
         test_patch.py
@@ -670,6 +686,15 @@ tests/
             sectioned-invoice-01.docx
             sectioned-invoice-02.pdf
             sectioned_cases.json
+        fixtures_ro/
+            labels/
+                amendment-ionescu.json
+                contract-ionescu.json
+                contract-marin.json
+            amendment-ionescu.docx
+            contract-ionescu.docx
+            contract-marin.docx
+            manifest.json
         test_evaluation.py
         test_fixtures.py
         test_full_pipeline_corpus.py
@@ -680,6 +705,9 @@ tests/
         test_sectioned_review.py
         test_sectioning.py
         test_source_readers.py
+        test_source_text.py
+        test_value_repairs.py
+        test_window.py
         test_xlsx_writer.py
     templates_engine/
         fixtures/
@@ -746,6 +774,7 @@ AGENTS.md
 BUILD_STORY.md
 CHANGELOG.md
 CLAUDE.md
+HANDOFF.md
 LICENSE
 LICENSE_NOTICE.md
 PRD.md
@@ -790,6 +819,10 @@ requirements.txt
 
 - def write_pdf(path: Path, pages: list[list[str]]) -> None: Write small text-layer pages using the existing pypdf dependency.
 - def build(root: Path=ROOT) -> None: Build real files; labels come from authored JSON, never a model or reader.
+
+### scripts/build_romanian_fixtures.py
+
+- def build(root: Path=ROOT) -> None: Write the documents, their labels and a manifest for scripts/evaluate_extraction.py.
 
 ### scripts/build_sectioned_fixtures.py
 
@@ -974,7 +1007,7 @@ requirements.txt
 
 ### simplicitor/app/widgets/capability_banner.py
 
-- class CapabilityBanner(QWidget): Dismissible recommendation for a selected model below 8B or of unknown size.
+- class CapabilityBanner(QWidget): Dismissible recommendation: a model below 8B or of unknown size, or too big for the card.
 
 ### simplicitor/app/widgets/choice_button.py
 
@@ -994,6 +1027,7 @@ requirements.txt
 
 ### simplicitor/app/widgets/edit_screen.py
 
+- def _warning_lines(warnings: tuple[ChangeWarning, ...]) -> list[str]: Rich-text lines for the review box; document text is escaped.
 - def _reason(block: DisplayBlock) -> str
 - class DocumentModel(QAbstractListModel): One display block per row; document content is data, never HTML.
 - class DocumentDelegate(QStyledItemDelegate): Paint only controlled text formats and table cells, without interpreting markup.
@@ -1098,6 +1132,15 @@ requirements.txt
 - def _freeze(block: dict) -> Block
 - def selection_problem(blocks: tuple[Block, ...], first: int, last: int) -> str | None: None when body paragraphs first..last form a valid selection, else the message.
 
+### simplicitor/editing/change_checks.py
+
+- def _facts(text: str) -> dict[str, set[str]]
+- def _names(text: str) -> set[str]: Runs of two or more capitalized words, without a leading article or similar word.
+- def _amount(number: str, decimal: str) -> Decimal | None: The amount in one number style; None when the text is not a plain number in it.
+- def _among(fact: str, kind: str, facts: set[str], decimal: str) -> bool: Whether the same email, name or amount is already in facts.
+- def _asked(fact: str, kind: str, instruction: str, decimal: str) -> bool
+- def check_change(originals: list[str], proposal: Proposal, instruction: str) -> tuple[ChangeWarning, ...]: Warn about new emails or numbers nobody asked for, and replaced names still present.
+
 ### simplicitor/editing/models.py
 
 - class EditError(ValueError): A safe, user-facing editing failure. outcome tells the UI what to do next.
@@ -1108,6 +1151,7 @@ requirements.txt
 - class OpenedDocument
 - class ProposedParagraph
 - class Proposal
+- class ChangeWarning: A display-only hint: kind is unasked (text replaced something) or left_behind.
 - class EditCandidate: A verified new package held in memory until Save As.
 
 ### simplicitor/editing/package.py
@@ -1181,8 +1225,16 @@ requirements.txt
 ### simplicitor/extraction/grounding.py
 
 - class _LeadingZeroError(ValueError): The proposed number may be an identifier whose zeros must be preserved.
-- def validate_field(proposal: FieldProposal, column: ColumnSpec, units: Mapping[str, SourceUnit]) -> FieldResult: Check anchor, normalized quote, literal value span, then column conversion.
+- class _AmbiguousNumberError(ValueError): One separator before exactly three digits: 7.850 may be thousands or decimals.
+- def validate_field(proposal: FieldProposal, column: ColumnSpec, units: Mapping[str, SourceUnit]) -> FieldResult: Check a proposal, then repair only what its own quote proves.
+- def _check_in_its_place(proposal: FieldProposal, column: ColumnSpec, units: Mapping[str, SourceUnit]) -> FieldResult: Check a proposal, moving a real quote to the one place that contains it.
+- def _relocate(proposal: FieldProposal, units: Mapping[str, SourceUnit]) -> FieldProposal | None: The one unit, or one cell of one table row, that holds this exact quote.
+- def _same_date_in_quote(proposal: FieldProposal, column: ColumnSpec) -> str | None: The quote's only date, when the model's rewritten value can mean the same day.
+- def _only_date(quote: str, start: int, end: int) -> bool: Whether nothing around the full date suggests another date or a range.
+- def _check_field(proposal: FieldProposal, column: ColumnSpec, units: Mapping[str, SourceUnit]) -> FieldResult: Check anchor, normalized quote, literal value span, then column conversion.
 - def _has_grounded_match(value: str, quote: str, source: str) -> bool
+- def _grounded_spans(value: str, quote: str, source: str) -> list[tuple[int, int]]: Where the value stands as whole tokens, in the source with single spaces.
+- def _is_part_of_another_number(proposal: FieldProposal, column: ColumnSpec, source: str) -> bool: Whether the document says "-45" or "5 milioane" where the model answered 45 or 5.
 - def _at_token_boundaries(text: str, start: int, end: int) -> bool
 - def _number(value: str, column: ColumnSpec) -> Decimal | int
 - def _date(value: str, order: str | None) -> date
@@ -1213,6 +1265,10 @@ requirements.txt
 - class ReviewCell: A saved Data cell, with its field and file-coverage Evidence rows.
 - def build_response_schema(columns: tuple[ColumnSpec, ...], record_ids: tuple[str, ...]) -> dict: Constrain structure while keeping every proposed value a literal string.
 
+### simplicitor/extraction/number_style.py
+
+- def separators_in(texts: Iterable[str]) -> tuple[str, str]: Thousands and decimal separators: 7.850,00 only when no text uses 7,850.00.
+
 ### simplicitor/extraction/pipeline.py
 
 - class ExtractionError(ValueError): A sanitized, actionable setup or column-proposal failure.
@@ -1221,6 +1277,7 @@ requirements.txt
 - def _call(prompt: str, system: str, schema: dict, profile: ExtractionProfile, client: OllamaClient, cancel: Event) -> str
 - def propose_columns(request: str, first_source: SourceDocument, profile: ExtractionProfile, client: OllamaClient, cancel: Event) -> tuple[ColumnSpec, ...]: Suggest editable columns from a labelled leading sample of the first source.
 - def ambiguous_date_columns(documents: tuple[SourceDocument, ...], columns: tuple[ColumnSpec, ...]) -> tuple[str, ...]: Return unconfirmed date columns only when sources contain ambiguous numeric dates.
+- def number_separators(documents: tuple[SourceDocument, ...]) -> tuple[str, str]: Thousands and decimal separators to suggest for new columns.
 - def _merge(previous: FieldResult, current: FieldResult) -> FieldResult
 - def extract(documents: tuple[SourceDocument, ...], columns: tuple[ColumnSpec, ...], request: str, profile: ExtractionProfile, client: OllamaClient, cancel: Event, progress: Callable[[str, str, int, int], None] | None=None) -> ExtractionResult: Extract all confirmed fields, retaining every proposal and source coverage failure.
 
@@ -1242,6 +1299,16 @@ requirements.txt
 - def _read_docx(path: Path, source_id: str) -> SourceDocument
 - def _read_blocks(blocks: Iterable[Paragraph | Table], prefix: str, source_id: str, units: list[SourceUnit], issues: list[Issue]) -> None
 - def _read_pdf(path: Path, source_id: str) -> SourceDocument
+
+### simplicitor/extraction/source_text.py
+
+- def sentence_around(text: str, quote: str, limit: int=300) -> tuple[str, str, str] | None: (before, quote, after) for the sentence that holds the quote; None when it is absent.
+
+### simplicitor/extraction/window.py
+
+- def _with_window(profile: ExtractionProfile, window: int) -> ExtractionProfile
+- def _reads_whole(documents: tuple[SourceDocument, ...], columns: tuple[ColumnSpec, ...], request: str, profile: ExtractionProfile) -> bool
+- def fit_window(documents: tuple[SourceDocument, ...], columns: tuple[ColumnSpec, ...], request: str, profile: ExtractionProfile, client: OllamaClient, cancel: Event) -> ExtractionProfile: Return a profile that keeps long files whole when the graphics card allows it.
 
 ### simplicitor/extraction/xlsx_writer.py
 
@@ -1380,6 +1447,23 @@ requirements.txt
 - def test_builds_every_sample_into_an_empty_folder(tmp_path, monkeypatch)
 - def test_refuses_the_repository_and_a_non_empty_folder(tmp_path)
 
+### tests/editing/test_change_checks.py
+
+- def _check(outputs, instruction, source=SOURCE, sources=None)
+- def _swap(old, new, paragraphs=(0, 1, 2))
+- def test_an_email_nobody_mentioned_is_reported_with_what_it_replaced()
+- def test_a_replaced_name_left_in_another_paragraph_is_reported()
+- def test_a_number_nobody_asked_for_is_reported()
+- def test_a_different_number_is_not_treated_as_requested(value, instruction)
+- def test_a_partial_email_is_not_treated_as_requested()
+- def test_requested_changes_give_no_warning(outputs, instruction)
+- def test_number_formatting_and_list_labels_are_not_reported()
+- def test_text_moved_between_paragraphs_is_not_reported()
+- def test_the_same_number_written_differently_is_not_reported(old, new, instruction)
+- def test_a_really_different_number_is_still_reported(old, new, instruction, want)
+- def test_an_amount_that_only_looks_alike_is_reported(old, new, instruction, want)
+- def test_marked_list_labels_and_periods_stay_quiet(old, new)
+
 ### tests/editing/test_evaluate_editing.py
 
 - def test_twelve_tasks_with_unique_ids_valid_selections_and_passing_examples()
@@ -1502,6 +1586,7 @@ requirements.txt
 ### tests/extraction/test_fixtures.py
 
 - def test_narrative_invoice_renders_header_footer_without_label_table(tmp_path)
+- def test_romanian_fixtures_match_their_generator(tmp_path)
 
 ### tests/extraction/test_full_pipeline_corpus.py
 
@@ -1515,7 +1600,7 @@ requirements.txt
 - def test_currency_context_preserves_literal_amount(quote)
 - def test_english_dates_are_converted_by_code(value)
 - def test_types_do_not_invent_normalization(value, kind, want_flag)
-- def test_quote_must_belong_to_the_referenced_unit()
+- def test_a_quote_or_value_absent_from_the_source_is_flagged()
 - def test_quote_whitespace_can_vary_but_value_must_be_literal()
 - def test_whitespace_is_not_evidence_of_a_missing_text_value()
 - def test_partial_tokens_cannot_ground_a_value(value, quote, kind)
@@ -1618,6 +1703,59 @@ requirements.txt
 - def test_tracked_moves_are_named_and_their_text_is_not_read(tmp_path, tag)
 - def test_property_revision_keeps_text_and_a_truthful_review_warning(tmp_path, location, tag)
 
+### tests/extraction/test_source_text.py
+
+- def test_the_sentence_that_holds_the_quote_is_returned()
+- def test_short_abbreviations_do_not_end_a_sentence()
+- def test_long_text_is_shortened_and_a_missing_quote_is_none()
+
+### tests/extraction/test_value_repairs.py
+
+- def _unit(text, anchor='one#p:0', kind='paragraph', group='')
+- def _check(value, quote, column, *units, anchor=None)
+- def test_a_rewritten_date_is_taken_from_the_quote(value, quote, want)
+- def test_an_unproven_date_stays_flagged_with_the_models_value(value, quote)
+- def test_an_ambiguous_quoted_date_is_not_used_without_a_confirmed_order()
+- def test_a_shortened_quote_cannot_hide_part_of_a_date()
+- def test_literal_values_are_never_marked_as_corrected()
+- def test_a_real_quote_with_a_wrong_place_moves_to_its_only_place()
+- def test_a_repeated_missing_or_tiny_quote_is_not_relocated()
+- def test_a_label_quoted_with_the_next_cell_resolves_to_the_value_cell()
+- def test_a_row_repair_cannot_borrow_a_value_outside_the_quote(value, quote)
+- def test_romanian_month_names_are_dates(value, want)
+- def _number(label='Amount', kind='decimal', thousands='.', decimal=',')
+- def test_a_number_answered_together_with_words_stays_flagged(value, column)
+- def test_one_separator_before_three_digits_is_never_guessed(value, column)
+- def test_ordinary_english_numbers_are_unchanged(value, want)
+- def test_separators_follow_the_files_only_when_they_agree(tmp_path, texts, want)
+- def _date_row()
+- def test_a_rewritten_date_quoted_with_its_table_label_is_repaired()
+- def test_a_table_date_the_row_does_not_prove_stays_flagged(value, quote)
+- def test_no_marker_or_symbol_is_taken_for_a_currency(value)
+- def test_real_currencies_still_convert(value, want)
+- def test_a_compact_date_range_is_never_repaired_to_one_date(quote)
+- def test_a_range_of_days_is_not_read_as_its_last_day()
+- def test_a_quote_found_in_a_cell_and_across_another_row_is_not_relocated(value)
+- def test_a_date_that_is_not_clearly_the_only_one_is_never_repaired(quote)
+- def test_a_single_date_in_ordinary_wording_is_still_repaired(quote)
+- def test_ordinary_english_sentences_add_no_mark(value, source, label)
+- def test_ordinary_romanian_sentences_add_no_mark(value, source, label)
+- def test_a_minus_or_a_word_like_million_beside_a_number_keeps_the_mark(value, source, label)
+- def test_the_document_decides_even_when_the_quote_is_cut_short()
+- def test_a_named_scale_a_kept_sign_and_ordinary_wording_add_no_mark(value, source, label, want)
+- def test_the_meaning_of_other_words_is_an_accepted_limit(value, source, label, want): The number is in the document. Whether it is the right one is for the user, as in 2.5.1.
+
+### tests/extraction/test_window.py
+
+- class Client
+- def _document(tmp_path, characters, name='one')
+- def _fit(tmp_path, characters, client, cancel=None)
+- def test_short_files_keep_the_standard_window_without_asking_ollama(tmp_path)
+- def test_long_files_use_the_smallest_window_that_holds_them(tmp_path, characters, window)
+- def test_a_window_that_does_not_fit_the_card_steps_down(tmp_path)
+- def test_the_models_own_limit_is_respected(tmp_path, limit, window)
+- def test_cancel_stops_trying_windows(tmp_path)
+
 ### tests/extraction/test_xlsx_writer.py
 
 - def result_for(tmp_path, values, *, issues=(), coverage=None): Two same-named attachments remain distinct records.
@@ -1638,6 +1776,7 @@ requirements.txt
 - def test_safe_numeric_extremes_round_trip(tmp_path, value)
 - def test_missing_field_fails_instead_of_dropping_it(tmp_path)
 - def test_failed_candidate_replace_leaves_no_previous_review(tmp_path, monkeypatch)
+- def test_a_corrected_date_is_noted_on_evidence_without_a_review_flag(tmp_path)
 
 ### tests/templates_engine/__init__.py
 
@@ -2074,6 +2213,9 @@ requirements.txt
 - def test_prompt_hint_follows_sources_then_file_type(qtbot, isolated_profile, tmp_path)
 - def test_reading_problems_start_with_a_truthful_heading(qtbot, isolated_profile, tmp_path)
 - def test_browse_sits_directly_under_the_source_box(qtbot, isolated_profile)
+- def _date_entry(status='verified', corrected='01.03.2026')
+- def test_a_corrected_date_is_green_with_its_full_sentence(qtbot, isolated_profile, tmp_path, status, color, note)
+- def test_a_manual_column_uses_the_separators_found_in_the_files(qtbot, isolated_profile, tmp_path)
 
 ### tests/test_edit_screen.py
 
@@ -2110,6 +2252,9 @@ requirements.txt
 - def test_reading_progress_stays_in_the_open_step(screen)
 - def test_drop_zone_outline_is_visible_on_all_four_edges(qtbot, ratio)
 - def test_drag_selects_a_range_and_respects_tables(screen, qtbot)
+- def test_review_lists_unasked_changes_and_names_left_behind(screen, qtbot)
+- def test_review_without_warnings_keeps_its_usual_notes(screen, qtbot)
+- def test_many_warnings_are_shortened(screen, qtbot)
 
 ### tests/test_edit_worker.py
 
@@ -2126,6 +2271,7 @@ requirements.txt
 - def test_proposal_includes_removed_text_without_changing_the_saved_content(qtbot, source)
 - def test_review_comparison_runs_on_the_edit_worker_thread(qtbot, qapp, source, monkeypatch)
 - def test_duplicate_paragraph_removal_matches_the_source_whose_formatting_is_retained(qtbot, tmp_path, first)
+- def test_proposal_carries_warnings_and_saves_the_same_content(qtbot, source, tmp_path)
 
 ### tests/test_extraction_worker.py
 
@@ -2137,6 +2283,8 @@ requirements.txt
 - def test_failed_request_is_sanitized_and_setup_retained(setup, tmp_path, qtbot, caplog)
 - def test_worker_runs_on_qthread_and_finishes(setup, qtbot)
 - def test_missing_model_message_points_to_settings(setup, qtbot)
+- def test_proposed_columns_use_the_separators_found_in_the_files(tmp_path, qtbot)
+- def test_extract_uses_the_window_that_fits_the_card(tmp_path, qtbot)
 
 ### tests/test_file_generator.py
 
@@ -2220,6 +2368,8 @@ requirements.txt
 - def test_generate_worker_pptx_success(qtbot, tmp_path)
 - def test_generate_worker_writes_pdf(qtbot, tmp_path)
 - def test_pdf_route_logs_contain_no_file_name(qtbot, tmp_path, caplog, monkeypatch)
+- def test_generate_worker_sends_its_own_window_and_turns_thinking_off(tmp_path)
+- def test_generate_worker_reports_a_timeout_honestly(qtbot, tmp_path, replies)
 
 ### tests/test_generator_logging.py
 
@@ -2286,6 +2436,9 @@ requirements.txt
 - def test_thread_cleanup_keeps_gui_responsive_until_native_thread_exits(window, qtbot, kind)
 - def test_finished_steps_clear_their_progress_line(window, tmp_path, qtbot)
 - def test_failure_message_outlives_its_finished_step(window, tmp_path, qtbot)
+- def test_too_big_model_banner_follows_the_card_and_dismissal(window, qtbot)
+- def test_a_fitting_model_keeps_the_small_model_recommendation(window)
+- def test_size_warning_returns_after_the_model_fits_again(window, param_count)
 
 ### tests/test_main_window_modes.py
 
@@ -2354,6 +2507,7 @@ requirements.txt
 - class TestGetModelParams
 - class TestGenerate
 - class TestChatCompletion
+- class TestCardFit
 - class TestPollTimeouts
 
 ### tests/test_ollama_worker.py
@@ -2381,6 +2535,7 @@ requirements.txt
 - def test_model_params_ready_not_emitted_when_model_unchanged(qtbot) -> None: model_params_ready must NOT fire on every poll when the running model is stable.
 - def test_model_unload_does_not_reset_selected_metadata(qtbot) -> None: When running model drops to empty, emit model_params_ready('', 0) to hide banner.
 - def test_poll_uses_short_timeouts(qtbot) -> None: Poll-loop discovery calls pass the short poll timeout, not the 60 s default.
+- def test_card_fit_is_reported_only_when_known(qtbot, fits, want) -> None
 
 ### tests/test_packaged_license.py
 
@@ -2577,11 +2732,12 @@ requirements.txt
 - .gitignore: text, 84 lines
 - AGENTS.md: md, 52 lines
 - BUILD_STORY.md: md, 84 lines
-- CHANGELOG.md: md, 151 lines
+- CHANGELOG.md: md, 159 lines
 - CLAUDE.md: md, 1 lines
+- HANDOFF.md: md, 17 lines
 - LICENSE: text, 21 lines
 - LICENSE_NOTICE.md: md, 11 lines
-- PRD.md: md, 157 lines
+- PRD.md: md, 186 lines
 - README.md: md, 140 lines
 - SECURITY.md: md, 15 lines
 - assets/icons/simplicitor.ico: ico (binary)
@@ -2594,7 +2750,7 @@ requirements.txt
 - assets/icons/simplicitor_512.png: png (binary)
 - assets/icons/simplicitor_64.png: png (binary)
 - build.bat: bat, 10 lines
-- docs/PROJECT_STATUS.md: md, 159 lines
+- docs/PROJECT_STATUS.md: md, 168 lines
 - docs/Simplicitor_BugFixes_and_Features.md: md, 81 lines
 - docs/Simplicitor_Implementation_Guide.md: md, 347 lines
 - docs/Simplicitor_PRD_v1.2.docx: docx (binary)
@@ -2617,11 +2773,18 @@ requirements.txt
 - docs/builds/2026-10-12-c2-test-followup.json: json, 111 lines
 - docs/builds/2026-10-12-c2-ui-followup.json: json, 60 lines
 - docs/code-signing.md: md, 69 lines
+- docs/design/2.6.0/1-corrected-value.png: png (binary)
+- docs/design/2.6.0/2-edit-warnings.png: png (binary)
+- docs/design/2.6.0/3-too-long.png: png (binary)
+- docs/design/2.6.0/4-model-too-big.png: png (binary)
 - docs/design/azure-desktop-acceptance.md: md, 152 lines
 - docs/design/azure-desktop.html: html, 281 lines
 - docs/design/document-workspace.html: html, 346 lines
 - docs/design/edit-document.html: html, 479 lines
 - docs/evaluation/2.3.0-edit-model-check.json: json, 165 lines
+- docs/evaluation/2.6.0-edit.json: json, 165 lines
+- docs/evaluation/2.6.0-extraction.json: json, 1446 lines
+- docs/evaluation/2.6.0-romanian.json: json, 227 lines
 - docs/evaluation/2026-10-08-task1-qwen-currency-null.json: json, 378 lines
 - docs/evaluation/2026-10-08-task1-qwen-currency-null.md: md, 18 lines
 - docs/evaluation/2026-10-08-task1-rerun.json: json, 780 lines
@@ -2654,6 +2817,7 @@ requirements.txt
 - docs/releases/v2.5.0.json: json, 148 lines
 - docs/releases/v2.5.1-notes.md: md, 25 lines
 - docs/releases/v2.5.1.json: json, 148 lines
+- docs/releases/v2.6.0-notes.md: md, 37 lines
 - docs/reviews/2026-10-09-release-2.1.0-codex-revision-2.md: md, 107 lines
 - docs/reviews/2026-10-09-release-2.1.0-codex.md: md, 50 lines
 - docs/reviews/2026-10-12-release-2.2.0-codex-revision-2.md: md, 93 lines
@@ -2679,6 +2843,7 @@ requirements.txt
 - docs/superpowers/plans/2026-10-14-release-2.3.1.md: md, 565 lines
 - docs/superpowers/plans/2026-10-16-release-2.5.0.md: md, 300 lines
 - docs/superpowers/plans/2026-10-18-macos-apple-silicon-pilot.md: md, 228 lines
+- docs/superpowers/plans/2026-12-22-release-2.6.0.md: md, 292 lines
 - docs/superpowers/specs/2026-05-29-phase-h-renderer-design.md: md, 139 lines
 - docs/superpowers/specs/2026-06-01-phase-i-prompt-builder-design.md: md, 208 lines
 - docs/superpowers/specs/2026-06-02-phase-j-pipeline-design.md: md, 396 lines
@@ -2973,6 +3138,13 @@ requirements.txt
 - tests/extraction/fixtures/sectioned-invoice-01.docx: docx (binary)
 - tests/extraction/fixtures/sectioned-invoice-02.pdf: pdf, 1201 lines
 - tests/extraction/fixtures/sectioned_cases.json: json, 40 lines
+- tests/extraction/fixtures_ro/amendment-ionescu.docx: docx (binary)
+- tests/extraction/fixtures_ro/contract-ionescu.docx: docx (binary)
+- tests/extraction/fixtures_ro/contract-marin.docx: docx (binary)
+- tests/extraction/fixtures_ro/labels/amendment-ionescu.json: json, 11 lines
+- tests/extraction/fixtures_ro/labels/contract-ionescu.json: json, 11 lines
+- tests/extraction/fixtures_ro/labels/contract-marin.json: json, 11 lines
+- tests/extraction/fixtures_ro/manifest.json: json, 244 lines
 - tests/templates_engine/fixtures/broken_duplicate_manifest.yaml: yaml, 16 lines
 - tests/templates_engine/fixtures/broken_kind_manifest.yaml: yaml, 12 lines
 - tests/templates_engine/fixtures/render_manifest.yaml: yaml, 40 lines

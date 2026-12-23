@@ -1,6 +1,6 @@
 # Simplicitor product requirements
 
-Updated 2026-10-16 for 2.5.0 preparation: the Azure workspace and display-only Word review amendment. Extraction requirements and evaluation settings are unchanged from 2.0.0. This file owns requirements and acceptance values. [Architecture](docs/superpowers/specs/2026-10-08-document-architecture-design.md) owns implementation detail; [UI design](docs/superpowers/specs/2026-10-08-document-workspace-ui-design.md), the [2.0.0 extraction plan](docs/superpowers/plans/2026-10-08-first-release-extraction.md), the [2.5.0 plan](docs/superpowers/plans/2026-10-16-release-2.5.0.md), and [project status](docs/PROJECT_STATUS.md) complete the review set.
+Updated 2026-12-22 for 2.6.0 preparation and Alex's help-for-smaller-models decisions. This file owns requirements and acceptance values. [Architecture](docs/superpowers/specs/2026-10-08-document-architecture-design.md) owns implementation detail; [UI design](docs/superpowers/specs/2026-10-08-document-workspace-ui-design.md), the [2.0.0 extraction plan](docs/superpowers/plans/2026-10-08-first-release-extraction.md), the [2.5.0 plan](docs/superpowers/plans/2026-10-16-release-2.5.0.md), the [2.6.0 plan](docs/superpowers/plans/2026-12-22-release-2.6.0.md), and [project status](docs/PROJECT_STATUS.md) complete the review set.
 
 ## Purpose
 
@@ -14,15 +14,15 @@ This is the single workflow table. Other documents link here.
 |---|---|
 | Prompt-only Create | Preserve Word, PDF, Excel and PowerPoint generation in 2.5.0. |
 | PowerPoint creation from built-in templates | Built-in picker only; preserve the generation engine. |
-| Create new from DOCX and text-layer PDF sources into XLSX | Introduced in 2.0.0; unchanged in 2.5.0, with one record per file. |
+| Create new from DOCX and text-layer PDF sources into XLSX | Introduced in 2.0.0, with one record per file. 2.6.0 adds the [help for smaller models](#260-help-for-smaller-models). |
 | Invoice line items / one record per table row | After Edit for Word in 2.3.0, with its own design. |
 | Edit for Word (2.3.0) | Selected whole body paragraphs; tables, headers, footers, fields, links, pictures, comments and tracked changes read-only; Excel and PowerPoint later. Preservation contract below. |
 | XLSX-to-DOCX reporting | Post-first-release; blocked on the closed operation set below. |
 | Local OCR/vision for scanned PDFs | Separate post-first-release milestone. |
 
-The 2.5.0 prerequisites are Windows and local Ollama with a local model. A GPU with 8 GB VRAM is recommended only and is not checked. Microsoft Office is not required by the application; the one-off Word compatibility check uses installed Word on Alex's PC. No COM, pywin32, Office helper process, OCR engine, or OCR packaging work is added to the application. Sources for extraction are DOCX and PDFs with a usable text layer only; source-based output remains XLSX only. Prompt-only Create retains PDF output and does not acquire a new approval pipeline. Source-based Word/PDF reports remain a later milestone.
+The 2.6.0 prerequisites are Windows and local Ollama with a local model. A GPU with 8 GB VRAM is the recommended minimum and 16 GB is the main target; neither is required. The app checks model parameter count and whether the loaded model fits on the card, as described in the 2.6.0 section. Microsoft Office is not required by the application; the one-off Word compatibility check uses installed Word on Alex's PC. No COM, pywin32, Office helper process, OCR engine, or OCR packaging work is added to the application. Sources for extraction are DOCX and PDFs with a usable text layer only; source-based output remains XLSX only. Prompt-only Create retains PDF output and does not acquire a new approval pipeline. Source-based Word/PDF reports remain a later milestone.
 
-English is the target language. Other languages may work but are not tested or claimed.
+English is the target language. From 2.6.0, extraction also understands Romanian month names and number style. Romanian accuracy is measured and reported, not gated. Other languages may work but are not tested or claimed.
 
 The published v1.2.1 safety release disabled legacy Edit at its UI and worker entry points, preserving Create/templates. The new Word editor uses an independent editing package; legacy editing remains disabled.
 
@@ -40,9 +40,38 @@ File rows show Reading, Ready or Partly read; Partly read means the file has rea
 
 Show review acknowledgement whenever the candidate has issues, whether highlighted values, reading problems, or both. The UI spec owns the three acknowledgement labels. Successful generation or extraction export opens a Saved page; source extraction still uses the native XLSX Save As dialog.
 
-Read the selected model's parameter size from Ollama metadata (/api/show). Below 8B or unknown, show this non-blocking warning: **Simplicitor works best with models of 8B parameters or more.** This is the product's only model check. Do not infer size from a name, check hardware, or disable actions because of the warning. Thinking is off for all extraction calls, including column suggestions.
+Read the selected model's parameter size from Ollama metadata (/api/show). Below 8B or unknown, show this non-blocking warning: **Simplicitor works best with models of 8B parameters or more.** From 2.6.0 there is one more model check: whether the loaded model fits on the graphics card (Alex's decision, 2026-12-22; it replaces "the product's only model check"). Do not infer size from a name, inspect hardware, or disable actions because of either warning. Thinking is off for all extraction calls, including column suggestions.
 
 Review the saved XLSX candidate in a read-only Qt grid. Highlight flagged Data cells; selecting any cell shows its value/proposal, quote, source anchor, and issue. Show coverage issues separately. Re-running replaces the job candidate and resets review and acknowledgement. No PDF preview is needed.
+
+## 2.6.0 Help for smaller models
+
+Approved by Alex on 2026-12-22, with the four [mockups](docs/design/2.6.0). The model finds the text; code does everything it can prove.
+
+**Repairs.** The strict rule was that every value must appear word for word in its quote. Code may now correct a proposal, only when the proposal's own quote proves the correction:
+
+- A date the model rewrote is replaced by the quote's date when the quote is in the source, holds exactly one full date with no other date, part of a date or joined number around it, and the model's value can mean the same day. The confirmed day/month order still decides ambiguous dates.
+- A quote with a wrong place moves to the one source unit that contains it. A table label quoted together with its value, or with the date the model rewrote, resolves to the value's cell when exactly one row matches. Repeated quotes and quotes under six characters are not moved.
+
+Everything else stays flagged. One accepted limit: when one table row holds the same quote both in a single cell and across cells, the evidence may point to the single cell. The date itself is the same. A corrected date is verified, green in review and noted in Evidence under **Corrected from**; the Data cell has no fill. Review shows the full sentence around each quote.
+
+**Numbers.** The rule of 2.5.1 stays: a bare number converts, also with a currency sign or a currency code. Codes now come from a fixed list, so `5 MLD` is not a currency. A number the model returned together with other words, such as `7.850 lei`, `21 zile` or `30 (thirty-five) days`, stays flagged. One check is new and only ever adds marks: a number stays flagged as number_context when the document has a minus sign right before it, also beside a currency sign or code, or a word for hundred, thousand, million or billion right after it, in English or Romanian, unless the column names that word. So `458.750,40` from `458.750,40 milioane RON` is flagged. Keep this check short. What it misses is handled as in 2.5.1.
+
+Alex's decision, 2026-12-23. It replaces the rules of the same day on known units and on known harmless text beside a number. In 51 test documents neither required model answered with a number and its unit, such as `7.850 lei`. Only a contract written as a trap made Qwen do so. The word lists also marked correct amounts without need.
+
+**Accepted limit.** An unmarked number or date is written in the document. Code cannot know whether it is the right one for the column. These can stay unmarked: `30` from `30 (thirty-five) days`, `7.850` from `7.850 lei net` in a gross column, `2` from `2 luni` in a column of days, the wrong end of a period such as `from March to 15 April 2026`, a negative amount written as `(45)`, and a scale given elsewhere, such as `(mii lei)` in a table header. 2.5.1 has the same limit. Review shows the full sentence beside each value.
+
+A single separator before exactly three digits, such as `7.850` in an English column, is flagged as ambiguous_number and never guessed. Suggested and manually added columns start with `.` and `,` separators when the files use only that style.
+
+**Reading window.** Files that fit the standard 16,384-token window are unchanged. For longer files, try the smallest of 32,768 and 65,536 that holds every file whole, within the model's own limit. Use a larger window only when Ollama reports the model entirely on the card; otherwise step down and keep sections with mandatory review.
+
+**Model too big.** After AI work, if the selected model is only partly on the card, show the dismissible line: **This model doesn't fully fit on your graphics card, so it may be slow. A smaller model will work better.** It never blocks work.
+
+**Create.** Every Create request turns thinking off, asks for a 16,384-token window and allows 300 seconds. Ollama's own default is 4,096 tokens on cards under 24 GB, which cut slide decks off. A timeout says: **The AI took too long to write this document. Try again, or ask for a shorter one.**
+
+**Edit warnings.** Review lists new emails and numbers nobody asked for, and replaced names still present in the selected part, at most five lines. The same number written differently is not new: `30-day` for `30 days`, `1st` for `1`, and `2.650` for `2650` when the text uses Romanian number style. The whole comparison uses one style, so `2.65` and `2,650` always differ. These are text comparisons, not a check of meaning. They never block or change the proposal and are not saved in the document.
+
+A correctly quoted but wrong fact still cannot be detected by code.
 
 ## 2.3.0 Edit for Word
 
@@ -61,7 +90,7 @@ Refuse password-protected, digitally signed and Word-protected documents. Refuse
 | D1: saved changes | One change per saved file. After saving, show the path, "The original is unchanged." and Open another document. Further changes require opening the saved file. |
 | D2: review | Show only the selected part before and after. Highlight changed or added words in light green in After. Show removed or replaced text in pale red with a strike-through in Before, and a clear notice when original paragraphs are removed or merged. These markers are display-only; the original stays unchanged. Warn that longer text can change page breaks. |
 | D3: Track Changes | Allow editing and show: "Track Changes is on in this document. This change is saved without revision marks." Do not create revision marks. |
-| D4: model gate | Each of qwen3:8b-q4_K_M and llama3.1:8b-instruct-q4_K_M must pass at least 11 of 12 fixed tasks with zero candidate verification failures. Confirm installed tag, digest and Q4_K_M identity. Run seed 0 with the approved prompts, tasks and mechanical checks; do not send checks to the model. |
+| D4: model gate | From 2.6.0, each of gemma4:12b (Q4_K_M) and qwen3:8b-q4_K_M; before that, qwen3:8b-q4_K_M and llama3.1:8b-instruct-q4_K_M. Each must pass at least 11 of 12 fixed tasks with zero candidate verification failures. Confirm installed tag, digest and Q4_K_M identity. Run seed 0 with the approved prompts, tasks and mechanical checks; do not send checks to the model. |
 
 Only selected paragraphs may be patched. Preserve every other package part's decompressed bytes and every byte outside the selected range of the main document part. All six candidate checks must pass before Review. Preserve unchanged formatting and supported bookmark boundaries according to the design; never silently substitute a broadly reserialized document. The preservation contract below is unchanged.
 
@@ -89,7 +118,7 @@ The model proposes column names, descriptions, and types from the request and fi
 
 Use English numeric defaults: comma thousands separator and full-stop decimal separator, changeable per column. Accept numeric dates and English month-name forms, including "15 March 2026", "March 15, 2026", and "15-Mar-2026". Ask for day/month order only when the source contains ambiguous numeric dates. Preserve text identifiers and distinguish missing values from zero.
 
-For every field, require a nullable string value, a verbatim quote, and a stable anchor. Code checks that the anchor belongs to that file and the quote occurs in its unit after whitespace normalization. For every column type, the value must appear word for word inside the quote at token boundaries: adjacent characters cannot be letters/digits, or commas/periods continuing a number. Check those boundaries in both the quote and its matched source context, so a shortened quote cannot hide a partial token. Sentence-ending punctuation is allowed. Only then does code convert that literal value to the confirmed column type; the model never normalizes it. For example, quote "Total: USD 12,500.00" with value "12,500.00" passes, and code converts it to 12500.00. Values "12500.00", "2,500.00", and "500.00" do not pass that quote. English date conversion includes ordinal days and legal wording such as "the 15th day of March 2026".
+For every field, require a nullable string value, a verbatim quote, and a stable anchor. Code checks that the anchor belongs to that file and the quote occurs in its unit after whitespace normalization. For every column type, the value must appear word for word inside the quote at token boundaries: adjacent characters cannot be letters/digits, or commas/periods continuing a number. Check those boundaries in both the quote and its matched source context, so a shortened quote cannot hide a partial token. Sentence-ending punctuation is allowed. Only then does code convert that literal value to the confirmed column type; the model never normalizes it. From 2.6.0 code may first repair a proposal that its own quote proves; see [Help for smaller models](#260-help-for-smaller-models). For example, quote "Total: USD 12,500.00" with value "12,500.00" passes, and code converts it to 12500.00. Values "12500.00", "2,500.00", and "500.00" do not pass that quote. English date conversion includes ordinal days and legal wording such as "the 15th day of March 2026".
 
 Build JSON schema from confirmed columns and permitted file record IDs; use the existing Ollama format argument and validate responses in code. Missing fields, schema failures, bad evidence, unsupported conversions, and conflicts remain present and flagged. Source/model text cannot execute commands or formulas.
 
@@ -120,7 +149,7 @@ Delete job folders on normal close after handles/workers finish. At startup, del
 | Field accuracy | Whole-file path: at least 95% correct Data values against independent labels under confirmed column types. Missing records/fields count as incorrect except labelled absent values. Flagging alone does not make a wrong value correct. Sectioned accuracy is reported without gating it. |
 | Unflagged wrong values | Whole-file path: at most 1% of its scored slots, including semantic errors that pass grounding. At 200 slots, at most two; fail at three. Sectioned path: zero unflagged values, whether correct or incorrect. Every sectioned Data cell requires review with sectioned_source. Flags come from extraction/validation, never labels. |
 | Review burden | Report flag rates on correct values and expected missing values separately. Whole-file indiscriminate flagging is not a usability pass; sectioned sources intentionally require review of every value, including in 2.2.0. |
-| Evaluation candidates | qwen3:8b and llama3.1:8b at Q4_K_M, with reported parameter size of 8B or more. Larger models are optional reference results and cannot be selected. |
+| Evaluation candidates | From 2.6.0 (Alex's decision, 2026-12-22): gemma4:12b at Q4_K_M is the main model and qwen3:8b at Q4_K_M the minimum; both must pass. This replaces qwen3:8b and llama3.1:8b. Models that need more than 16 GB VRAM are optional reference results and cannot be selected. |
 
 Run evaluation on [B1](docs/PROJECT_STATUS.md#benchmark-environment) using the actual English fixture files, anchored readers, and shared grounding/scorer. The Task 1 fixtures fit one request; the full-pipeline corpus also includes larger sectioned files. Record the candidate, quantization, and fixed settings described in [architecture](docs/superpowers/specs/2026-10-08-document-architecture-design.md#model-requests).
 

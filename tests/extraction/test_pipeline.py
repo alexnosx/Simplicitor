@@ -113,7 +113,7 @@ def test_bad_or_missing_model_fields_never_remove_requested_rows_and_columns(res
 
 def test_wrong_evidence_keeps_the_literal_proposal_flagged():
     from extraction.pipeline import extract
-    output = reply("one", {"id": ("00123", "ID 00123", "wrong#p:0")})
+    output = reply("one", {"id": ("00123", "Reference 00123", "wrong#p:0")})
     result = extract((document(["ID 00123"]),), (ColumnSpec("id", "ID", ""),),
                      "", profile(), Client([output]), Event())
     field = result.fields[("one", "id")]
@@ -353,7 +353,7 @@ def test_verified_number_wins_over_a_leading_zero_proposal_in_both_orders(bad_fi
     from extraction.grounding import validate_field
     from extraction.models import FieldProposal
     from extraction.pipeline import _merge
-    unit = SourceUnit("one#p:0", "Values 7 and 007", "paragraph", 0)
+    unit = SourceUnit("one#p:0", "Values 7; 007", "paragraph", 0)
     column = ColumnSpec("number", "Number", "", "integer")
     good, bad = [validate_field(FieldProposal(value, unit.text, unit.anchor),
                                 column, {unit.anchor: unit}) for value in ("7", "007")]

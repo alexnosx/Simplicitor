@@ -82,6 +82,16 @@ class Proposal:
 
 
 @dataclass(frozen=True)
+class ChangeWarning:
+    """A display-only hint: kind is unasked (text replaced something) or left_behind."""
+    kind: str
+    text: str
+    replaced: str = ""
+    paragraph: int = 0
+    last: bool = False
+
+
+@dataclass(frozen=True)
 class EditCandidate:
     """A verified new package held in memory until Save As."""
     data: bytes
@@ -95,3 +105,4 @@ class EditCandidate:
     # Display-only metadata, prepared by the worker; never written into the DOCX.
     before_deletions: tuple[tuple[tuple[int, int], ...], ...] = ()
     removed_paragraphs: int = 0
+    warnings: tuple[ChangeWarning, ...] = ()

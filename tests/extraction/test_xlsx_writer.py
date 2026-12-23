@@ -268,3 +268,19 @@ def test_failed_candidate_replace_leaves_no_previous_review(tmp_path, monkeypatc
     with pytest.raises(OSError):
         write_candidate(result_for(tmp_path, {"x": field("new")}), columns, path)
     assert not path.exists() and not list(tmp_path.glob("*.tmp"))
+
+
+def test_a_corrected_date_is_noted_on_evidence_without_a_review_flag(tmp_path):
+    from datetime import date, datetime
+    from extraction.models import ColumnSpec, ExtractionResult, FieldProposal, FieldResult
+    from extraction.xlsx_writer import read_candidate, write_candidate
+    column = ColumnSpec("start", "Start", "", "date")
+    field = FieldResult(FieldProposal("1 martie 2026", "la data de 1 martie 2026", "one#p:0"),
+                        date(2026, 3, 1), False, correction="01.03.2026")
+    result = ExtractionResult(("one",), {("one", "start"): field}, {"one": tmp_path / "one.docx"},
+                              (), {"one#p:0": "processed"})
+    candidate = write_candidate(result, (column,), tmp_path / "candidate.xlsx")
+    cell = read_candidate(candidate)[0]
+    assert cell.value == datetime(2026, 3, 1) and candidate.issues == ()
+    assert cell.evidence[0]["Status"] == "verified"
+    assert cell.evidence[0]["Corrected from"] == "01.03.2026"

@@ -43,7 +43,11 @@ OLLAMA_POLL_INTERVAL_MS = 5000
 OLLAMA_POLL_TIMEOUT_S = 3            # connectivity probe + poll-loop discovery calls; must stay under the poll interval
 OLLAMA_TIMEOUT_S = 60
 OLLAMA_MANIPULATION_TIMEOUT_S = 120  # manipulation sends file content → needs more time
-OLLAMA_TEMPLATE_TIMEOUT_S = 180      # templated path: heavier prompt + larger expected output (slow local models)
+OLLAMA_TEMPLATE_TIMEOUT_S = 300      # templated path: heavier prompt + larger expected output (slow local models)
+CREATE_TIMEOUT_S = 300               # writing a new document on a slower graphics card
+CREATE_NUM_CTX = 16384               # Ollama's own default is 4096 on cards under 24 GB
+CREATE_TOO_LONG_MESSAGE = ("The AI took too long to write this document. "
+                           "Try again, or ask for a shorter one.")
 OLLAMA_REPAIR_MAX_TOKENS = 8192      # max_tokens budget for templated attempt 1 and truncation-bump repair
 SMALL_MODEL_PARAM_THRESHOLD = 7_000_000_000
 LEGACY_EDIT_DISABLED_MESSAGE = (
@@ -58,13 +62,18 @@ EXTRACTION_DOCX_CHARS_PER_PAGE = 3000
 EXTRACTION_PDF_MIN_TEXT_CHARS = 40
 EXTRACTION_JOB_RETENTION_HOURS = 24
 EXTRACTION_FLAG_COLOR = "#FEF3C7"
+EXTRACTION_CORRECTED_COLOR = "#CDEEDB"
 EXTRACTION_SOURCE_FILTER = "Source documents (*.docx *.pdf)"
 EXTRACTION_SAVE_FILTER = "Excel workbook (*.xlsx)"
 EXTRACTION_MODEL_PARAM_THRESHOLD = 8_000_000_000
 EXTRACTION_MODEL_WARNING = "Simplicitor works best with models of 8B parameters or more."
+MODEL_TOO_BIG_WARNING = ("This model doesn't fully fit on your graphics card, so it may be slow. "
+                         "A smaller model will work better.")
 EXTRACTION_NUM_CTX = 16384
 EXTRACTION_NUM_PREDICT = 4096
 EXTRACTION_TIMEOUT_S = 180
+EXTRACTION_LARGER_WINDOWS = (32768, 65536)  # tried only for files the standard window would split
+EXTRACTION_LARGE_WINDOW_TIMEOUT_S = 300
 EXTRACTION_TEMPLATE_TOKEN_RESERVE = 256
 
 # Edit for Word (2.3.0); request settings reuse the extraction values above.

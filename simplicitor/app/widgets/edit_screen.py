@@ -1,4 +1,5 @@
 """Selective Word editing: a virtualized plain-text reader and explicit review/save steps."""
+from html import escape
 from pathlib import Path
 
 from PySide6.QtCore import QAbstractListModel, QModelIndex, QPointF, QRectF, QSize, Qt, Signal
@@ -18,11 +19,37 @@ from app.config.defaults import (
 from app.config.styles import workspace_styles
 from app.widgets.step_indicator import StepIndicator
 from editing.body_map import selection_problem
+from editing.models import ChangeWarning
 from editing.reading_view import DisplayBlock
 from editing.save import suggested_name
 
 WORD_FILTER = "Word document (*.docx)"
 DROP_BORDER_COLOR = "#8996A9"  # the approved mockup's drop outline
+
+
+REVIEW_NOTE = "Only the selected part is shown. Longer text can change page breaks."
+DELETION_LEGEND = "Removed or replaced text is red and crossed out in Before."
+MAX_WARNINGS_SHOWN = 5
+
+
+def _warning_lines(warnings: tuple[ChangeWarning, ...]) -> list[str]:
+    """Rich-text lines for the review box; document text is escaped."""
+    if not warnings:
+        return []
+    lines = ["<b>Check these before you use the change</b>"]
+    for warning in warnings[:MAX_WARNINGS_SHOWN]:
+        text = f"<b>{escape(warning.text)}</b>"
+        if warning.kind == "left_behind":
+            where = "the last paragraph" if warning.last else f"paragraph {warning.paragraph}"
+            lines.append(f"• The old name is still here: {text}, in {where}")
+        elif warning.replaced:
+            lines.append(f"• You didn't ask for this: <b>{escape(warning.replaced)}</b> became {text}")
+        else:
+            lines.append(f"• You didn't ask for this: {text} was added")
+    more = len(warnings) - MAX_WARNINGS_SHOWN
+    if more > 0:
+        lines.append(f"• And {more} more")
+    return lines
 
 
 def _reason(block: DisplayBlock) -> str:
@@ -438,6 +465,12 @@ class EditScreen(QWidget):
         self._deletion_notice.setStyleSheet(
             f"padding: 10px; background: {EDIT_REMOVED_BG_COLOR}; color: {EDIT_REMOVED_TEXT_COLOR};")
         self._deletion_notice.hide()
+        self._change_warnings = self._label("")
+        self._change_warnings.setTextFormat(Qt.TextFormat.RichText)
+        self._change_warnings.setStyleSheet(
+            f"padding: 10px; background: {WARNING_BG_COLOR}; color: {WARNING_TEXT_COLOR};")
+        self._change_warnings.hide()
+        reviewing.addWidget(self._change_warnings)
         reviewing.addWidget(self._deletion_notice)
         comparison = QHBoxLayout()
         self._before = DocumentView()
@@ -453,7 +486,7 @@ class EditScreen(QWidget):
         reviewing.addLayout(comparison, 1)
         self._track_notice = self._label("Track Changes is on in this document. This change is saved without revision marks.")
         reviewing.addWidget(self._track_notice)
-        self._review_note = self._label("Only the selected part is shown. Longer text can change page breaks.")
+        self._review_note = self._label(REVIEW_NOTE)
         reviewing.addWidget(self._review_note)
         review_actions = QHBoxLayout()
         self._use_btn = self._button("Use this change", lambda: self._show(self._save_page), primary=True)
@@ -658,8 +691,16 @@ class EditScreen(QWidget):
         if candidate.removed_paragraphs:
             count = candidate.removed_paragraphs
             notices.append(f"{count} original paragraph{'s' if count != 1 else ''} removed or merged.")
+        lines = _warning_lines(candidate.warnings)
+        self._change_warnings.setText("<br>".join(lines))
+        self._change_warnings.setVisible(bool(lines))
+        # With warnings, move the color legend below so the buttons stay visible.
+        legend_below = bool(lines) and any(candidate.before_deletions) and not notices
+        self._review_note.setText(("Removed text is red and crossed out in Before. "
+                                   if legend_below else "") + REVIEW_NOTE)
         if any(candidate.before_deletions):
-            notices.append("Removed or replaced text is red and crossed out in Before.")
+            if not legend_below:
+                notices.append(DELETION_LEGEND)
         elif candidate.removed_paragraphs:
             notices.append("Check Before and After.")
         self._deletion_notice.setText(" ".join(notices))
@@ -753,5 +794,7 @@ class EditScreen(QWidget):
         self._track_notice.hide()
         self._deletion_notice.clear()
         self._deletion_notice.hide()
+        self._change_warnings.clear()
+        self._change_warnings.hide()
         self._show(self._open_page)
         self.set_model_ready(self._model_ready)

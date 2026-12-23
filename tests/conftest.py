@@ -51,6 +51,7 @@ def auto_show_widgets(qtbot, monkeypatch):
         client = original_client(*args, **kwargs)
         client.check_connection = lambda: False
         client.get_model_params = lambda *a, **k: 0
+        client.is_on_card = lambda *a, **k: None
         return client
 
     # UI unit tests drive discovery signals themselves. Keep their background

@@ -445,3 +445,41 @@ def test_drag_selects_a_range_and_respects_tables(screen, qtbot):
     qtbot.mouseRelease(view.viewport(), Qt.MouseButton.LeftButton, pos=center(4))
     move(2, Qt.MouseButton.NoButton)  # moving without the button held selects nothing
     assert screen._selection == (1, 1)
+
+
+def test_review_lists_unasked_changes_and_names_left_behind(screen, qtbot):
+    from dataclasses import replace
+    from editing.models import ChangeWarning
+    describe(screen, qtbot)
+    candidate, before, after = candidate_for(screen._opened)
+    warnings = (ChangeWarning("unasked", "new<b>@b.example", "old@a.example"),
+                ChangeWarning("unasked", "45"),
+                ChangeWarning("left_behind", "Northwind Ltd", paragraph=2),
+                ChangeWarning("left_behind", "Northwind Ltd", paragraph=3, last=True))
+    screen.show_proposal(replace(candidate, warnings=warnings), before, after)
+    text = screen._change_warnings.text()
+    assert screen._change_warnings.isVisible() and "Check these before you use the change" in text
+    assert "<b>old@a.example</b> became <b>new&lt;b&gt;@b.example</b>" in text
+    assert "<b>45</b> was added" in text
+    assert "in paragraph 2" in text and "in the last paragraph" in text
+    assert screen._use_btn.isEnabled()
+    assert not screen._deletion_notice.isVisible()
+    assert screen._review_note.text().startswith("Removed text is red and crossed out in Before.")
+
+
+def test_review_without_warnings_keeps_its_usual_notes(screen, qtbot):
+    review(screen, qtbot)
+    assert not screen._change_warnings.isVisible() and screen._deletion_notice.isVisible()
+    assert screen._review_note.text() == (
+        "Only the selected part is shown. Longer text can change page breaks.")
+
+
+def test_many_warnings_are_shortened(screen, qtbot):
+    from dataclasses import replace
+    from editing.models import ChangeWarning
+    describe(screen, qtbot)
+    candidate, before, after = candidate_for(screen._opened)
+    many = tuple(ChangeWarning("unasked", str(n)) for n in range(8))
+    screen.show_proposal(replace(candidate, warnings=many), before, after)
+    assert screen._change_warnings.text().count("You didn't ask") == 5
+    assert "And 3 more" in screen._change_warnings.text()

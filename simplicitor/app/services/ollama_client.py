@@ -10,7 +10,8 @@ import requests
 from app.config.defaults import (
     EXTRACTION_NUM_CTX,
     EXTRACTION_NUM_PREDICT,
-    OLLAMA_CHAT_COMPLETIONS_ENDPOINT,
+    CREATE_NUM_CTX,
+    OLLAMA_CHAT_ENDPOINT,
     OLLAMA_GENERATE_ENDPOINT,
     OLLAMA_PS_ENDPOINT,
     OLLAMA_SHOW_ENDPOINT,
@@ -199,6 +200,43 @@ class OllamaClient:
 
         return 0
 
+    def get_context_length(self, model_name: str, timeout: int = OLLAMA_TIMEOUT_S) -> int:
+        """Return the longest window the model supports, or 0 when unknown. Never raises."""
+        try:
+            info = self.get_model_info(model_name, timeout=timeout)["model_info"]
+            return int(info[f"{info['general.architecture']}.context_length"])
+        except (OllamaConnectionError, KeyError, TypeError, ValueError):
+            return 0
+
+    def is_on_card(self, model_name: str, timeout: int = OLLAMA_TIMEOUT_S) -> bool | None:
+        """Whether the loaded model is entirely in graphics memory; None when not loaded."""
+        try:
+            response = requests.get(f"{self._base_url}{OLLAMA_PS_ENDPOINT}", timeout=timeout)
+            response.raise_for_status()
+            for entry in response.json()["models"]:
+                if entry["name"] in (model_name, f"{model_name}:latest"):
+                    return int(entry["size_vram"]) >= int(entry["size"]) > 0
+        except (requests.RequestException, KeyError, TypeError, ValueError):
+            pass
+        return None
+
+    def load_on_card(self, model_name: str, num_ctx: int, timeout: int | None = None) -> bool:
+        """Load the model with this window and report whether it fits on the card. Never raises.
+
+        A request without a prompt loads the model and generates nothing.
+        """
+        try:
+            response = requests.post(
+                f"{self._base_url}{OLLAMA_GENERATE_ENDPOINT}",
+                json={"model": model_name, "stream": False, "options": {"num_ctx": num_ctx}},
+                timeout=timeout if timeout is not None else OLLAMA_MANIPULATION_TIMEOUT_S,
+            )
+            if response.status_code != 200:
+                return False
+        except requests.RequestException:
+            return False
+        return self.is_on_card(model_name) is True
+
     # ------------------------------------------------------------------
     # Generation
     # ------------------------------------------------------------------
@@ -329,7 +367,10 @@ class OllamaClient:
         max_tokens: int | None = None,
         json_mode: bool = True,
     ) -> str:
-        """Send a chat completion request to ``/v1/chat/completions`` and return the content string.
+        """Send a chat request to ``/api/chat`` with thinking off and return the content string.
+
+        The native endpoint accepts ``num_ctx``; the OpenAI-compatible one does not, and
+        Ollama's own default window is too small for a slide deck on cards under 24 GB.
 
         Args:
             messages: List of message dicts with "role" and "content" keys.
@@ -338,35 +379,33 @@ class OllamaClient:
             timeout: Request timeout in seconds. Defaults to ``OLLAMA_TIMEOUT_S``.
             max_tokens: Maximum tokens to generate. None means Ollama's default applies.
                 Pass an explicit value to raise the output budget on repair attempts.
-            json_mode: When True (default), include ``response_format={"type": "json_object"}``
-                in the request body so Ollama applies grammar-constrained decoding. Pass False
-                to opt out — the caller is responsible for getting JSON via prompt instructions
-                in that case. The templated path opts out because grammar-constrained mode on
-                gemma4-class models degenerates into dead-end token streams.
+            json_mode: When True (default), include ``format="json"`` in the request body so
+                Ollama applies grammar-constrained decoding. Pass False to opt out: the caller
+                is responsible for getting JSON via prompt instructions in that case. The
+                templated path opts out because grammar-constrained mode on gemma4-class
+                models degenerates into dead-end token streams.
 
         Returns:
-            The ``choices[0]["message"]["content"]`` string from the response.
+            The ``message.content`` string from the response.
 
         Raises:
             OllamaTimeoutError: If the request exceeds the timeout.
             OllamaConnectionError: If the HTTP request fails for any other network reason.
             OllamaGenerationError: If the server returns a non-200 status or the response
-                does not contain ``choices[0]["message"]["content"]``.
+                does not contain ``message.content``.
         """
-        body: dict = {
-            "model": model,
-            "messages": messages,
-            "temperature": temperature,
-        }
-        if json_mode:
-            body["response_format"] = {"type": "json_object"}
+        options: dict = {"num_ctx": CREATE_NUM_CTX, "temperature": temperature}
         if max_tokens is not None:
-            body["max_tokens"] = max_tokens
+            options["num_predict"] = max_tokens
+        body: dict = {"model": model, "messages": messages, "stream": False, "think": False,
+                      "options": options}
+        if json_mode:
+            body["format"] = "json"
         effective_timeout = timeout if timeout is not None else OLLAMA_TIMEOUT_S
 
         try:
             response = requests.post(
-                f"{self._base_url}{OLLAMA_CHAT_COMPLETIONS_ENDPOINT}",
+                f"{self._base_url}{OLLAMA_CHAT_ENDPOINT}",
                 json=body,
                 timeout=effective_timeout,
             )
@@ -382,18 +421,13 @@ class OllamaClient:
 
         try:
             data = response.json()
-            choice = data["choices"][0]
-            content = choice["message"]["content"]
-            finish_reason = choice.get("finish_reason", "unknown")
-        except (KeyError, IndexError, ValueError) as exc:
+            content = data["message"]["content"]
+            finish_reason = data.get("done_reason", "unknown")
+        except (KeyError, TypeError, ValueError) as exc:
             raise OllamaGenerationError(
-                f"Unexpected response format from Ollama chat completion: {exc}"
+                f"Unexpected response format from Ollama chat: {exc}"
             ) from exc
 
         if finish_reason != "stop":
-            logger.warning(
-                "chat_completion finish_reason=%s (model=%s)",
-                finish_reason,
-                model,
-            )
+            logger.warning("chat_completion done_reason=%s (model=%s)", finish_reason, model)
         return content

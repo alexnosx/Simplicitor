@@ -231,6 +231,9 @@ def _pipeline_fixture(tmp_path, *, large=False):
 
 
 class _GroundedClient:
+    def get_context_length(self, _model):
+        return 0  # Keep the standard window, so long files are read in sections.
+
     def __init__(self, *_args, **_kwargs):
         self.calls = []
 

@@ -1,0 +1,227 @@
+{
+  "options": {
+    "num_ctx": 16384,
+    "num_predict": 4096,
+    "temperature": 0,
+    "seed": 0
+  },
+  "think": false,
+  "full_pipeline": true,
+  "fixture_count": 3,
+  "field_slots": 27,
+  "candidates": [
+    {
+      "name": "gemma4:12b",
+      "model": "gemma4:12b",
+      "reference_only": false,
+      "parameter_size": "11.9B",
+      "parameter_count": 11900000000,
+      "quantization": "Q4_K_M",
+      "status": "scored",
+      "total": 27,
+      "correct": 27,
+      "unflagged_wrong": 0,
+      "flagged_correct": 0,
+      "expected_missing": 5,
+      "flagged_expected_missing": 5,
+      "correct_values": 22,
+      "passed": true,
+      "unflagged_values": 22,
+      "accuracy": 1.0,
+      "unflagged_wrong_rate": 0.0,
+      "flag_rate_correct": 0.0,
+      "flag_rate_expected_missing": 1.0,
+      "fixtures": [
+        {
+          "source_id": "contract-ionescu",
+          "total": 9,
+          "correct": 9,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 9,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 8
+          },
+          "issues": {},
+          "seconds": 30.25
+        },
+        {
+          "source_id": "contract-marin",
+          "total": 9,
+          "correct": 9,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 9,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 7
+          },
+          "issues": {},
+          "seconds": 19.234
+        },
+        {
+          "source_id": "amendment-ionescu",
+          "total": 9,
+          "correct": 9,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 5,
+          "flagged_expected_missing": 5,
+          "correct_values": 4,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 4
+          },
+          "issues": {
+            "flagged_field": 5
+          },
+          "seconds": 16.078
+        }
+      ],
+      "aggregate_passed": true,
+      "paths": {
+        "whole_file": {
+          "total": 27,
+          "correct": 27,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 5,
+          "flagged_expected_missing": 5,
+          "correct_values": 22,
+          "passed": true,
+          "unflagged_values": 22,
+          "accuracy": 1.0,
+          "unflagged_wrong_rate": 0.0,
+          "flag_rate_correct": 0.0,
+          "flag_rate_expected_missing": 1.0,
+          "criterion": "accuracy_95_percent_unflagged_wrong_1_percent",
+          "output_complete": true
+        }
+      }
+    },
+    {
+      "name": "qwen3:8b",
+      "model": "qwen3:8b-q4_K_M",
+      "reference_only": false,
+      "parameter_size": "8.2B",
+      "parameter_count": 8200000000,
+      "quantization": "Q4_K_M",
+      "status": "scored",
+      "total": 27,
+      "correct": 26,
+      "unflagged_wrong": 1,
+      "flagged_correct": 0,
+      "expected_missing": 5,
+      "flagged_expected_missing": 5,
+      "correct_values": 21,
+      "passed": false,
+      "unflagged_values": 22,
+      "accuracy": 0.9629629629629629,
+      "unflagged_wrong_rate": 0.037037037037037035,
+      "flag_rate_correct": 0.0,
+      "flag_rate_expected_missing": 1.0,
+      "fixtures": [
+        {
+          "source_id": "contract-ionescu",
+          "total": 9,
+          "correct": 9,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 9,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 8
+          },
+          "issues": {},
+          "seconds": 18.235
+        },
+        {
+          "source_id": "contract-marin",
+          "total": 9,
+          "correct": 9,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 9,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 7
+          },
+          "issues": {},
+          "seconds": 12.812
+        },
+        {
+          "source_id": "amendment-ionescu",
+          "total": 9,
+          "correct": 8,
+          "unflagged_wrong": 1,
+          "flagged_correct": 0,
+          "expected_missing": 5,
+          "flagged_expected_missing": 5,
+          "correct_values": 3,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 4
+          },
+          "issues": {
+            "flagged_field": 5
+          },
+          "seconds": 16.907
+        }
+      ],
+      "aggregate_passed": false,
+      "paths": {
+        "whole_file": {
+          "total": 27,
+          "correct": 26,
+          "unflagged_wrong": 1,
+          "flagged_correct": 0,
+          "expected_missing": 5,
+          "flagged_expected_missing": 5,
+          "correct_values": 21,
+          "passed": false,
+          "unflagged_values": 22,
+          "accuracy": 0.9629629629629629,
+          "unflagged_wrong_rate": 0.037037037037037035,
+          "flag_rate_correct": 0.0,
+          "flag_rate_expected_missing": 1.0,
+          "criterion": "accuracy_95_percent_unflagged_wrong_1_percent",
+          "output_complete": true
+        }
+      }
+    }
+  ],
+  "passed": false
+}

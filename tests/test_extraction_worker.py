@@ -111,3 +111,35 @@ def test_missing_model_message_points_to_settings(setup, qtbot):
     with qtbot.waitSignal(worker.failed) as failed:
         worker.run()
     assert failed.args[0] == "Open Settings and select an installed local model."
+
+
+def test_proposed_columns_use_the_separators_found_in_the_files(tmp_path, qtbot):
+    path = tmp_path / "contract.docx"
+    doc = Document()
+    doc.add_paragraph("Salariul brut este de 7.850 lei. ID 00123")
+    doc.save(path)
+    setup = ExtractionSetup((path,), "Salary", (), ExtractionProfile("gemma4:12b"))
+    worker = ExtractionWorker("propose", setup, Client())
+    with qtbot.waitSignal(worker.columns_ready) as proposed:
+        worker.run()
+    column = proposed.args[0][0]
+    assert (column.thousands_separator, column.decimal_separator) == (".", ",")
+
+
+def test_extract_uses_the_window_that_fits_the_card(tmp_path, qtbot):
+    path = tmp_path / "long.docx"
+    doc = Document()
+    doc.add_paragraph("ID 00123")
+    for _ in range(60):
+        doc.add_paragraph("Routine text. " * 60)
+    doc.save(path)
+    client = Client()
+    client.get_context_length = lambda model: 262144
+    client.load_on_card = lambda model, window: window == 65536 or window == 32768
+    setup = ExtractionSetup((path,), "", (ColumnSpec("id", "ID", "Identifier"),),
+                            ExtractionProfile("gemma4:12b"))
+    worker = ExtractionWorker("extract", setup, client, job_dir=create_job(tmp_path))
+    with qtbot.waitSignal(worker.candidate_ready) as ready:
+        worker.run()
+    assert len(client.calls) == 1 and client.calls[0][2]["options"]["num_ctx"] in (32768, 65536)
+    assert ready.args[0].issues == ()

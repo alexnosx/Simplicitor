@@ -14,7 +14,7 @@ from app.config.defaults import (
     WINDOW_DEFAULT_WIDTH, WINDOW_DEFAULT_HEIGHT,
     FILE_TYPE_EXTENSIONS, TEMPLATE_FILE_TYPE,
     LEGACY_EDIT_DISABLED_MESSAGE,
-    EXTRACTION_SAVE_FILTER,
+    EXTRACTION_SAVE_FILTER, MODEL_TOO_BIG_WARNING,
 )
 from app.utils.file_utils import resource_path, truncate_path
 from app.version import __version__
@@ -51,6 +51,7 @@ class MainWindow(QMainWindow):
     # re-check on the worker thread (cross-thread queued connection).
     _recheck_connection = Signal()
     _model_params_requested = Signal(str)
+    _card_fit_requested = Signal(str)
     _stop_ollama_requested = Signal()
 
     def __init__(self, settings: Settings, parent: QWidget | None = None) -> None:
@@ -59,6 +60,7 @@ class MainWindow(QMainWindow):
         self._loaded_template: dict | None = None
         self._current_model = ""
         self._banner_dismissed_for = ""
+        self._size_warning_needed = False
         self._generating = self._closing = self._cancel_pending = False
         self._ollama_stop_pending = False
         self._extraction_thread = self._extraction_worker = None
@@ -217,8 +219,11 @@ class MainWindow(QMainWindow):
         self._ollama_worker.connected.connect(self._on_ollama_connected)
         self._ollama_worker.disconnected.connect(self._on_ollama_disconnected)
 
-        # Model params → capability banner
+        # Model params and card fit → capability banner
         self._ollama_worker.model_params_ready.connect(self._on_model_params_ready)
+        self._card_fit_requested.connect(self._ollama_worker.check_card_fit,
+                                         Qt.ConnectionType.QueuedConnection)
+        self._ollama_worker.card_fit_ready.connect(self._on_card_fit_ready)
 
         # Retry buttons + internal recheck → immediate poll
         self._edit_panel.retry_requested.connect(self._ollama_worker.retry_now)
@@ -243,6 +248,7 @@ class MainWindow(QMainWindow):
         self._current_model = model
         self._update_footer_model()
         self._banner_dismissed_for = ""
+        self._size_warning_needed = False
         self._capability_banner.hide_banner()
         self._create_screen.set_model(model)
         self._edit_page.set_model_ready(bool(model and self._create_screen._connected))
@@ -259,12 +265,32 @@ class MainWindow(QMainWindow):
         """
         if model_name != self._current_model or not model_name or self._closing:
             return
-        if param_count < EXTRACTION_MODEL_PARAM_THRESHOLD:
+        self._size_warning_needed = param_count < EXTRACTION_MODEL_PARAM_THRESHOLD
+        if self._size_warning_needed:
             if model_name != self._banner_dismissed_for:
                 self._capability_banner.show_banner()
         else:
             self._capability_banner.hide_banner()
         self._create_screen.set_model_small(0 < param_count < EXTRACTION_MODEL_PARAM_THRESHOLD)
+
+    def _request_card_fit(self) -> None:
+        """After local AI work, ask whether the model that ran fits on the graphics card."""
+        if self._current_model and not self._closing:
+            self._card_fit_requested.emit(self._current_model)
+
+    @Slot(str, bool)
+    def _on_card_fit_ready(self, model_name: str, fits: bool) -> None:
+        """Show or clear the too-big recommendation for the selected model; it never blocks."""
+        if model_name != self._current_model or self._closing:
+            return
+        if fits:
+            if self._capability_banner.text() == MODEL_TOO_BIG_WARNING:
+                if self._size_warning_needed and model_name != self._banner_dismissed_for:
+                    self._capability_banner.show_banner()
+                else:
+                    self._capability_banner.hide_banner()
+        elif model_name != self._banner_dismissed_for:
+            self._capability_banner.show_banner(MODEL_TOO_BIG_WARNING)
 
     def _on_banner_dismissed(self) -> None:
         """Record which model the user dismissed the banner for."""
@@ -423,6 +449,8 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(10, self._on_edit_thread_finished)
             return
         self._edit_thread.deleteLater()
+        if self._edit_worker.action == "propose":
+            self._request_card_fit()
         self._edit_thread = self._edit_worker = None
         self._edit_page.set_busy(False)
         self._top_bar._model_combo.setEnabled(bool(self._top_bar.current_model()))
@@ -564,6 +592,8 @@ class MainWindow(QMainWindow):
             self._discard_review_job()
         self._create_screen.set_busy(False)
         self._top_bar._model_combo.setEnabled(bool(self._top_bar.current_model()))
+        if action in ("propose", "extract"):
+            self._request_card_fit()
         if action == "inspect":
             self._create_screen.inspection_finished()
             if not self._cancel_pending and not self._closing:
@@ -748,6 +778,7 @@ class MainWindow(QMainWindow):
         self._generating = False
         self._create_screen.set_generating(False)
         self._create_screen.set_busy(False)
+        self._request_card_fit()
         self._close_when_idle()
 
     # ── Template flow ────────────────────────────────────────────────────────
@@ -854,6 +885,7 @@ class MainWindow(QMainWindow):
         self._generating = False
         self._create_screen.set_generating(False)
         self._create_screen.set_busy(False)
+        self._request_card_fit()
         self._close_when_idle()
 
     def _on_save_requested(self, file_path: str, prompt: str) -> None:

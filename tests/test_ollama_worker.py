@@ -299,3 +299,14 @@ def test_poll_uses_short_timeouts(qtbot) -> None:
     worker._client.get_models.assert_called_once_with(timeout=OLLAMA_POLL_TIMEOUT_S)
     worker._client.get_running_model.assert_called_once_with(timeout=OLLAMA_POLL_TIMEOUT_S)
     worker._client.get_model_params.assert_not_called()
+
+
+@pytest.mark.parametrize("fits,want", [(True, [("m", True)]), (False, [("m", False)]), (None, [])])
+def test_card_fit_is_reported_only_when_known(qtbot, fits, want) -> None:
+    worker = _make_worker(qtbot)
+    worker._client.is_on_card.return_value = fits
+    seen = []
+    worker.card_fit_ready.connect(lambda name, value: seen.append((name, value)))
+    worker.check_card_fit("m")
+    assert seen == want
+    worker._client.is_on_card.assert_called_once_with("m", timeout=OLLAMA_POLL_TIMEOUT_S)

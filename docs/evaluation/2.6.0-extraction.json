@@ -1,0 +1,1446 @@
+{
+  "options": {
+    "num_ctx": 16384,
+    "num_predict": 4096,
+    "temperature": 0,
+    "seed": 0
+  },
+  "think": false,
+  "full_pipeline": true,
+  "fixture_count": 32,
+  "field_slots": 320,
+  "candidates": [
+    {
+      "name": "gemma4:12b",
+      "model": "gemma4:12b",
+      "reference_only": false,
+      "parameter_size": "11.9B",
+      "parameter_count": 11900000000,
+      "quantization": "Q4_K_M",
+      "status": "scored",
+      "total": 320,
+      "correct": 319,
+      "unflagged_wrong": 0,
+      "flagged_correct": 0,
+      "expected_missing": 8,
+      "flagged_expected_missing": 8,
+      "correct_values": 311,
+      "passed": true,
+      "unflagged_values": 311,
+      "accuracy": 0.996875,
+      "unflagged_wrong_rate": 0.0,
+      "flag_rate_correct": 0.0,
+      "flag_rate_expected_missing": 1.0,
+      "fixtures": [
+        {
+          "source_id": "invoice-01",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 15
+          },
+          "issues": {},
+          "seconds": 35.14
+        },
+        {
+          "source_id": "invoice-02",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 2
+          },
+          "issues": {},
+          "seconds": 33.969
+        },
+        {
+          "source_id": "invoice-03",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 1,
+          "flagged_expected_missing": 1,
+          "correct_values": 9,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 15
+          },
+          "issues": {
+            "flagged_field": 1
+          },
+          "seconds": 31.875
+        },
+        {
+          "source_id": "invoice-04",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 2
+          },
+          "issues": {},
+          "seconds": 32.641
+        },
+        {
+          "source_id": "invoice-05",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 15
+          },
+          "issues": {},
+          "seconds": 31.5
+        },
+        {
+          "source_id": "invoice-06",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 2
+          },
+          "issues": {},
+          "seconds": 31.156
+        },
+        {
+          "source_id": "invoice-07",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 15
+          },
+          "issues": {},
+          "seconds": 33.281
+        },
+        {
+          "source_id": "invoice-08",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 1,
+          "flagged_expected_missing": 1,
+          "correct_values": 9,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 2
+          },
+          "issues": {
+            "flagged_field": 1
+          },
+          "seconds": 30.688
+        },
+        {
+          "source_id": "invoice-09",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 15
+          },
+          "issues": {},
+          "seconds": 33.578
+        },
+        {
+          "source_id": "invoice-10",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 1,
+          "flagged_expected_missing": 1,
+          "correct_values": 9,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 2
+          },
+          "issues": {
+            "flagged_field": 1
+          },
+          "seconds": 24.922
+        },
+        {
+          "source_id": "contract-01",
+          "total": 10,
+          "correct": 9,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 9,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 12
+          },
+          "issues": {
+            "flagged_field": 1
+          },
+          "seconds": 19.546
+        },
+        {
+          "source_id": "contract-02",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 2
+          },
+          "issues": {},
+          "seconds": 18.86
+        },
+        {
+          "source_id": "contract-03",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 12
+          },
+          "issues": {},
+          "seconds": 21.969
+        },
+        {
+          "source_id": "contract-04",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 2
+          },
+          "issues": {},
+          "seconds": 21.687
+        },
+        {
+          "source_id": "contract-05",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 12
+          },
+          "issues": {},
+          "seconds": 21.047
+        },
+        {
+          "source_id": "contract-06",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 1,
+          "flagged_expected_missing": 1,
+          "correct_values": 9,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 2
+          },
+          "issues": {
+            "flagged_field": 1
+          },
+          "seconds": 20.641
+        },
+        {
+          "source_id": "contract-07",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 12
+          },
+          "issues": {},
+          "seconds": 21.937
+        },
+        {
+          "source_id": "contract-08",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 1,
+          "flagged_expected_missing": 1,
+          "correct_values": 9,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 2
+          },
+          "issues": {
+            "flagged_field": 1
+          },
+          "seconds": 20.266
+        },
+        {
+          "source_id": "contract-09",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 12
+          },
+          "issues": {},
+          "seconds": 21.718
+        },
+        {
+          "source_id": "contract-10",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 2
+          },
+          "issues": {},
+          "seconds": 21.157
+        },
+        {
+          "source_id": "narrative-invoice-01",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 7
+          },
+          "issues": {},
+          "seconds": 25.375
+        },
+        {
+          "source_id": "narrative-invoice-02",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 2
+          },
+          "issues": {},
+          "seconds": 22.984
+        },
+        {
+          "source_id": "narrative-invoice-03",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 7
+          },
+          "issues": {},
+          "seconds": 22.75
+        },
+        {
+          "source_id": "narrative-invoice-04",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 1,
+          "flagged_expected_missing": 1,
+          "correct_values": 9,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 2
+          },
+          "issues": {
+            "flagged_field": 1
+          },
+          "seconds": 18.203
+        },
+        {
+          "source_id": "narrative-contract-01",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 7
+          },
+          "issues": {},
+          "seconds": 23.094
+        },
+        {
+          "source_id": "narrative-contract-02",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 2
+          },
+          "issues": {},
+          "seconds": 23.219
+        },
+        {
+          "source_id": "narrative-contract-03",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 7
+          },
+          "issues": {},
+          "seconds": 22.984
+        },
+        {
+          "source_id": "narrative-contract-04",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 1,
+          "flagged_expected_missing": 1,
+          "correct_values": 9,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 2
+          },
+          "issues": {
+            "flagged_field": 1
+          },
+          "seconds": 21.906
+        },
+        {
+          "source_id": "sectioned-invoice-01",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 65536,
+          "sections": 1,
+          "coverage": {
+            "processed": 742
+          },
+          "issues": {},
+          "seconds": 78.0
+        },
+        {
+          "source_id": "sectioned-invoice-02",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 1,
+          "flagged_expected_missing": 1,
+          "correct_values": 9,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 65536,
+          "sections": 1,
+          "coverage": {
+            "processed": 18
+          },
+          "issues": {
+            "flagged_field": 1
+          },
+          "seconds": 43.735
+        },
+        {
+          "source_id": "sectioned-contract-01",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 65536,
+          "sections": 1,
+          "coverage": {
+            "processed": 741
+          },
+          "issues": {},
+          "seconds": 43.343
+        },
+        {
+          "source_id": "sectioned-contract-02",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 65536,
+          "sections": 1,
+          "coverage": {
+            "processed": 18
+          },
+          "issues": {},
+          "seconds": 35.782
+        }
+      ],
+      "aggregate_passed": true,
+      "paths": {
+        "whole_file": {
+          "total": 320,
+          "correct": 319,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 8,
+          "flagged_expected_missing": 8,
+          "correct_values": 311,
+          "passed": true,
+          "unflagged_values": 311,
+          "accuracy": 0.996875,
+          "unflagged_wrong_rate": 0.0,
+          "flag_rate_correct": 0.0,
+          "flag_rate_expected_missing": 1.0,
+          "criterion": "accuracy_95_percent_unflagged_wrong_1_percent",
+          "output_complete": true
+        }
+      }
+    },
+    {
+      "name": "qwen3:8b",
+      "model": "qwen3:8b-q4_K_M",
+      "reference_only": false,
+      "parameter_size": "8.2B",
+      "parameter_count": 8200000000,
+      "quantization": "Q4_K_M",
+      "status": "scored",
+      "total": 320,
+      "correct": 315,
+      "unflagged_wrong": 0,
+      "flagged_correct": 36,
+      "expected_missing": 8,
+      "flagged_expected_missing": 8,
+      "correct_values": 307,
+      "passed": true,
+      "unflagged_values": 271,
+      "accuracy": 0.984375,
+      "unflagged_wrong_rate": 0.0,
+      "flag_rate_correct": 0.11726384364820847,
+      "flag_rate_expected_missing": 1.0,
+      "fixtures": [
+        {
+          "source_id": "invoice-01",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 15
+          },
+          "issues": {},
+          "seconds": 10.453
+        },
+        {
+          "source_id": "invoice-02",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 2
+          },
+          "issues": {},
+          "seconds": 6.968
+        },
+        {
+          "source_id": "invoice-03",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 1,
+          "flagged_expected_missing": 1,
+          "correct_values": 9,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 15
+          },
+          "issues": {
+            "flagged_field": 1
+          },
+          "seconds": 6.938
+        },
+        {
+          "source_id": "invoice-04",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 2
+          },
+          "issues": {},
+          "seconds": 7.203
+        },
+        {
+          "source_id": "invoice-05",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 15
+          },
+          "issues": {},
+          "seconds": 7.078
+        },
+        {
+          "source_id": "invoice-06",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 2
+          },
+          "issues": {},
+          "seconds": 6.906
+        },
+        {
+          "source_id": "invoice-07",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 15
+          },
+          "issues": {},
+          "seconds": 7.157
+        },
+        {
+          "source_id": "invoice-08",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 1,
+          "flagged_expected_missing": 1,
+          "correct_values": 9,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 2
+          },
+          "issues": {
+            "flagged_field": 1
+          },
+          "seconds": 6.859
+        },
+        {
+          "source_id": "invoice-09",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 15
+          },
+          "issues": {},
+          "seconds": 7.016
+        },
+        {
+          "source_id": "invoice-10",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 1,
+          "flagged_expected_missing": 1,
+          "correct_values": 9,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 2
+          },
+          "issues": {
+            "flagged_field": 1
+          },
+          "seconds": 6.89
+        },
+        {
+          "source_id": "contract-01",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 12
+          },
+          "issues": {},
+          "seconds": 6.985
+        },
+        {
+          "source_id": "contract-02",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 2
+          },
+          "issues": {},
+          "seconds": 6.937
+        },
+        {
+          "source_id": "contract-03",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 12
+          },
+          "issues": {},
+          "seconds": 6.891
+        },
+        {
+          "source_id": "contract-04",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 2
+          },
+          "issues": {},
+          "seconds": 7.015
+        },
+        {
+          "source_id": "contract-05",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 12
+          },
+          "issues": {},
+          "seconds": 6.829
+        },
+        {
+          "source_id": "contract-06",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 1,
+          "flagged_expected_missing": 1,
+          "correct_values": 9,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 2
+          },
+          "issues": {
+            "flagged_field": 1
+          },
+          "seconds": 6.718
+        },
+        {
+          "source_id": "contract-07",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 12
+          },
+          "issues": {},
+          "seconds": 7.0
+        },
+        {
+          "source_id": "contract-08",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 1,
+          "flagged_expected_missing": 1,
+          "correct_values": 9,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 2
+          },
+          "issues": {
+            "flagged_field": 1
+          },
+          "seconds": 6.797
+        },
+        {
+          "source_id": "contract-09",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 12
+          },
+          "issues": {},
+          "seconds": 7.016
+        },
+        {
+          "source_id": "contract-10",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 2
+          },
+          "issues": {},
+          "seconds": 6.937
+        },
+        {
+          "source_id": "narrative-invoice-01",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 7
+          },
+          "issues": {},
+          "seconds": 8.594
+        },
+        {
+          "source_id": "narrative-invoice-02",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 2
+          },
+          "issues": {},
+          "seconds": 8.766
+        },
+        {
+          "source_id": "narrative-invoice-03",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 7
+          },
+          "issues": {},
+          "seconds": 8.765
+        },
+        {
+          "source_id": "narrative-invoice-04",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 1,
+          "flagged_expected_missing": 1,
+          "correct_values": 9,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 2
+          },
+          "issues": {
+            "flagged_field": 1
+          },
+          "seconds": 7.157
+        },
+        {
+          "source_id": "narrative-contract-01",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 7
+          },
+          "issues": {},
+          "seconds": 9.156
+        },
+        {
+          "source_id": "narrative-contract-02",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 1,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 2
+          },
+          "issues": {
+            "flagged_field": 1
+          },
+          "seconds": 8.187
+        },
+        {
+          "source_id": "narrative-contract-03",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 0,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 7
+          },
+          "issues": {},
+          "seconds": 9.063
+        },
+        {
+          "source_id": "narrative-contract-04",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 1,
+          "expected_missing": 1,
+          "flagged_expected_missing": 1,
+          "correct_values": 9,
+          "request_error": null,
+          "path": "whole_file",
+          "saved": true,
+          "window": 16384,
+          "sections": 1,
+          "coverage": {
+            "processed": 2
+          },
+          "issues": {
+            "flagged_field": 2
+          },
+          "seconds": 8.89
+        },
+        {
+          "source_id": "sectioned-invoice-01",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 10,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "sectioned",
+          "saved": true,
+          "window": 32768,
+          "sections": 2,
+          "coverage": {
+            "processed": 742
+          },
+          "issues": {
+            "sectioned_source": 1,
+            "flagged_field": 10
+          },
+          "seconds": 43.454
+        },
+        {
+          "source_id": "sectioned-invoice-02",
+          "total": 10,
+          "correct": 9,
+          "unflagged_wrong": 0,
+          "flagged_correct": 8,
+          "expected_missing": 1,
+          "flagged_expected_missing": 1,
+          "correct_values": 8,
+          "request_error": null,
+          "path": "sectioned",
+          "saved": true,
+          "window": 32768,
+          "sections": 2,
+          "coverage": {
+            "processed": 18
+          },
+          "issues": {
+            "sectioned_source": 1,
+            "flagged_field": 10
+          },
+          "seconds": 26.656
+        },
+        {
+          "source_id": "sectioned-contract-01",
+          "total": 10,
+          "correct": 6,
+          "unflagged_wrong": 0,
+          "flagged_correct": 6,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 6,
+          "request_error": null,
+          "path": "sectioned",
+          "saved": true,
+          "window": 32768,
+          "sections": 2,
+          "coverage": {
+            "processed": 741
+          },
+          "issues": {
+            "sectioned_source": 1,
+            "flagged_field": 10
+          },
+          "seconds": 39.906
+        },
+        {
+          "source_id": "sectioned-contract-02",
+          "total": 10,
+          "correct": 10,
+          "unflagged_wrong": 0,
+          "flagged_correct": 10,
+          "expected_missing": 0,
+          "flagged_expected_missing": 0,
+          "correct_values": 10,
+          "request_error": null,
+          "path": "sectioned",
+          "saved": true,
+          "window": 32768,
+          "sections": 2,
+          "coverage": {
+            "processed": 18
+          },
+          "issues": {
+            "sectioned_source": 1,
+            "flagged_field": 10
+          },
+          "seconds": 26.188
+        }
+      ],
+      "aggregate_passed": true,
+      "paths": {
+        "sectioned": {
+          "total": 40,
+          "correct": 35,
+          "unflagged_wrong": 0,
+          "flagged_correct": 34,
+          "expected_missing": 1,
+          "flagged_expected_missing": 1,
+          "correct_values": 34,
+          "passed": true,
+          "unflagged_values": 0,
+          "accuracy": 0.875,
+          "unflagged_wrong_rate": 0.0,
+          "flag_rate_correct": 1.0,
+          "flag_rate_expected_missing": 1.0,
+          "criterion": "zero_unflagged_values",
+          "output_complete": true
+        },
+        "whole_file": {
+          "total": 280,
+          "correct": 280,
+          "unflagged_wrong": 0,
+          "flagged_correct": 2,
+          "expected_missing": 7,
+          "flagged_expected_missing": 7,
+          "correct_values": 273,
+          "passed": true,
+          "unflagged_values": 271,
+          "accuracy": 1.0,
+          "unflagged_wrong_rate": 0.0,
+          "flag_rate_correct": 0.007326007326007326,
+          "flag_rate_expected_missing": 1.0,
+          "criterion": "accuracy_95_percent_unflagged_wrong_1_percent",
+          "output_complete": true
+        }
+      }
+    }
+  ],
+  "passed": true
+}

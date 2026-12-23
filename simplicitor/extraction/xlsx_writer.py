@@ -21,7 +21,7 @@ from extraction.jobs import same_path
 from extraction.models import Candidate, ColumnSpec, ExtractionResult, Issue, ReviewCell
 
 _EVIDENCE_HEADERS = ("Data cell", "Record", "File", "Field", "Value", "Quote", "Anchor",
-                     "Status", "Issue")
+                     "Status", "Issue", "Corrected from")
 _FLAG = PatternFill("solid", fgColor=EXTRACTION_FLAG_COLOR.lstrip("#"))
 
 
@@ -180,7 +180,8 @@ def write_candidate(result: ExtractionResult, columns: tuple[ColumnSpec, ...],
                 proposal = field.proposal
                 evidence_row((reference, source, label, spec.label, proposal.value,
                               proposal.quote, proposal.anchor,
-                              "flagged" if flagged else "verified", "; ".join(field_issues)),
+                              "flagged" if flagged else "verified", "; ".join(field_issues),
+                              field.correction or ""),
                              flagged)
                 if flagged:
                     code = "excel_precision" if "excel_precision" in field.issues else "flagged_field"

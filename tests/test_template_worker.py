@@ -59,7 +59,7 @@ def test_worker_completed_carries_path_and_issues(qtbot, manifest, tmp_path):
 
 
 @pytest.mark.parametrize("exc, raw, expect_substr, forbid_substr", [
-    (OllamaTimeoutError("read timeout after 60s"), "60s", "timed out", "stopped responding"),
+    (OllamaTimeoutError("read timeout after 60s"), "60s", "took too long", "stopped responding"),
     (OllamaConnectionError("HTTPConnectionPool refused"), "HTTPConnectionPool", "stopped responding", None),
     (OllamaGenerationError("status 500 Internal Server Error"), "500", "unexpected", None),
     (ParseError("Model returned invalid content after repair", details='{"slides": []}'),

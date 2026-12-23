@@ -29,6 +29,7 @@ class OllamaWorker(QObject):
     # Use object for param_count so Python's arbitrary-precision int passes through
     # without the 32-bit overflow that affects Signal(str, int) on PySide6.
     model_params_ready = Signal(str, object)  # model_name, param_count: int
+    card_fit_ready = Signal(str, bool)  # model_name, whether it is entirely on the card
     stopped = Signal()
 
     def __init__(self, client: OllamaClient) -> None:
@@ -76,6 +77,13 @@ class OllamaWorker(QObject):
         except Exception:
             count = 0
         self.model_params_ready.emit(model_name, count)
+
+    @Slot(str)
+    def check_card_fit(self, model_name: str) -> None:
+        """After a request, report whether the loaded model fits on the card; silent if unknown."""
+        fits = self._client.is_on_card(model_name, timeout=OLLAMA_POLL_TIMEOUT_S)
+        if isinstance(fits, bool):
+            self.card_fit_ready.emit(model_name, fits)
 
     @Slot()
     def retry_now(self) -> None:

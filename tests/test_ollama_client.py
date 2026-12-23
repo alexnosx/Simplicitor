@@ -457,9 +457,7 @@ class TestChatCompletion:
 
     def test_chat_completion_returns_content_string(self):
         client = OllamaClient(BASE_URL)
-        mock_resp = _mock_response(200, {
-            "choices": [{"message": {"content": '{"slides": []}'}}]
-        })
+        mock_resp = _mock_response(200, {"message": {"content": '{"slides": []}'}, "done_reason": "stop"})
         with patch("app.services.ollama_client.requests.post", return_value=mock_resp):
             result = client.chat_completion(self.MESSAGES, "llama3")
         assert result == '{"slides": []}'
@@ -484,55 +482,105 @@ class TestChatCompletion:
             with pytest.raises(OllamaGenerationError):
                 client.chat_completion(self.MESSAGES, "llama3")
 
-    def test_chat_completion_missing_choices_raises_ollama_generation_error(self):
+    def test_chat_completion_missing_message_raises_ollama_generation_error(self):
         client = OllamaClient(BASE_URL)
-        mock_resp = _mock_response(200, {"model": "llama3"})  # no "choices" key
+        mock_resp = _mock_response(200, {"model": "llama3"})  # no "message" key
         with patch("app.services.ollama_client.requests.post", return_value=mock_resp):
             with pytest.raises(OllamaGenerationError):
                 client.chat_completion(self.MESSAGES, "llama3")
 
     def test_chat_completion_max_tokens_included_in_body(self):
         client = OllamaClient(BASE_URL)
-        mock_resp = _mock_response(200, {
-            "choices": [{"message": {"content": '{"slides": []}'}}]
-        })
+        mock_resp = _mock_response(200, {"message": {"content": '{"slides": []}'}, "done_reason": "stop"})
         with patch("app.services.ollama_client.requests.post", return_value=mock_resp) as mock_post:
             client.chat_completion(self.MESSAGES, "llama3", max_tokens=512)
         body = mock_post.call_args[1]["json"]
-        assert body["max_tokens"] == 512
+        assert body["options"]["num_predict"] == 512
 
     def test_chat_completion_max_tokens_absent_when_none(self):
         client = OllamaClient(BASE_URL)
-        mock_resp = _mock_response(200, {
-            "choices": [{"message": {"content": '{"slides": []}'}}]
-        })
+        mock_resp = _mock_response(200, {"message": {"content": '{"slides": []}'}, "done_reason": "stop"})
         with patch("app.services.ollama_client.requests.post", return_value=mock_resp) as mock_post:
             client.chat_completion(self.MESSAGES, "llama3", max_tokens=None)
         body = mock_post.call_args[1]["json"]
-        assert "max_tokens" not in body
+        assert "num_predict" not in body["options"]
 
-    def test_chat_completion_response_format_present_when_json_mode_true(self):
-        """Default (json_mode=True) includes response_format: json_object in the body."""
+    def test_chat_completion_format_present_when_json_mode_true(self):
+        """Default (json_mode=True) asks Ollama for JSON output."""
         client = OllamaClient(BASE_URL)
-        mock_resp = _mock_response(200, {
-            "choices": [{"message": {"content": '{"slides": []}'}}]
-        })
+        mock_resp = _mock_response(200, {"message": {"content": '{"slides": []}'}, "done_reason": "stop"})
         with patch("app.services.ollama_client.requests.post", return_value=mock_resp) as mock_post:
             client.chat_completion(self.MESSAGES, "llama3")  # default json_mode
         body = mock_post.call_args[1]["json"]
-        assert body.get("response_format") == {"type": "json_object"}
+        assert body["format"] == "json"
 
-    def test_chat_completion_response_format_absent_when_json_mode_false(self):
-        """Opt-out (json_mode=False) omits response_format from the body so Ollama does
+    def test_chat_completion_format_absent_when_json_mode_false(self):
+        """Opt-out (json_mode=False) omits format from the body so Ollama does
         not apply grammar-constrained decoding — the path gemma4 degenerates inside."""
         client = OllamaClient(BASE_URL)
-        mock_resp = _mock_response(200, {
-            "choices": [{"message": {"content": '{"slides": []}'}}]
-        })
+        mock_resp = _mock_response(200, {"message": {"content": '{"slides": []}'}, "done_reason": "stop"})
         with patch("app.services.ollama_client.requests.post", return_value=mock_resp) as mock_post:
             client.chat_completion(self.MESSAGES, "llama3", json_mode=False)
         body = mock_post.call_args[1]["json"]
-        assert "response_format" not in body
+        assert "format" not in body
+
+    def test_chat_completion_uses_the_native_endpoint_with_its_own_window(self):
+        """Ollama's default window on cards under 24 GB truncates a slide deck."""
+        mock_resp = _mock_response(200, {"message": {"content": "{}"}, "done_reason": "stop"})
+        with patch("app.services.ollama_client.requests.post", return_value=mock_resp) as mock_post:
+            OllamaClient(BASE_URL).chat_completion(self.MESSAGES, "gemma4:12b")
+        assert mock_post.call_args[0][0] == BASE_URL + "/api/chat"
+        body = mock_post.call_args[1]["json"]
+        assert body["think"] is False and body["stream"] is False
+        assert body["options"] == {"num_ctx": 16384, "temperature": 0.3}
+
+
+# ---------------------------------------------------------------------------
+# Window and graphics-card fit
+# ---------------------------------------------------------------------------
+
+class TestCardFit:
+    @patch("app.services.ollama_client.requests.post")
+    def test_context_length_uses_the_models_architecture(self, mock_post: MagicMock) -> None:
+        mock_post.return_value = _mock_response(200, {"model_info": {
+            "general.architecture": "gemma4", "gemma4.context_length": 262144}})
+        assert OllamaClient(BASE_URL).get_context_length("gemma4:12b") == 262144
+
+    @patch("app.services.ollama_client.requests.post")
+    def test_unknown_context_length_is_zero(self, mock_post: MagicMock) -> None:
+        mock_post.return_value = _mock_response(200, {"details": {}})
+        assert OllamaClient(BASE_URL).get_context_length("other") == 0
+        mock_post.side_effect = requests.ConnectionError("refused")
+        assert OllamaClient(BASE_URL).get_context_length("other") == 0
+
+    @pytest.mark.parametrize("entry,want", [
+        ({"name": "m:12b", "size": 100, "size_vram": 100}, True),
+        ({"name": "m:12b", "size": 100, "size_vram": 94}, False),
+        ({"name": "m:12b", "size": 100, "size_vram": 0}, False),
+        ({"name": "other", "size": 100, "size_vram": 100}, None),
+        ({"name": "m:12b"}, None),
+    ])
+    @patch("app.services.ollama_client.requests.get")
+    def test_is_on_card_compares_total_and_graphics_memory(self, mock_get, entry, want) -> None:
+        mock_get.return_value = _mock_response(200, {"models": [entry]})
+        assert OllamaClient(BASE_URL).is_on_card("m:12b") is want
+
+    @patch("app.services.ollama_client.requests.get")
+    @patch("app.services.ollama_client.requests.post")
+    def test_load_on_card_sends_no_prompt(self, mock_post, mock_get) -> None:
+        mock_post.return_value = _mock_response(200, {"done": True, "done_reason": "load"})
+        mock_get.return_value = _mock_response(200, {"models": [
+            {"name": "m:latest", "size": 10, "size_vram": 10}]})
+        assert OllamaClient(BASE_URL).load_on_card("m", 65536)
+        assert mock_post.call_args[1]["json"] == {
+            "model": "m", "stream": False, "options": {"num_ctx": 65536}}
+
+    @patch("app.services.ollama_client.requests.post")
+    def test_load_failures_mean_it_does_not_fit(self, mock_post: MagicMock) -> None:
+        mock_post.return_value = _mock_response(500, {})
+        assert not OllamaClient(BASE_URL).load_on_card("m", 65536)
+        mock_post.side_effect = requests.Timeout("slow")
+        assert not OllamaClient(BASE_URL).load_on_card("m", 65536)
 
 
 # ---------------------------------------------------------------------------

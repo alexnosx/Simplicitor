@@ -23,3 +23,16 @@ def test_narrative_invoice_renders_header_footer_without_label_table(tmp_path):
     assert not doc.tables
     assert doc.paragraphs[0].text == "We supplied advisory services to Blue Finch Ltd."
     assert json.loads((tmp_path / "labels/narrative.json").read_text()) == {"document_id": "00081"}
+
+
+def test_romanian_fixtures_match_their_generator(tmp_path):
+    import json
+    from extraction.source_readers import read_source
+    from scripts.build_romanian_fixtures import ROOT, build
+    build(tmp_path)
+    assert (tmp_path / "manifest.json").read_text(encoding="utf-8") == (
+        ROOT / "manifest.json").read_text(encoding="utf-8")
+    for case in json.loads((ROOT / "manifest.json").read_text(encoding="utf-8"))["cases"]:
+        fresh, saved = (read_source(folder / case["file"], "one") for folder in (tmp_path, ROOT))
+        assert [u.text for u in fresh.units] == [u.text for u in saved.units]
+        assert (tmp_path / case["labels"]).read_bytes() == (ROOT / case["labels"]).read_bytes()

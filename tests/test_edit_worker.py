@@ -168,3 +168,15 @@ def test_duplicate_paragraph_removal_matches_the_source_whose_formatting_is_reta
     assert after[0].spans[0].bold and not after[0].spans[0].italic
     assert candidate.before_deletions == ((), ((0, 5),), ())
     assert candidate.removed_paragraphs == 1
+
+
+def test_proposal_carries_warnings_and_saves_the_same_content(qtbot, source, tmp_path):
+    opened = open_document(source)
+    worker = EditWorker("propose", EditSetup(opened=opened, first=0, last=0, model="m",
+                                             instruction="Make it friendlier."), Client())
+    candidate, _before, _after = _run(qtbot, worker, worker.proposed)
+    assert [(w.kind, w.text, w.replaced) for w in candidate.warnings] == [("unasked", "45", "30")]
+    worker = EditWorker("propose", EditSetup(opened=opened, first=0, last=0, model="m",
+                                             instruction="Use 45 days."), Client())
+    unchanged, _before, _after = _run(qtbot, worker, worker.proposed)
+    assert unchanged.warnings == () and unchanged.data == candidate.data

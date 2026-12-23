@@ -1,5 +1,5 @@
 """Qt signals around Edit for Word; no widgets, no document text in diagnostics."""
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import logging
 from pathlib import Path
 from threading import Event
@@ -10,6 +10,7 @@ from app.config.defaults import EDIT_MAX_INSTRUCTION_CHARS, EDIT_MAX_SELECTION_C
 from app.services.ollama_client import OllamaClient
 from editing import reading_view
 from editing.body_map import selection_problem
+from editing.change_checks import check_change
 from editing.models import EditCandidate, EditError, OpenedDocument
 from editing.package import open_document
 from editing.patch import build_candidate
@@ -118,6 +119,8 @@ class EditWorker(QObject):
         after = reading_view.paragraphs(candidate.data, first, candidate.after_count)
         candidate = reading_view.with_review_deletions(
             candidate, before, after, tuple(p.source for p in proposal.paragraphs))
+        originals = [b.text for b in opened.paragraphs[first:last + 1]]
+        candidate = replace(candidate, warnings=check_change(originals, proposal, setup.instruction))
         if self._cancel.is_set():
             raise EditCancelled()
         self.proposed.emit(candidate, before, after)
