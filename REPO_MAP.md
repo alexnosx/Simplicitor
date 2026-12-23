@@ -555,7 +555,6 @@ simplicitor/
         grounding.py
         jobs.py
         models.py
-        number_context.py
         number_style.py
         pipeline.py
         request_format.py
@@ -1236,10 +1235,9 @@ requirements.txt
 - def _check_field(proposal: FieldProposal, column: ColumnSpec, units: Mapping[str, SourceUnit]) -> FieldResult: Check anchor, normalized quote, literal value span, then column conversion.
 - def _has_grounded_match(value: str, quote: str, source: str) -> bool
 - def _grounded_spans(value: str, quote: str, source: str) -> list[tuple[int, int]]: Where the value stands as whole tokens, in the source with single spaces.
-- def _changed_by_its_context(proposal: FieldProposal, column: ColumnSpec, source: str) -> bool: Whether anything unfamiliar stands beside the number, wherever the value occurs.
+- def _is_part_of_another_number(proposal: FieldProposal, column: ColumnSpec, source: str) -> bool: Whether the document says "-45" or "5 milioane" where the model answered 45 or 5.
 - def _at_token_boundaries(text: str, start: int, end: int) -> bool
 - def _number(value: str, column: ColumnSpec) -> Decimal | int
-- def _without_unit(text: str, column: ColumnSpec) -> str: The number in "21 zile" or "7.850 lei", when the unit cannot change its meaning.
 - def _date(value: str, order: str | None) -> date
 - def failed_fields(columns: tuple[ColumnSpec, ...], issue: str) -> dict[str, FieldResult]: Retain the complete requested column roster when no proposal can be mapped.
 - def parse_fields(response: str, source: SourceDocument, columns: tuple[ColumnSpec, ...]) -> dict[str, FieldResult]: Keep every requested field, including failures and absent proposals.
@@ -1267,14 +1265,6 @@ requirements.txt
 - class Candidate: One saved review workbook and the source paths it must never overwrite.
 - class ReviewCell: A saved Data cell, with its field and file-coverage Evidence rows.
 - def build_response_schema(columns: tuple[ColumnSpec, ...], record_ids: tuple[str, ...]) -> dict: Constrain structure while keeping every proposed value a literal string.
-
-### simplicitor/extraction/number_context.py
-
-- def without_spelled_number(text: str) -> str: Drop the words in "30 (thirty) days", which repeat the number beside them.
-- def column_words(column: ColumnSpec) -> set[str]
-- def is_harmless(text: str, start: int, end: int, column: ColumnSpec) -> bool: Whether text[start:end] keeps its amount in place; line breaks are single newlines.
-- def _harmless_before(before: str) -> bool
-- def _harmless_after(after: str, described: set[str], started: bool) -> bool: started: a currency already stands with the number, so "monthly" is its rate.
 
 ### simplicitor/extraction/number_style.py
 
@@ -1735,34 +1725,26 @@ requirements.txt
 - def test_a_row_repair_cannot_borrow_a_value_outside_the_quote(value, quote)
 - def test_romanian_month_names_are_dates(value, want)
 - def _number(label='Amount', kind='decimal', thousands='.', decimal=',')
-- def test_one_number_with_a_unit_is_that_number(value, column, want)
-- def test_scaled_mixed_or_differently_measured_numbers_stay_flagged(value, column)
+- def test_a_number_answered_together_with_words_stays_flagged(value, column)
 - def test_one_separator_before_three_digits_is_never_guessed(value, column)
 - def test_ordinary_english_numbers_are_unchanged(value, want)
 - def test_separators_follow_the_files_only_when_they_agree(tmp_path, texts, want)
 - def _date_row()
 - def test_a_rewritten_date_quoted_with_its_table_label_is_repaired()
 - def test_a_table_date_the_row_does_not_prove_stays_flagged(value, quote)
-- def test_no_marker_or_symbol_gets_around_the_known_units(value)
+- def test_no_marker_or_symbol_is_taken_for_a_currency(value)
 - def test_real_currencies_still_convert(value, want)
-- def test_a_qualifier_opposite_to_the_column_stays_flagged(value, label)
 - def test_a_compact_date_range_is_never_repaired_to_one_date(quote)
 - def test_a_range_of_days_is_not_read_as_its_last_day()
 - def test_a_quote_found_in_a_cell_and_across_another_row_is_not_relocated(value)
-- def test_text_beside_a_number_that_changes_it_keeps_the_mark(value, source, label)
-- def test_the_source_decides_even_when_the_quote_is_cut_short()
-- def test_ordinary_text_beside_a_number_adds_no_mark(value, source, label, want)
-- def test_unfamiliar_text_beside_a_number_keeps_the_mark(value, source, label)
-- def test_familiar_text_beside_a_number_adds_no_mark(value, source, label, want)
-- def test_a_number_wrapped_onto_the_next_line_is_still_read_with_its_unit()
 - def test_a_date_that_is_not_clearly_the_only_one_is_never_repaired(quote)
 - def test_a_single_date_in_ordinary_wording_is_still_repaired(quote)
-- def test_a_number_that_continues_into_another_keeps_the_mark(value, source)
 - def test_ordinary_english_sentences_add_no_mark(value, source, label)
 - def test_ordinary_romanian_sentences_add_no_mark(value, source, label)
-- def test_teaching_ordinary_words_did_not_open_a_gap(value, source, label)
-- def test_the_end_of_a_joined_pair_and_an_adjective_keep_the_mark(value, source, label)
-- def test_added_tax_and_money_rates_add_no_mark(value, source, label)
+- def test_a_minus_or_a_word_like_million_beside_a_number_keeps_the_mark(value, source, label)
+- def test_the_document_decides_even_when_the_quote_is_cut_short()
+- def test_a_named_scale_a_kept_sign_and_ordinary_wording_add_no_mark(value, source, label, want)
+- def test_the_meaning_of_other_words_is_an_accepted_limit(value, source, label, want): The number is in the document. Whether it is the right one is for the user, as in 2.5.1.
 
 ### tests/extraction/test_window.py
 
@@ -2756,9 +2738,9 @@ requirements.txt
 - HANDOFF.md: md, 17 lines
 - LICENSE: text, 21 lines
 - LICENSE_NOTICE.md: md, 11 lines
-- PRD.md: md, 182 lines
+- PRD.md: md, 186 lines
 - README.md: md, 140 lines
-- REVIEW.md: md, 259 lines
+- REVIEW.md: md, 320 lines
 - SECURITY.md: md, 15 lines
 - assets/icons/simplicitor.ico: ico (binary)
 - assets/icons/simplicitor_128.png: png (binary)
@@ -2837,7 +2819,7 @@ requirements.txt
 - docs/releases/v2.5.0.json: json, 148 lines
 - docs/releases/v2.5.1-notes.md: md, 25 lines
 - docs/releases/v2.5.1.json: json, 148 lines
-- docs/releases/v2.6.0-notes.md: md, 36 lines
+- docs/releases/v2.6.0-notes.md: md, 37 lines
 - docs/reviews/2026-10-09-release-2.1.0-codex-revision-2.md: md, 107 lines
 - docs/reviews/2026-10-09-release-2.1.0-codex.md: md, 50 lines
 - docs/reviews/2026-10-12-release-2.2.0-codex-revision-2.md: md, 93 lines

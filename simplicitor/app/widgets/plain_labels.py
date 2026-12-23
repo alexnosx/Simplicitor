@@ -17,8 +17,8 @@ _ISSUES = {
     "leading_zero": "Starts with 0, so it was kept as text to keep every digit.",
     "ambiguous_number": "This could be thousands or decimals. Check the separators under "
                         "Selected column details, then extract again.",
-    "number_context": "The document has a sign, percent or unit beside this number that changes "
-                      "the amount. Check the full sentence.",
+    "number_context": "The document has a minus sign or a word such as million beside this "
+                      "number. Check the full sentence.",
     "excel_precision": "Too many digits for an Excel number, so it was kept as text.",
     "conflict": "Two proposed values disagreed.",
     "unverified_proposal": "Could not confirm this value from the document.",

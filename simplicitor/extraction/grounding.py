@@ -6,11 +6,18 @@ import re
 import json
 from typing import Mapping
 
-from extraction.number_context import (
-    CURRENCY, MONEY, NEUTRAL, TIME_IN_COLUMN, TIME_UNITS, column_words, is_harmless,
-    without_spelled_number,
-)
 from extraction.models import ColumnSpec, FieldProposal, FieldResult, SourceDocument, SourceUnit
+
+_CURRENCY = "|".join(
+    "AED ALL AUD BAM BGN BRL CAD CHF CNY CZK DKK EGP EUR GBP HKD HUF ILS INR ISK JPY KRW MDL MKD "
+    "MXN NOK NZD PLN RON RSD SAR SEK SGD THB TRY UAH USD ZAR".split())
+# A minus sign, or a word such as "milioane", beside a number makes it a different number.
+# This check only ever adds review marks. What it misses is handled as in 2.5.1, so keep it
+# short: code cannot judge every wording around a number (PRD, 2.6.0, accepted limit).
+_MINUS_BEFORE = re.compile(r"(?<![^\s(:])[-−]$")
+_SCALE_AFTER = re.compile(
+    r"\s*(mie|mii|mil|milion|milioane|mld|miliard|miliarde|sute|hundred|thousand|million|billion"
+    r"|mn|bn)s?\b", re.IGNORECASE)
 
 _MONTH_NAMES = (
     "january", "february", "march", "april", "may", "june",
@@ -28,10 +35,6 @@ _DATE_IN_TEXT = re.compile(
     r"(?<!\w)(?:[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}|[0-9]{1,2}([/.-])[0-9]{1,2}\1[0-9]{4}"
     rf"|(?:the )?[0-9]{{1,2}}(?:st|nd|rd|th)?(?: day of)?[ -]+(?:{_MONTH})[ -]+[0-9]{{4}}"
     rf"|(?:{_MONTH}) +[0-9]{{1,2}}(?:st|nd|rd|th)?,? +[0-9]{{4}})(?!\w)", re.IGNORECASE)
-# A qualifier in the value must not contradict the one the column names.
-_OPPOSITES = (({"gross", "brut", "brută"}, {"net", "netă"}),
-              ({"working", "business", "lucrătoare", "lucratoare"}, {"calendar", "calendaristice"}))
-_UNIT = re.compile(r"[^\W\d_]+(?:[\s/.,()'’-]+[^\W\d_]+)*[.)'’]*")
 _JOIN = r"(?:[-–—/,&]|\b(?:to|until|till|through|and|or|la|până la|pana la|și|si|sau)\b)"
 _NUMBER_JOINED_BEFORE = re.compile(rf"\d(?:st|nd|rd|th)?\s*{_JOIN}\s*(?:the\s*)?$", re.IGNORECASE)
 _NUMBER_JOINED_AFTER = re.compile(rf"\s*{_JOIN}\s*\d", re.IGNORECASE)
@@ -180,7 +183,7 @@ def _check_field(
             value = proposal.value
         elif column.kind in ("integer", "decimal"):
             value = _number(proposal.value, column)
-            if _changed_by_its_context(proposal, column, unit.text):
+            if _is_part_of_another_number(proposal, column, unit.text):
                 return FieldResult(proposal, None, True, ("number_context",))
         elif column.kind == "date":
             value = _date(proposal.value, column.date_order)
@@ -217,14 +220,18 @@ def _grounded_spans(value: str, quote: str, source: str) -> list[tuple[int, int]
     return spans
 
 
-def _changed_by_its_context(proposal: FieldProposal, column: ColumnSpec, source: str) -> bool:
-    """Whether anything unfamiliar stands beside the number, wherever the value occurs.
-
-    Models often return the bare number from "5 mld lei" or "-45 lei".
-    """
-    text = re.sub(r"\s+", lambda gap: "\n" if "\n" in gap[0] else " ", source.strip())
-    return any(not is_harmless(text, start, end, column)
-               for start, end in _grounded_spans(proposal.value, proposal.quote, source))
+def _is_part_of_another_number(proposal: FieldProposal, column: ColumnSpec, source: str) -> bool:
+    """Whether the document says "-45" or "5 milioane" where the model answered 45 or 5."""
+    text = " ".join(source.split())
+    for start, end in _grounded_spans(proposal.value, proposal.quote, source):
+        scale = _SCALE_AFTER.match(text, end)
+        # A column named "Revenue (million)" asks for the number as it is written.
+        if scale and not re.search(rf"\b{scale[1]}", f"{column.label} {column.description}",
+                                   re.IGNORECASE):
+            return True
+        if _MINUS_BEFORE.search(text[:start]):
+            return True
+    return False
 
 
 def _at_token_boundaries(text: str, start: int, end: int) -> bool:
@@ -239,7 +246,7 @@ def _at_token_boundaries(text: str, start: int, end: int) -> bool:
 
 def _number(value: str, column: ColumnSpec) -> Decimal | int:
     text = value.strip()
-    marker = rf"(?:[£$€¥]|{CURRENCY})"
+    marker = rf"(?:[£$€¥]|{_CURRENCY})"
     text = re.sub(rf"^{marker}\s*|\s*{marker}$", "", text, count=1)
     thousands, decimal = column.thousands_separator, column.decimal_separator
     if not decimal or len(decimal) != 1 or decimal == thousands or len(thousands) > 1:
@@ -247,9 +254,7 @@ def _number(value: str, column: ColumnSpec) -> Decimal | int:
     grouped = rf"[0-9]{{1,3}}(?:{re.escape(thousands)}[0-9]{{3}})+" if thousands else r"[0-9]+"
     pattern = rf"[+-]?(?:[0-9]+|{grouped})(?:{re.escape(decimal)}[0-9]+)?"
     if not re.fullmatch(pattern, text):
-        text = _without_unit(text, column)
-        if not re.fullmatch(pattern, text):
-            raise ValueError("invalid_numeric_grammar")
+        raise ValueError("invalid_numeric_grammar")
     if re.fullmatch(rf"[+-]?[1-9][0-9]{{0,2}}{re.escape(decimal)}[0-9]{{3}}", text):
         raise _AmbiguousNumberError
     normalized = text.replace(thousands, "") if thousands else text
@@ -263,31 +268,6 @@ def _number(value: str, column: ColumnSpec) -> Decimal | int:
             raise ValueError("not_integer")
         return int(number)
     return number
-
-
-def _without_unit(text: str, column: ColumnSpec) -> str:
-    """The number in "21 zile" or "7.850 lei", when the unit cannot change its meaning.
-
-    Every word must be known, and every time unit must be one the column's name or
-    description mentions. Anything else raises, so the value stays marked for review.
-    """
-    match = re.fullmatch(rf"([+-]?[0-9][0-9.,]*)\s+({_UNIT.pattern})",
-                         without_spelled_number(text))
-    if not match:
-        raise ValueError("invalid_numeric_grammar")
-    words = set(re.findall(r"[^\W\d_]+", match[2].casefold()))
-    units = {name for name, forms in TIME_UNITS.items() if forms & words}
-    if (words - MONEY - NEUTRAL - set().union(*TIME_UNITS.values())
-            or not (units or words & MONEY)):
-        raise ValueError("unknown_unit")
-    described = column_words(column)
-    if any(not TIME_IN_COLUMN[unit] & described for unit in units):
-        raise ValueError("different_time_unit")
-    for pair in _OPPOSITES:
-        for own, other in (pair, pair[::-1]):
-            if own & words and other & described and not own & described:
-                raise ValueError("opposite_qualifier")
-    return match[1]
 
 
 def _date(value: str, order: str | None) -> date:

@@ -456,19 +456,19 @@ def main(out: Path, size: tuple[int, int] = (1280, 800), state: str | None = Non
                   "salariatul Ionescu Ștefan-Țepeș"),
             value(0, 4, "Start date", datetime(2026, 3, 1), "d", "1 martie 2026",
                   "la data de 1 martie 2026", "01.03.2026", "yyyy-mm-dd"),
-            value(0, 5, "Gross salary", 7850.0, "n", "7.850 lei", "7.850 lei", fmt="0.00"),
-            value(0, 6, "Leave days", 21, "n", "21 zile lucrătoare", "21 zile lucrătoare", fmt="0"),
+            value(0, 5, "Gross salary", 7850.0, "n", "7.850", "7.850 lei", fmt="0.00"),
+            value(0, 6, "Leave days", 21, "n", "21", "21 zile lucrătoare", fmt="0"),
             value(1, 3, "Employee", "Marin Ăstrid-Ioana", "s", "Marin Ăstrid-Ioana",
                   "Marin Ăstrid-Ioana"),
             value(1, 4, "Start date", datetime(2026, 3, 16), "d", "16.03.2026",
                   "de la 16.03.2026", fmt="yyyy-mm-dd"),
             value(1, 5, "Gross salary", 9432.5, "n", "9.432,50 RON", "9.432,50 RON", fmt="0.00"),
-            value(1, 6, "Leave days", 24, "n", "24 de zile lucrătoare", "24 de zile lucrătoare", fmt="0"),
+            value(1, 6, "Leave days", 24, "n", "24", "24 de zile lucrătoare", fmt="0"),
             value(2, 3, "Employee", "Ionescu Ștefan-Țepeș", "s", "Ionescu Ștefan-Țepeș",
                   "Ionescu Ștefan-Țepeș"),
             value(2, 4, "Start date", datetime(2026, 9, 1), "d", "1 septembrie 2026",
                   "data de 1 septembrie 2026", "01.09.2026", "yyyy-mm-dd"),
-            value(2, 5, "Gross salary", 8900.0, "n", "8.900 lei", "8.900 lei", fmt="0.00"),
+            value(2, 5, "Gross salary", 8900.0, "n", "8.900", "8.900 lei", fmt="0.00"),
             missing_leave))
         screen._grid.setCurrentCell(0, 2)
         screen._grid.clearSelection()
