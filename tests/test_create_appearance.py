@@ -73,10 +73,12 @@ def test_clicking_active_option_keeps_its_selected_state(qtbot, isolated_profile
     screen = _screen(qtbot, isolated_profile)
     screen._write_option.click()
     assert screen.route() == "write" and screen._write_option.isChecked()
+    asked = []
+    screen.pick_requested.connect(lambda: asked.append(True))
     screen._pull_option.click()
     screen._pull_option.click()
-    assert screen.route() == "pull" and screen._pull_option.isChecked()
-    assert not screen._write_option.isChecked()
+    assert len(asked) == 2 and screen.route() == "write" and screen._write_option.isChecked()
+    assert not screen._pull_option.isChecked()
 
 
 def test_route_round_trip_keeps_the_action_at_the_left(qtbot, isolated_profile):
