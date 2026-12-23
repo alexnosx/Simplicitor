@@ -7,7 +7,9 @@
 4. Commit and push only this file, after each part you finish. Have no other unpushed commits. If the push is refused, pull and try again. Never force.
 5. Do not change the code. No client data in this file.
 
-Version to review: `641ce109cd4e57621b4b1a79842555def3197fe5`, compared with `ad0a5be` on main. Changes since the last reviewed version: `git diff 4090291 641ce10`.
+Version to review: `153ea92cd50ec7d0cd9e234ec6e6d3b4de96c04d`, compared with `ad0a5be` on main. Changes since the last reviewed version: `git diff 641ce10 153ea92`.
+
+**Finish line, decided by Alex on 2026-12-23:** only something worse than the published 2.5.1 blocks the merge. Anything else goes under "For later" at the end of the review and does not start another round.
 
 Roles from 2026-12-23, on Alex's word: Claude is the builder, Codex the reviewer.
 
@@ -94,16 +96,35 @@ Commits `f0a9955` (F4 to F8) and `1c361d4` (F9 and the limit below it). Tests we
 
 Known limits: amounts in accounting brackets such as `(45.00)` are not read as negative. A scale in a table header or another cell is not seen. `30 (treizeci) de zile` returned as a whole stays marked, although it is right. A bare `20` from `20 zile` stays unmarked in a column that names no unit.
 
+## Builder changes after Codex's third review, 2026-12-23
+
+This was the third round on the same subject, so Alex chose a redesign over more patches.
+
+- **F10 and F11, the reversed rule:** `extraction/number_context.py` replaces the list of words to refuse. A number stays unmarked only when the text right beside it is known to leave the amount unchanged. Unfamiliar text keeps the mark. The same check applies before the number: an attached minus, a minus with a currency symbol, a joined number.
+- **F12:** a date is repaired only when nothing around it suggests another date, part of a date or a range.
+- **F13:** a grouped amount at the start of a paragraph, such as `2.500.000`, is no longer read as a heading number.
+- **F14:** accepted by Alex as a limit and recorded in the PRD.
+- `30 (treizeci) de zile` now converts, because the spelled-out number in brackets is recognized.
+
+| Check on this version | Result |
+|---|---|
+| Source suite, PySide6 6.11.2 | 1,725 of 1,725 passed |
+| English extraction and Word edits | Both passed, same scores as before. The rule marked no value |
+| Romanian, report only | 27/27 and 26/27, the known amendment date |
+| 48 harmful sentences in two batches, each written before it was tried | First batch 22 of 24 marked, both misses then fixed. Second batch 24 of 24. All 48 marked on this version |
+| 48 harmless sentences, same method | 45 stay unmarked on this version. The other three are needless marks |
+| Whole user path with gemma4:12b | Columns, extraction, save and edit worked. All present values right, two dates corrected |
+
+Needless marks are the accepted cost of this rule. The list of ordinary words may grow later.
+
 ## Please check now
 
-Check only the changes since `4090291`, unless one of them affects something else.
+Check only the changes since `641ce10`, against the finish line above.
 
-1. `_unit_beside_differs` and `_changed_by_its_context`: does common contract or invoice wording get a needless mark, and does any scale, sign or unit directly beside a number still get through?
-2. `_relocate` and `_same_date_in_quote` after F5 and F6.
-3. `separators_in` as the shared rule: did extraction keep its earlier behavior?
-4. `check_change` with one number style.
-
-Use the known limits above as accepted unless you find a concrete case that is worse than described.
+1. `is_harmless` in `number_context.py`: can text that changes an amount still pass, in a way 2.5.1 would have marked?
+2. `_only_date`: can a repaired date still be wrong?
+3. `_LIST_LABEL` in `change_checks.py`.
+4. Is any saved value, file or existing workflow worse than in 2.5.1?
 
 ## First review request, kept for the record
 
@@ -227,31 +248,31 @@ Not checked yet: version `4090291`, by Codex. A real 16 GB card and the native W
 - The committed model reports retain the previous English and Word gate successes: Gemma 279/280 short and 40/40 long, Qwen 280/280 short and 35/40 long, zero unflagged wrong English values, both Word 11/12 and zero verification failures. No `number_context` marker occurs in the committed extraction reports. Romanian remains report-only, 27/27 and 26/27. The reported model runs are Claude's, and I did not rerun Ollama in this review.
 - `main` and the Mac pilot still point to `ad0a5be` and `66a9f45`. No changes to LICENSE, prompts, English documents/labels, profiles, dependencies, packaging or workflows in this delta. The full suite includes the source capture checks. Native Windows qualification and a real 16 GB card remain untested.
 
-**F10. Important. Recognizing an expected scale prevents checking the rest of the rate.** Status: open.
+**F10. Important. Recognizing an expected scale prevents checking the rest of the rate.** Status: fixed by the reversed rule, `e239ebb` and `0efb6af`.
 
 - The ordinary contract `Interest is 5% per month.` with model value `5` and column `Annual interest (%)` saves verified number 5. The same happens for `Interest at 5% monthly.` and `Revenue of 5 mii lei per month.` in `Annual revenue (mii lei)`. At least the monthly-versus-annual rate must be flagged under Alex's approved adjacent-unit rule. By contrast `5% per year` in the annual-interest column correctly remains unmarked.
 - Evidence: [`_unit_beside_differs`](simplicitor/extraction/grounding.py#L267) returns `False` immediately upon meeting a scale named by the column, so the subsequent conflicting time unit is never examined. It also recognizes only noun forms as source time units, although it knows `monthly` for the column. In independent probes `2` from `The notice period is 2 quarters.` and `2 fortnights.` in Notice days also verified. Those were specifically identified as incompatible units in the earlier F1 review. They fall through as ordinary words because the time-unit vocabulary does not recognize them.
 - Recommendation: when the encountered scale is expected, continue checking the following words rather than returning success. Recognize the already-known time forms such as `monthly`, and the previously identified quarter/fortnight mismatch when the column explicitly names days. Test the examples above and `5% per year` and `40 ore/saptamana` as the good cases. This restores the [PRD adjacent-unit rule](PRD.md#260-help-for-smaller-models), without interpreting arbitrary prose or changing accepted unknown-column behavior.
 
-**F11. Important. Residual F9: a minus attached to a currency symbol can still be lost.** Status: open, third round on sign handling.
+**F11. Important. Residual F9: a minus attached to a currency symbol can still be lost.** Status: fixed by the reversed rule, `e239ebb`.
 
 - Source `Credit: -$ 45.` and proposal `45` in Amount produce positive verified 45 in the saved workbook. `Credit: -USD 45.` and `Credit: -$45.` are correctly flagged, so this is a narrow spacing inconsistency, not the previously accepted `Suma - 45` dash separator. The analogous `-€ 45` reproduces. Also, `Value: usd 5 m.` with bare `5` verifies, while `Value: USD 5 m.` correctly flags the millions scale. The prefix currency check is case-sensitive despite unit words being compared case-insensitively.
 - Evidence: [`_MINUS_BEFORE` and `_MONEY_BEFORE`](simplicitor/extraction/grounding.py#L72). The optional space in the sign expression applies to the currency-code alternative only. The money-context regex does not recognize lowercase currency codes.
 - Recommendation: allow the same space after a symbol as after a supported currency code, and recognize currency codes case-insensitively in the context tests. This preserves Alex's explicit sign/scale protection, the positive dash-separator case and the accepted metres-versus-millions behavior. A small regression set suffices. No accounting-bracket or cross-cell rule is proposed.
 
-**F12. Important. Residual F5: dates joined in ordinary abbreviated ranges still repair.** Status: open, third round on the range rule.
+**F12. Important. Residual F5: dates joined in ordinary abbreviated ranges still repair.** Status: fixed in `e239ebb`.
 
 - Given `Period: 1 - 15 March 2026`, model `15.03.2026` and a date column, the saved result is verified `2026-03-15` with `Corrected from = 15.03.2026`. The same happens with spaces around an en dash, `Period: 1 March to 15 March 2026`, and `Period: 15 March 2026 to 20 March`. In all these cases the quote describes a range. A user asking for the start date can receive the ending date as a green correction. The exact compact `1-15 March 2026` and two-full-date cases from the earlier review are fixed.
 - Evidence: [`_same_date_in_quote`](simplicitor/extraction/grounding.py#L165) checks the prefix with `endswith` without trimming trailing whitespace, and only checks an adjacent dash or slash followed by a digit on the right. It misses common abbreviated ranges separated by spaces or `to`.
 - Recommendation: reject repair when a recognizable day/date fragment lies immediately across one of those range separators or `to`. Keep `Date - 15 March 2026` as a valid single date because the dash is a label separator, and preserve the ordinary full-date repair. Keep this limited to the explicit range syntax in the failing cases. It restores the PRD rule that the quote must hold one full date that is not part of a range.
 
-**F13. Display-only, important for financial edits. Residual F8: a grouped amount at the start of a paragraph is stripped as a heading number.** Status: open, third round on numeric warning normalization.
+**F13. Display-only, important for financial edits. Residual F8: a grouped amount at the start of a paragraph is stripped as a heading number.** Status: fixed in `e239ebb`.
 
 - A rewrite from `2.500.000 lei sunt datorati.` to `3.500.000 lei sunt datorati.` with the description `Make it formal.` gives no warning. The shared style rule correctly selects Romanian separators. These are two different amounts, one million lei apart. This is the same problem as the former `2.5 million` case for a commonly formatted larger amount. The ordinary `2.5 million`, `45-thousand` and genuine `1.2.3` heading-number cases now work.
 - Evidence: [`_LIST_LABEL`](simplicitor/editing/change_checks.py#L17) strips any bare dotted number with at least three parts, including valid grouped money amounts, before `_facts` sees it.
 - Recommendation: retain grouped money amounts as numeric facts when their spelling and the chosen number style identify them as an amount. For the specific case the adjacent `lei` is also clear evidence. Preserve the accepted ordinary dotted heading labels. The fix only affects warnings and never changes the proposed or saved document.
 
-**F14. Minor. Residual F6: repeated quote within one row can still relocate to a different cell.** Status: open, recommend Alex accept the limited residual if he wants to stop this review cycle.
+**F14. Minor. Residual F6: repeated quote within one row can still relocate to a different cell.** Status: accepted by Alex on 2026-12-23.
 
 - A single table row contains three cells `Start date 1 March 2026`, `Start date`, `1 March 2026`. The model cites the third cell and quotes `Start date 1 March 2026`, with value `01.03.2026`. It is verified and relocated to the first cell. [`_relocate`](simplicitor/extraction/grounding.py#L122) excludes a whole row from cross-cell matching when any direct match occurs in it. The two-row example in F6 is fixed. Here the exact same date and quote are still present in the cited alternative cell, so there is no wrong value or fabricated evidence.
 - The PRD says repeated quotes are not moved. Fully enforcing that within one row would mean distinguishing the actual cross-cell quote interval from a direct-cell match, rather than counting a row as one place. Given the limited impact and the risk of adding more relocation complexity, I recommend accepting this case as the remaining evidence-location limit for 2.6.0. Alex decides. If he requires the strict rule, count distinct direct and genuinely cross-cell occurrences before relocation and keep the field flagged when both exist.
