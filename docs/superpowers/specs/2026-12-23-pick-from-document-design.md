@@ -34,6 +34,7 @@ The AI way makes one row per file. A timesheet with 12 people gives the first pe
 - Click a column title to take the column. Click it again to give it back.
 - **Take the whole table** takes every column.
 - Drag over cells to take a part, with its titles. Click one cell to take one value.
+- When the app guesses wrong about the first row, a link above the table switches it between titles and data. **Builder's call.**
 - When other tables have the same titles, on other pages or in other files, the hint offers **Add their rows too**. **Builder's call:** a timesheet over three pages is three tables.
 
 **Taking words.** Drag over words, or double-click one. The selection grows to whole words and whole numbers, so half of `7.850` can never land. Words go into the green cell, then the green cell moves on. The column gets a name from the text before the words, such as `Salariat:`, and the user can change it.
@@ -60,7 +61,7 @@ A value becomes a number, a percentage or a date only when that is certain. Othe
 
 - Word: content controls, tracked insertions and text boxes are shown. Deleted text is not.
 - Merged cells: a value merged down is repeated on each row, so every row is complete. A value merged across stays in its first column.
-- The first row holds titles when the table has at least three columns, or when the row is marked or bold as a header. Otherwise every row is data and the user names the columns.
+- The first row holds titles when the file marks or bolds it, or when a word stands above a column of numbers. Text above text counts from three columns on, because two columns are often a form with labels on the left. A first row with numbers like those below it is data.
 - Limits stay as they are: 50 MiB per file, 300 PDF pages. A PDF without text is refused with a plain message.
 
 ## What happens to the AI way

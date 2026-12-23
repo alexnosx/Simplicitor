@@ -1,6 +1,6 @@
 # Simplicitor product requirements
 
-Updated 2026-12-22 for 2.6.0 preparation and Alex's help-for-smaller-models decisions. This file owns requirements and acceptance values. [Architecture](docs/superpowers/specs/2026-10-08-document-architecture-design.md) owns implementation detail; [UI design](docs/superpowers/specs/2026-10-08-document-workspace-ui-design.md), the [2.0.0 extraction plan](docs/superpowers/plans/2026-10-08-first-release-extraction.md), the [2.5.0 plan](docs/superpowers/plans/2026-10-16-release-2.5.0.md), the [2.6.0 plan](docs/superpowers/plans/2026-12-22-release-2.6.0.md), and [project status](docs/PROJECT_STATUS.md) complete the review set.
+Updated 2026-12-23 for 2.6.0: picking from the document replaces AI extraction. This file owns requirements and acceptance values. [Architecture](docs/superpowers/specs/2026-10-08-document-architecture-design.md) owns implementation detail; [UI design](docs/superpowers/specs/2026-10-08-document-workspace-ui-design.md), the [2.0.0 extraction plan](docs/superpowers/plans/2026-10-08-first-release-extraction.md), the [2.5.0 plan](docs/superpowers/plans/2026-10-16-release-2.5.0.md), the [2.6.0 plan](docs/superpowers/plans/2026-12-22-release-2.6.0.md), the [pick from the document design](docs/superpowers/specs/2026-12-23-pick-from-document-design.md) and [plan](docs/superpowers/plans/2026-12-23-pick-from-document.md), and [project status](docs/PROJECT_STATUS.md) complete the review set.
 
 ## Purpose
 
@@ -14,15 +14,15 @@ This is the single workflow table. Other documents link here.
 |---|---|
 | Prompt-only Create | Preserve Word, PDF, Excel and PowerPoint generation in 2.5.0. |
 | PowerPoint creation from built-in templates | Built-in picker only; preserve the generation engine. |
-| Create new from DOCX and text-layer PDF sources into XLSX | Introduced in 2.0.0, with one record per file. 2.6.0 adds the [help for smaller models](#260-help-for-smaller-models). |
-| Invoice line items / one record per table row | After Edit for Word in 2.3.0, with its own design. |
+| Create new from DOCX and text-layer PDF sources into XLSX | From 2.6.0 the user [picks from the document](#260-pick-from-the-document), without AI. The AI extraction of 2.0.0 is no longer offered. |
+| Invoice line items / one record per table row | From 2.6.0, by taking the table or its columns. |
 | Edit for Word (2.3.0) | Selected whole body paragraphs; tables, headers, footers, fields, links, pictures, comments and tracked changes read-only; Excel and PowerPoint later. Preservation contract below. |
 | XLSX-to-DOCX reporting | Post-first-release; blocked on the closed operation set below. |
 | Local OCR/vision for scanned PDFs | Separate post-first-release milestone. |
 
 The 2.6.0 prerequisites are Windows and local Ollama with a local model. A GPU with 8 GB VRAM is the recommended minimum and 16 GB is the main target; neither is required. The app checks model parameter count and whether the loaded model fits on the card, as described in the 2.6.0 section. Microsoft Office is not required by the application; the one-off Word compatibility check uses installed Word on Alex's PC. No COM, pywin32, Office helper process, OCR engine, or OCR packaging work is added to the application. Sources for extraction are DOCX and PDFs with a usable text layer only; source-based output remains XLSX only. Prompt-only Create retains PDF output and does not acquire a new approval pipeline. Source-based Word/PDF reports remain a later milestone.
 
-English is the target language. From 2.6.0, extraction also understands Romanian month names and number style. Romanian accuracy is measured and reported, not gated. Other languages may work but are not tested or claimed.
+English is the target language. From 2.6.0, picking also reads Romanian numbers and dates. Other languages may work but are not tested or claimed.
 
 The published v1.2.1 safety release disabled legacy Edit at its UI and worker entry points, preserving Create/templates. The new Word editor uses an independent editing package; legacy editing remains disabled.
 
@@ -44,9 +44,25 @@ Read the selected model's parameter size from Ollama metadata (/api/show). Below
 
 Review the saved XLSX candidate in a read-only Qt grid. Highlight flagged Data cells; selecting any cell shows its value/proposal, quote, source anchor, and issue. Show coverage issues separately. Re-running replaces the job candidate and resets review and acknowledgement. No PDF preview is needed.
 
+## 2.6.0 Pick from the document
+
+Decided by Alex on 2026-12-23, after the AI extraction failed on his own files: "if we extract information to Excel, then I want to see the Word file, everything I put there, and select bits of it." He approved the [mockup](docs/design/pick-from-document/mockup.html). The [design](docs/superpowers/specs/2026-12-23-pick-from-document-design.md) owns the behavior.
+
+**Pull information into Excel** shows the document on the left and the Excel table on the right. The user clicks column titles, takes a whole table, drags over cells, or drags over words. No AI is used, and Ollama is not needed. Several Word files and PDFs go into one table.
+
+- Copy exactly what was selected. Whole words and whole numbers only.
+- A value becomes a number, percentage or date only when that is certain. Otherwise it stays text as in the document. Text never becomes a formula.
+- Clicking a value shows its place in the document and changes nothing. Undo goes back step by step.
+- Content that cannot be shown is named. A file that cannot be read is named, and the others open.
+- Save a new `.xlsx`, read it back and compare it before it replaces anything. Never change or replace a source file.
+
+This replaces the Pull steps in [2.5.0 UI](#250-ui), one record per file, and the extraction parts of [help for smaller models](#260-help-for-smaller-models). That code is still in the application, out of reach, until Alex has tried the new screen on his own files. Then a separate change removes it with its model checks.
+
+**Accepted limits.** The user selects in every file. The view shows text and tables, not pictures or the printed page. A PDF table without lines is shown as text. Scanned PDFs are refused.
+
 ## 2.6.0 Help for smaller models
 
-Approved by Alex on 2026-12-22, with the four [mockups](docs/design/2.6.0). The model finds the text; code does everything it can prove.
+Approved by Alex on 2026-12-22, with the four [mockups](docs/design/2.6.0). The model finds the text; code does everything it can prove. The parts about extraction (Repairs, Numbers, Reading window) are out of reach since [picking](#260-pick-from-the-document) replaced it. Create, Edit warnings and the model check stay.
 
 **Repairs.** The strict rule was that every value must appear word for word in its quote. Code may now correct a proposal, only when the proposal's own quote proves the correction:
 

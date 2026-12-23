@@ -310,7 +310,8 @@ def test_colours_do_not_repeat_beside_each_other(session):
 @pytest.mark.parametrize("before,name", [
     ("Salariat: ", "Salariat"), ("Părțile: Angajator: X, Salariat: ", "Salariat"),
     ("Concediul anual de odihnă este de ", "Concediul anual de odihnă"),
-    ("S-a semnat. Total de plată: ", "Total de plată"), ("The total price is ", "The total price"),
+    ("S-a semnat. Total de plată: ", "Total de plată"), ("Final invoice total: USD ", "Final invoice total"),
+    ("Chiria lunară este de EUR ", "Chiria lunară"), ("The total price is ", "The total price"),
     ("Prezentul contract se încheie pe o perioadă foarte lungă de ", ""), ("", ""), ("Contract nr. ", "Contract"),
 ])
 def test_a_name_is_suggested_from_the_words_before(before, name):

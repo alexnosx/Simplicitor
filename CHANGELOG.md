@@ -2,11 +2,13 @@
 
 ## v2.6.0 (unreleased)
 
+- **Pull information into Excel** no longer uses AI. The document is shown beside the Excel table, and the user selects what goes into it: column titles, a whole table, cells or words, from several Word files and PDFs. Every value shows where it came from. See the [design](docs/superpowers/specs/2026-12-23-pick-from-document-design.md).
+- The AI extraction it replaces cannot be reached any more. The three items below about it stay in the code until it is removed.
 - Repair a model's rewritten date when its own quote proves the date, record the correction in Evidence, and show corrected values in green with the surrounding source sentence. Relocate quotes only when their original evidence proves the location.
 - Read long files with a larger window when the model fits on the graphics card. Retain mandatory review for sectioned files and show a dismissible warning when the loaded model does not fit.
 - Understand Romanian month names and number style. Flag a potentially ambiguous decimal instead of guessing. Also flag a number when the document has a minus sign right before it, or a word such as million or milioane right after it.
 - Give Create a 16,384-token window, turn thinking off and allow 300 seconds, with a clear timeout message. Word review adds display-only warnings for unrequested numbers or emails and names left behind.
-- Source suite: 1,642 tests. English full-pipeline checks passed with Gemma 4 12B (279/280 short, 40/40 long) and Qwen3 8B (280/280 short, 35/40 long, all long values flagged), with zero unflagged wrong values. Both models passed 11/12 Word edit tasks with zero verification failures. Romanian results were 27/27 and 26/27, respectively. See [extraction](docs/evaluation/2.6.0-extraction.json), [editing](docs/evaluation/2.6.0-edit.json) and [Romanian extraction](docs/evaluation/2.6.0-romanian.json). Model checks ran on a 24 GB card.
+- Source suite: 1,889 tests. English full-pipeline checks passed with Gemma 4 12B (279/280 short, 40/40 long) and Qwen3 8B (280/280 short, 35/40 long, all long values flagged), with zero unflagged wrong values. Both models passed 11/12 Word edit tasks with zero verification failures. Romanian results were 27/27 and 26/27, respectively. See [extraction](docs/evaluation/2.6.0-extraction.json), [editing](docs/evaluation/2.6.0-edit.json) and [Romanian extraction](docs/evaluation/2.6.0-romanian.json). Model checks ran on a 24 GB card.
 
 ## v2.5.1, 2026-10-17
 

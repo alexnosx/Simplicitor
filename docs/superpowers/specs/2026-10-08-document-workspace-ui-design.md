@@ -2,6 +2,8 @@
 
 [PRD.md](../../../PRD.md) owns scope, hardware recommendations, language, warning copy, record semantics, review/save rules and acceptance values. [Architecture](2026-10-08-document-architecture-design.md) owns technical detail; [project status](../../PROJECT_STATUS.md) records verification. The [Create mockup](../../design/document-workspace.html) and [2.2.0 plan](../plans/2026-10-12-release-2.2.0.md) retain the built-in-only Create design. The [approved Edit mockup](../../design/edit-document.html), [Edit design](2026-10-13-edit-for-word-design.md) and [2.3.0 plan](../plans/2026-10-13-release-2.3.0.md) define the implemented Word editor.
 
+> From 2.6.0 the [pick from the document design](2026-12-23-pick-from-document-design.md) replaces every Pull screen described here.
+
 ## Modes and layout
 
 TopBar offers **Create new** (default), **Edit document**, local AI status and Settings. Select the local model in Settings. Show the shared product version next to the name; the window title and Settings use the same version. Edit document mounts the selective Word editor below and cannot invoke the legacy manipulator. Disable mode switching and Settings while work is active.

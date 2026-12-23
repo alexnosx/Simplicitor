@@ -6,7 +6,7 @@ import re
 
 _CODES = ("AED ALL AUD BAM BGN BRL CAD CHF CNY CZK DKK EGP EUR GBP HKD HUF ILS INR ISK JPY KRW MDL MKD "
           "MXN NOK NZD PLN RON RSD SAR SEK SGD THB TRY UAH USD ZAR").replace(" ", "|")
-_MONEY = rf"(?:[£$€¥]|{_CODES}|(?i:lei|leu|euro))"
+MONEY = rf"(?:[£$€¥]|{_CODES}|(?i:lei|leu|euro))"
 _MONTHS = {name: number for names in (
     "january february march april may june july august september october november december",
     "jan feb mar apr may jun jul aug sep oct nov dec",
@@ -30,7 +30,7 @@ class Value:
 
 def _number(text: str, separators: tuple[str, str]) -> tuple[int | Decimal, str] | None:
     thousands, point = map(re.escape, separators)
-    money = re.sub(rf"^{_MONEY} ?| ?{_MONEY}$", "", text, count=1)
+    money = re.sub(rf"^{MONEY} ?| ?{MONEY}$", "", text, count=1)
     match = re.fullmatch(rf"([-\u2212\u2013]?)(\d+|\d{{1,3}}(?:{thousands}\d{{3}})+|\d{{1,3}}(?: \d{{3}})+)"
                          rf"(?:{point}(\d+))?", money)
     if match is None:

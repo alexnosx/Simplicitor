@@ -1,4 +1,5 @@
 """The pick screen end to end on real files, driven with the mouse, without any AI."""
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -114,6 +115,24 @@ def test_facts_from_two_contracts(screen, tmp_path, monkeypatch):
     assert rows[0] == ["Salariat", "Funcția", "Data începerii", "Salariul de bază lunar brut"]
     assert [r[0] for r in rows[1:]] == ["Exemplu Ana-Maria", "Test Bogdan"] and [r[3] for r in rows[1:]] == [7850, 9430]
     assert [f.read_bytes() for f in files] == before
+
+
+def test_the_readme_steps(screen, tmp_path, monkeypatch):
+    fixtures = Path(__file__).parent / "extraction" / "fixtures"
+    screen.add_files((fixtures / "invoice-01.docx", fixtures / "invoice-03.docx"))
+    for number, (day, total) in enumerate((("15 March 2026", "12,500.00"), ("15-Mar-2026", "1,080.50"))):
+        QTest.mouseClick(screen._page.viewport(), LEFT, pos=screen._page.cell_point(0, 0, 1))
+        for words in (day, total):
+            block = next(i for i, b in enumerate(screen._page.document().blocks) if words in getattr(b, "text", ""))
+            drag(screen, block, words)
+        if not number:
+            assert screen._hint_btn.text() == "Next file: invoice-03"
+            screen._hint_btn.click()
+    save_as(monkeypatch, tmp_path / "out.xlsx")
+    screen._save_btn.click()
+    rows = [[c.value for c in row] for row in load_workbook(tmp_path / "out.xlsx").active.iter_rows()]
+    assert rows == [["Invoice number", "Invoice date", "Final invoice total"],
+                    ["00123", datetime(2026, 3, 15), 12500], ["INV-030", datetime(2026, 3, 15), 1080.5]]
 
 
 def test_checking_a_value_shows_its_file_and_place(screen, tmp_path):

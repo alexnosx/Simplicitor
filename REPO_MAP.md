@@ -96,6 +96,10 @@ docs/
             2-edit-warnings.png
             3-too-long.png
             4-model-too-big.png
+        pick-from-document/
+            1-timesheet.png
+            2-contracts.png
+            mockup.html
         azure-desktop-acceptance.md
         azure-desktop.html
         document-workspace.html
@@ -167,6 +171,7 @@ docs/
             2026-10-16-release-2.5.0.md
             2026-10-18-macos-apple-silicon-pilot.md
             2026-12-22-release-2.6.0.md
+            2026-12-23-pick-from-document.md
         specs/
             2026-05-29-phase-h-renderer-design.md
             2026-06-01-phase-i-prompt-builder-design.md
@@ -179,6 +184,7 @@ docs/
             2026-10-08-document-architecture-design.md
             2026-10-08-document-workspace-ui-design.md
             2026-10-13-edit-for-word-design.md
+            2026-12-23-pick-from-document-design.md
     PROJECT_STATUS.md
     Simplicitor_BugFixes_and_Features.md
     Simplicitor_Implementation_Guide.md
@@ -523,6 +529,9 @@ simplicitor/
             elided_label.py
             file_list.py
             file_type_picker.py
+            pick_page.py
+            pick_screen.py
+            pick_table.py
             plain_labels.py
             settings_dialog.py
             status_banner.py
@@ -536,6 +545,7 @@ simplicitor/
             generate_worker.py
             manipulate_worker.py
             ollama_worker.py
+            pick_worker.py
             template_worker.py
         __init__.py
         main_window.py
@@ -563,6 +573,16 @@ simplicitor/
         source_text.py
         window.py
         xlsx_writer.py
+    picking/
+        __init__.py
+        guidance.py
+        models.py
+        pdf_reader.py
+        reading.py
+        session.py
+        values.py
+        word_reader.py
+        workbook.py
     prompts/
         system_excel.txt
         system_manipulate.txt
@@ -709,6 +729,13 @@ tests/
         test_value_repairs.py
         test_window.py
         test_xlsx_writer.py
+    picking/
+        __init__.py
+        pdf_maker.py
+        test_reading.py
+        test_session.py
+        test_values.py
+        test_workbook.py
     templates_engine/
         fixtures/
             broken_duplicate_manifest.yaml
@@ -753,6 +780,7 @@ tests/
     test_main_window_edit.py
     test_main_window_extraction.py
     test_main_window_modes.py
+    test_main_window_pick.py
     test_main_window_teardown.py
     test_main_window_template.py
     test_manipulate_worker.py
@@ -761,6 +789,10 @@ tests/
     test_ollama_worker.py
     test_packaged_license.py
     test_pdf_generator.py
+    test_pick_page.py
+    test_pick_screen.py
+    test_pick_table.py
+    test_pick_worker.py
     test_settings.py
     test_status_banner.py
     test_template_dialog.py
@@ -839,6 +871,7 @@ requirements.txt
 ### scripts/capture_screens.py
 
 - def _offline_client(*args, **kwargs)
+- def pick_files(folder: Path) -> tuple[Path, ...]: The invented timesheet and contracts of the approved pick screen mockup.
 - def parse_size(value: str) -> tuple[int, int]: Accept logical window dimensions at or above the application's minimum.
 - def main(out: Path, size: tuple[int, int]=(1280, 800), state: str | None=None) -> None
 
@@ -1048,6 +1081,27 @@ requirements.txt
 - def file_mark(label: str) -> QIcon: Cache small, decorative format marks drawn with Qt, without external assets.
 - class FileTypePicker(QWidget): Own one selected backend label, emitting once only for a real change.
 
+### simplicitor/app/widgets/pick_page.py
+
+- def snap(text: str, start: int, end: int) -> tuple[int, int]: Grow a selection to whole words and numbers, without the punctuation around it.
+- class _Hit: What is under the mouse. zone is text, cell, button or link.
+- def _units(text: str, position: int) -> int: A Python index as Qt counts it, where an emoji is two.
+- def _index(text: str, units: int) -> int
+- class PickPage(QAbstractScrollArea): One document. Every signal names blocks of that document.
+
+### simplicitor/app/widgets/pick_screen.py
+
+- def _count(number: int, one: str) -> str
+- class PickScreen(QWidget): Own one pick session. Reading and saving are requested; a worker does them.
+
+### simplicitor/app/widgets/pick_table.py
+
+- class _SheetModel(QAbstractTableModel): Row 0 holds the titles; sheet row r is model row r + 1.
+- class _Delegate(QStyledItemDelegate): The green cell where the next pick lands, and the blue one being checked.
+- class _RowNumbers(QHeaderView): Row numbers that turn into a cross under the mouse, for rows that hold something.
+- class _Title(QWidget): A column name that can be typed over, its colour, and its cross.
+- class PickTable(QTableView): Rows and columns are those of the session's sheet; the title row is not counted.
+
 ### simplicitor/app/widgets/plain_labels.py
 
 - def describe_anchor(anchor: str) -> str: Describe an anchored source location without internal identifiers.
@@ -1100,6 +1154,11 @@ requirements.txt
 ### simplicitor/app/workers/ollama_worker.py
 
 - class OllamaWorker(QObject): Polls Ollama connectivity on a background QThread (Phase 2).
+
+### simplicitor/app/workers/pick_worker.py
+
+- class PickSetup: Frozen inputs: paths to read, or sheets to save beside the files they came from.
+- class PickWorker(QObject): Run one read or one save off the GUI thread.
 
 ### simplicitor/app/workers/template_worker.py
 
@@ -1200,11 +1259,11 @@ requirements.txt
 - def with_review_deletions(candidate: EditCandidate, before: tuple[DisplayBlock, ...], after: tuple[DisplayBlock, ...], sources: tuple[int, ...] | None=None) -> EditCandidate: Attach display markers off the GUI thread, preserving the verified document bytes.
 - def _on_off(rpr, tag: str) -> bool | None: Direct on/off value of w:<tag> in an rPr element, or None when it is not set.
 - def _chain(style, tag: str) -> bool | None: Nearest value in a style's basedOn chain (ordinary inheritance), or None.
-- def _effective(run, paragraph, defaults, tag: str) -> bool: Direct value wins; else paragraph-style XOR character-style value; else defaults.
-- def _list_item(paragraph) -> bool: First present numId in direct properties, then the style chain; 0 cancels.
-- def _heading(style_name: str) -> int
+- def effective(run, paragraph, defaults, tag: str) -> bool: Direct value wins; else paragraph-style XOR character-style value; else defaults.
+- def is_list_item(paragraph) -> bool: First present numId in direct properties, then the style chain; 0 cancels.
+- def heading_level(style_name: str) -> int
 - def _paragraph(paragraph, index: int, defaults, reason: str | None=None) -> DisplayBlock
-- def _defaults(document)
+- def run_defaults(document)
 - def _cells(table) -> tuple[tuple[str, ...], ...]: Each physical cell's text, with nested tables flattened into it, read-only.
 - def _container_text(container) -> str: Paragraphs and tables of a header or footer, tables one row per line.
 - def build(opened: OpenedDocument) -> tuple[DisplayBlock, ...]: Headers, then body blocks in document order, then footers.
@@ -1268,6 +1327,7 @@ requirements.txt
 ### simplicitor/extraction/number_style.py
 
 - def separators_in(texts: Iterable[str]) -> tuple[str, str]: Thousands and decimal separators: 7.850,00 only when no text uses 7,850.00.
+- def has_english_numbers(texts: Iterable[str]) -> bool: Whether any text writes thousands as 7,850.
 
 ### simplicitor/extraction/pipeline.py
 
@@ -1323,6 +1383,81 @@ requirements.txt
 ### simplicitor/main.py
 
 - def main() -> None: Application entry point.
+
+### simplicitor/picking/__init__.py
+
+(no top-level definitions)
+
+### simplicitor/picking/guidance.py
+
+- class Guidance: action is "", empty, same or file; argument is the file to open.
+- def _bold(text: str) -> str
+- def _has_table(session: PickSession, document: int) -> bool
+- def _next_file(session: PickSession) -> int | None: The next file without a row yet, of the same kind: contracts do not lead to a timesheet.
+- def _name(session: PickSession, document: int) -> str
+- def guidance(session: PickSession) -> Guidance: What to do next, with at most one button.
+
+### simplicitor/picking/models.py
+
+- class PickError(ValueError): A failure whose message is safe and plain enough to show.
+- class TextBlock: One paragraph, or one line of a PDF. label names a part that is not body text.
+- class TableBlock: A table with equally long rows. titled: the first row holds the column titles.
+- class PickDocument: One file, read once. separators are its thousands and decimal signs.
+- def rectangle(rows: list[list[str]]) -> tuple[tuple[str, ...], ...]: Pad short rows, so a column index means the same thing on every row.
+- def looks_titled(rows: tuple[tuple[str, ...], ...], is_number, emphasized: bool) -> bool: Whether the first row names the columns.
+
+### simplicitor/picking/pdf_reader.py
+
+- def _readable(text: str) -> bool
+- def _cell(text: str | None) -> str
+- def _rows(table) -> tuple[tuple[str, ...], ...]: Cell texts. A cell that reaches down over the next rows is repeated on each of them.
+- def _bold(page, box) -> bool
+- def _page(page) -> tuple[list, bool]: The page's blocks from top to bottom, and whether it had readable text.
+- def read_pdf(path) -> tuple[tuple[TextBlock | TableBlock, ...], tuple[str, ...]]: Every page with text, a "Page 2" line between pages, and the pages left out.
+
+### simplicitor/picking/reading.py
+
+- def number_style(blocks: Iterable[TextBlock | TableBlock]) -> tuple[str, str]: The file's thousands and decimal signs. A Romanian file writes 7.850 for 7850.
+- def read_document(path: Path) -> PickDocument: Read one Word file or PDF. Raises PickError with a message for the user.
+- def read_documents(paths: Sequence[Path], cancelled: Callable[[], bool]=lambda: False, progress: Callable[[int, int], None]=lambda done, total: None) -> tuple[tuple[PickDocument, ...], tuple[str, ...]]: All files that open, and one sentence for each that does not.
+
+### simplicitor/picking/session.py
+
+- class Source: Where a value stands. Words end in last_block when they run over several paragraphs.
+- class Cell
+- class Column
+- class Row: place is the document, block and table row it was taken from, for a table sheet.
+- class Sheet: kind: empty, table (rows of a document table) or facts (one row per file).
+- class Tints: Colours to show in one document: words, whole cells, words in cells, taken titles.
+- def suggest_name(before: str) -> str: A column name from the words before the pick: "Salariat: " gives "Salariat".
+- class PickSession: The state behind the pick screen, without any widget.
+
+### simplicitor/picking/values.py
+
+- class Value: kind is text, number, percent or date. shown is what the table on screen displays.
+- def _number(text: str, separators: tuple[str, str]) -> tuple[int | Decimal, str] | None
+- def _date(text: str, romanian: bool) -> date | None
+- def read_value(text: str, separators: tuple[str, str]) -> Value: separators are the file's thousands and decimal signs, as in 7.850,00.
+- def is_number(text: str) -> bool: Whether a table cell holds a number, date or code rather than words.
+
+### simplicitor/picking/word_reader.py
+
+- def _inside(element, wanted: str) -> Iterator: The nearest wanted elements below element, through visible wrappers only.
+- def _boxes(element) -> Iterator: Text boxes anchored in a paragraph. A box is stored twice: Choice and Fallback.
+- def _first(element, *tags: str): The first child along a path of w: tags, or None.
+- def _style_id(element, properties: str, style: str) -> str | None
+- class _Reader: Styles are looked up once each: python-docx searches the whole style list every time.
+- def read_word(path) -> tuple[tuple[TextBlock | TableBlock, ...], tuple[str, ...]]: Headers, body, notes and footers of a .docx, and what could not be shown.
+
+### simplicitor/picking/workbook.py
+
+- def column_name(sheet: Sheet, column: int) -> str
+- def _sheet_name(wanted: str, used: set[str]) -> str: Excel allows 31 characters, no []:*?/\ and no name twice.
+- def _format(value: Value) -> str
+- def _put(worksheet, row: int, column: int, data, number_format: str='General') -> None
+- def _fill(worksheet, sheet: Sheet) -> None
+- def _matches(book: Workbook, stream) -> bool: Whether the file on disk holds every value with its type and format.
+- def write_workbook(sheets: Sequence[Sheet], destination: Path, sources: Sequence[Path]) -> Path: Write every sheet that holds something. Raises PickError; a failure changes no file.
 
 ### simplicitor/templates_engine/__init__.py
 
@@ -1777,6 +1912,113 @@ requirements.txt
 - def test_missing_field_fails_instead_of_dropping_it(tmp_path)
 - def test_failed_candidate_replace_leaves_no_previous_review(tmp_path, monkeypatch)
 - def test_a_corrected_date_is_noted_on_evidence_without_a_review_flag(tmp_path)
+
+### tests/picking/__init__.py
+
+(no top-level definitions)
+
+### tests/picking/pdf_maker.py
+
+- def text(x, y, value)
+- def line(x1, y1, x2, y2)
+- def table(x, top, widths, rows, merged_down=()): A ruled table. merged_down holds (row, column) cells without a line above them.
+- def write_pdf(path, pages, password=None): One content stream per page, on A4 with Helvetica.
+- def timesheet(path, people=12, per_page=4): The same table on every page, with a wrapped name in each row.
+
+### tests/picking/test_reading.py
+
+- def _save(document, tmp_path, name='file.docx')
+- def _texts(document)
+- def _tables(document)
+- def _table(document, rows)
+- def test_word_blocks_keep_their_order_and_shape(tmp_path)
+- def test_text_in_controls_insertions_and_boxes_is_shown(tmp_path)
+- def test_line_breaks_and_tabs_stay_inside_a_paragraph(tmp_path)
+- def test_cells_merged_down_repeat_and_merged_across_do_not_shift(tmp_path)
+- def test_short_rows_are_padded_and_a_nested_table_stays_in_its_cell(tmp_path)
+- def test_the_first_row_holds_titles_only_when_it_looks_like_it(tmp_path, rows, bold, marked, titled)
+- def test_a_picture_is_named_in_a_note(tmp_path)
+- def test_the_number_style_comes_from_the_file(tmp_path)
+- def test_a_pdf_timesheet_gives_every_person_on_every_page(tmp_path)
+- def test_a_pdf_cell_merged_down_repeats(tmp_path)
+- def test_a_frame_around_text_is_not_a_table(tmp_path)
+- def test_a_page_without_text_is_named(tmp_path)
+- def test_one_bad_file_does_not_stop_the_others(tmp_path)
+- def test_reading_can_be_cancelled_and_reports_progress(tmp_path)
+- def test_files_outside_the_limits_are_refused(tmp_path, monkeypatch, name, size, words)
+- def test_reading_never_changes_the_file(tmp_path)
+- def test_footnotes_are_shown(tmp_path)
+- def test_a_long_word_file_is_read_quickly(tmp_path): python-docx searches every style for every paragraph; a long file once took a minute.
+
+### tests/picking/test_session.py
+
+- def _document(name, *blocks)
+- def _contract(name, person, job, pay)
+- def session()
+- def words(session, block, text)
+- def names(session)
+- def row(session, index)
+- def test_the_whole_table_and_its_crosses(session)
+- def test_a_title_takes_its_column_and_gives_it_back(session)
+- def test_part_of_a_table_keeps_its_titles(session)
+- def test_dragging_over_titles_takes_whole_columns(session)
+- def test_one_cell_is_one_value_named_after_its_title(session)
+- def test_opening_another_file_changes_nothing(session)
+- def test_words_go_to_their_own_sheet_and_become_values(session)
+- def test_the_second_file_fills_the_same_columns(session)
+- def test_looking_at_a_value_never_lets_the_next_pick_replace_it(session)
+- def test_looking_at_another_files_value_never_mixes_the_rows(session)
+- def test_an_emptied_cell_is_filled_again(session)
+- def test_a_missing_fact_can_be_skipped(session)
+- def test_a_second_person_from_the_same_file_gets_a_row(session)
+- def test_an_extra_fact_adds_a_column(session)
+- def test_words_across_paragraphs_become_one_value(session)
+- def test_words_inside_a_cell(session)
+- def _pages(count=3)
+- def test_same_titles_on_other_pages_add_their_rows()
+- def test_a_title_in_a_second_equal_table_adds_its_rows()
+- def test_a_different_table_gets_its_own_sheet()
+- def test_a_table_without_titles_gives_all_rows_as_data()
+- def test_the_user_can_say_the_first_row_is_data(session)
+- def test_undo_goes_back_step_by_step(session)
+- def test_removing_the_last_column_drops_the_sheet(session)
+- def test_renaming_a_column(session)
+- def test_tints_show_everything_that_was_taken(session)
+- def test_colours_do_not_repeat_beside_each_other(session)
+- def test_a_name_is_suggested_from_the_words_before(before, name)
+- def test_a_label_on_the_line_above_names_the_column()
+- def test_the_hint_leads_through_a_table(session)
+- def test_the_hint_leads_through_the_files(session)
+- def test_the_next_file_is_one_of_the_same_kind()
+- def test_the_hint_offers_the_same_tables_and_emptying()
+- def test_file_names_and_values_cannot_inject_markup()
+
+### tests/picking/test_values.py
+
+- def test_numbers(text, style, data, shown)
+- def test_percentages(text, style, data, shown)
+- def test_dates(text, style, shown)
+- def test_a_slash_date_is_read_only_when_it_has_one_meaning()
+- def test_everything_else_stays_text(text, style)
+- def test_spaces_are_tidied_and_lines_are_kept()
+- def test_what_counts_as_a_number_in_a_table(text, expected)
+
+### tests/picking/test_workbook.py
+
+- def _sheet(name, titles, *rows)
+- def _save(tmp_path, *sheets, name='table.xlsx', sources=())
+- def test_values_arrive_with_their_type_and_format(tmp_path)
+- def test_text_never_becomes_a_formula(tmp_path, text)
+- def test_an_english_date_keeps_the_iso_format(tmp_path)
+- def test_empty_cells_short_rows_and_unnamed_columns(tmp_path)
+- def test_sheets_are_named_cleanly_and_empty_ones_left_out(tmp_path)
+- def test_lines_and_long_or_strange_text(tmp_path)
+- def test_only_excel_files_are_written(tmp_path, name, words)
+- def test_a_source_file_is_never_replaced(tmp_path)
+- def test_nothing_to_save_is_refused(tmp_path)
+- def test_a_failed_save_leaves_the_old_file_and_no_rubbish(tmp_path, monkeypatch, broken)
+- def test_a_large_table_is_saved_in_a_few_seconds(tmp_path)
+- def test_the_old_file_is_replaced_when_the_save_works(tmp_path)
 
 ### tests/templates_engine/__init__.py
 
@@ -2454,6 +2696,25 @@ requirements.txt
 - def test_settings_changes_model_only_on_save(window, monkeypatch, accepted)
 - def test_pending_extract_survives_the_inspection_thread(window, monkeypatch, tmp_path, qtbot, cancel)
 
+### tests/test_main_window_pick.py
+
+- def window(qtbot, isolated_profile)
+- def word(tmp_path)
+- def _idle(window, qtbot)
+- def _open(window, qtbot, path)
+- def _pick(window)
+- def test_the_card_opens_the_screen_without_ollama(window, qtbot, word)
+- def test_the_footer_says_that_no_ai_is_used(window)
+- def test_going_back_keeps_write_as_it_was(window)
+- def test_leaving_with_picks_asks_first(window, qtbot, word, monkeypatch, leave)
+- def test_saving_runs_in_the_background(window, qtbot, word, tmp_path, monkeypatch)
+- def _held(monkeypatch, name, result=None, error=None): Hold a worker step until the test lets it go.
+- def test_reading_can_be_cancelled(window, qtbot, word, monkeypatch)
+- def test_closing_while_reading_cancels_it(window, qtbot, word, monkeypatch)
+- def test_closing_while_saving_finishes_the_file(window, qtbot, word, tmp_path, monkeypatch)
+- def test_a_failed_save_keeps_the_window_open(window, qtbot, word, tmp_path, monkeypatch)
+- def test_closing_with_picks_asks_once(window, qtbot, word, monkeypatch)
+
 ### tests/test_main_window_teardown.py
 
 - class _FakeGenerateWorker(QObject)
@@ -2554,6 +2815,85 @@ requirements.txt
 - def test_incomplete_pdf_is_rejected_and_existing_file_kept(qapp, tmp_path, monkeypatch)
 - def test_validate_pdf_rejects_truncated_bytes(tmp_path)
 - def test_failure_log_contains_no_path(qapp, tmp_path, monkeypatch, caplog)
+
+### tests/test_pick_page.py
+
+- def _document(*blocks, name='Contract.docx')
+- def page(qtbot)
+- def drag(view, start, end)
+- def words(view, block, start, end, last=None): Drag from the middle of one letter to the middle of another.
+- def picked(view)
+- def test_dragging_takes_whole_words_and_whole_numbers(page, part, expected)
+- def test_dragging_across_paragraphs(page)
+- def test_a_drag_from_text_into_a_table_stops_at_the_text(page)
+- def test_a_click_on_text_picks_nothing_and_a_double_click_one_word(page)
+- def test_titles_cells_and_blocks_of_cells(page)
+- def test_a_double_click_on_a_cell_takes_it_once(page)
+- def test_words_inside_a_cell(page)
+- def test_the_button_and_the_link_above_a_table(page)
+- def test_a_table_without_titles_has_no_title_row(qtbot)
+- def test_the_right_button_and_empty_space_do_nothing(page)
+- def test_taken_parts_are_tinted(page)
+- def test_reveal_scrolls_to_the_source(qtbot)
+- def test_a_wide_table_scrolls_sideways(qtbot)
+- def test_a_large_table_opens_fast(qtbot)
+- def test_snapping(text, start, end, expected)
+- def test_characters_outside_the_basic_plane_do_not_shift_the_pick(qtbot)
+
+### tests/test_pick_screen.py
+
+- def contract(path, person, job, pay)
+- def screen(qtbot, tmp_path, monkeypatch)
+- def drag(screen, block, words)
+- def title(screen, block, column)
+- def click_value(screen, row, column)
+- def save_as(monkeypatch, path)
+- def test_a_timesheet_from_pdf_to_excel(screen, tmp_path, monkeypatch)
+- def test_facts_from_two_contracts(screen, tmp_path, monkeypatch)
+- def test_the_readme_steps(screen, tmp_path, monkeypatch)
+- def test_checking_a_value_shows_its_file_and_place(screen, tmp_path)
+- def test_clicking_an_empty_cell_moves_the_green_one(screen, tmp_path)
+- def test_one_bad_file_is_named_and_the_others_open(screen, tmp_path)
+- def test_only_bad_files_stay_on_the_first_page(screen, tmp_path)
+- def test_more_files_can_be_added_and_none_twice(screen, tmp_path, monkeypatch)
+- def test_files_can_be_dropped(screen, tmp_path)
+- def test_a_failed_save_keeps_the_table(screen, tmp_path, monkeypatch)
+- def test_after_saving_the_table_is_still_there(screen, tmp_path, monkeypatch)
+- def test_leaving_asks_only_when_something_would_be_lost(screen, tmp_path, monkeypatch)
+- def test_while_busy_nothing_can_be_changed(screen, tmp_path)
+- def test_undo_by_keyboard_leaves_a_name_being_typed_alone(screen, tmp_path, qtbot)
+- def test_notes_and_hint_are_shown_as_text(screen, tmp_path)
+- def test_everything_fits_at_the_smallest_window(screen, tmp_path)
+
+### tests/test_pick_table.py
+
+- def session()
+- def table(qtbot, session)
+- def text(view, row, column, role=Qt.ItemDataRole.DisplayRole)
+- def centre(view, row, column)
+- def test_an_empty_sheet_shows_where_the_first_pick_lands(table)
+- def test_a_taken_table(table, session)
+- def test_the_green_cell_moves_with_the_picks(table, session)
+- def test_the_document_text_is_in_the_tooltip(table, session)
+- def test_clicks_and_crosses(table, session, qtbot)
+- def test_a_title_can_be_typed_over(table, session, qtbot)
+- def test_a_replaced_title_does_nothing_any_more(table, session)
+- def test_an_unnamed_column_asks_for_a_name(table, session)
+- def test_the_green_cell_scrolls_into_view(qtbot)
+- def test_what_just_landed_is_shown_for_a_moment(table, session, qtbot)
+- def test_a_large_sheet_refreshes_quickly(qtbot)
+
+### tests/test_pick_worker.py
+
+- def _word(path, text='Salariat: Exemplu Secret')
+- def _sheet()
+- def _run(action, setup, cancel=False)
+- def test_reading_reports_progress_documents_and_problems(qapp, tmp_path)
+- def test_cancelling_reading(qapp, tmp_path)
+- def test_an_accepted_save_is_not_cancelled(qapp, tmp_path)
+- def test_failures_have_a_plain_message(qapp, tmp_path, monkeypatch)
+- def test_nothing_private_is_logged(qapp, tmp_path, caplog, monkeypatch)
+- def test_the_worker_returns_to_the_gui_thread(qtbot, tmp_path, action)
 
 ### tests/test_settings.py
 
@@ -2732,13 +3072,13 @@ requirements.txt
 - .gitignore: text, 84 lines
 - AGENTS.md: md, 52 lines
 - BUILD_STORY.md: md, 84 lines
-- CHANGELOG.md: md, 159 lines
+- CHANGELOG.md: md, 161 lines
 - CLAUDE.md: md, 1 lines
-- HANDOFF.md: md, 17 lines
+- HANDOFF.md: md, 18 lines
 - LICENSE: text, 21 lines
 - LICENSE_NOTICE.md: md, 11 lines
-- PRD.md: md, 186 lines
-- README.md: md, 140 lines
+- PRD.md: md, 202 lines
+- README.md: md, 139 lines
 - SECURITY.md: md, 15 lines
 - assets/icons/simplicitor.ico: ico (binary)
 - assets/icons/simplicitor_128.png: png (binary)
@@ -2750,7 +3090,7 @@ requirements.txt
 - assets/icons/simplicitor_512.png: png (binary)
 - assets/icons/simplicitor_64.png: png (binary)
 - build.bat: bat, 10 lines
-- docs/PROJECT_STATUS.md: md, 168 lines
+- docs/PROJECT_STATUS.md: md, 171 lines
 - docs/Simplicitor_BugFixes_and_Features.md: md, 81 lines
 - docs/Simplicitor_Implementation_Guide.md: md, 347 lines
 - docs/Simplicitor_PRD_v1.2.docx: docx (binary)
@@ -2781,6 +3121,9 @@ requirements.txt
 - docs/design/azure-desktop.html: html, 281 lines
 - docs/design/document-workspace.html: html, 346 lines
 - docs/design/edit-document.html: html, 479 lines
+- docs/design/pick-from-document/1-timesheet.png: png (binary)
+- docs/design/pick-from-document/2-contracts.png: png (binary)
+- docs/design/pick-from-document/mockup.html: html, 353 lines
 - docs/evaluation/2.3.0-edit-model-check.json: json, 165 lines
 - docs/evaluation/2.6.0-edit.json: json, 165 lines
 - docs/evaluation/2.6.0-extraction.json: json, 1446 lines
@@ -2817,7 +3160,7 @@ requirements.txt
 - docs/releases/v2.5.0.json: json, 148 lines
 - docs/releases/v2.5.1-notes.md: md, 25 lines
 - docs/releases/v2.5.1.json: json, 148 lines
-- docs/releases/v2.6.0-notes.md: md, 37 lines
+- docs/releases/v2.6.0-notes.md: md, 38 lines
 - docs/reviews/2026-10-09-release-2.1.0-codex-revision-2.md: md, 107 lines
 - docs/reviews/2026-10-09-release-2.1.0-codex.md: md, 50 lines
 - docs/reviews/2026-10-12-release-2.2.0-codex-revision-2.md: md, 93 lines
@@ -2844,6 +3187,7 @@ requirements.txt
 - docs/superpowers/plans/2026-10-16-release-2.5.0.md: md, 300 lines
 - docs/superpowers/plans/2026-10-18-macos-apple-silicon-pilot.md: md, 228 lines
 - docs/superpowers/plans/2026-12-22-release-2.6.0.md: md, 292 lines
+- docs/superpowers/plans/2026-12-23-pick-from-document.md: md, 160 lines
 - docs/superpowers/specs/2026-05-29-phase-h-renderer-design.md: md, 139 lines
 - docs/superpowers/specs/2026-06-01-phase-i-prompt-builder-design.md: md, 208 lines
 - docs/superpowers/specs/2026-06-02-phase-j-pipeline-design.md: md, 396 lines
@@ -2852,9 +3196,10 @@ requirements.txt
 - docs/superpowers/specs/2026-06-06-templates-folder-setting-design.md: md, 98 lines
 - docs/superpowers/specs/2026-06-07-business-pitch-charts-design.md: md, 144 lines
 - docs/superpowers/specs/2026-06-07-business-pitch-watercolor-design.md: md, 156 lines
-- docs/superpowers/specs/2026-10-08-document-architecture-design.md: md, 176 lines
-- docs/superpowers/specs/2026-10-08-document-workspace-ui-design.md: md, 97 lines
+- docs/superpowers/specs/2026-10-08-document-architecture-design.md: md, 178 lines
+- docs/superpowers/specs/2026-10-08-document-workspace-ui-design.md: md, 99 lines
 - docs/superpowers/specs/2026-10-13-edit-for-word-design.md: md, 327 lines
+- docs/superpowers/specs/2026-12-23-pick-from-document-design.md: md, 75 lines
 - packaging/simplicitor.wxs: wxs, 56 lines
 - pytest.ini: ini, 3 lines
 - requirements-build.txt: txt, 8 lines

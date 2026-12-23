@@ -4,9 +4,9 @@
 
 Windows desktop document work with local models.
 
-The blue workspace keeps creation and Word editing in two clear modes, with four file-format choices and review before saving edits. Your documents and the AI processing stay on your computer.
+The blue workspace keeps creation and Word editing in two clear modes, with four file-format choices and review before saving edits. Pull information into Excel shows your document and lets you select what goes into the table, without AI. Your documents and the AI processing stay on your computer.
 
-English is the target language. Pull information into Excel also understands Romanian dates and amounts, with accuracy reported in the model checks. Other languages may work but are not tested or claimed.
+English is the target language. Pull information into Excel also reads Romanian numbers and dates. Other languages may work but are not tested or claimed.
 
 ## Project direction
 
@@ -64,18 +64,17 @@ Open Settings and select an installed local model.
 
 The try-it steps below use the current source checkout.
 
-Try one synthetic extraction:
+Try pulling information into Excel. It needs no model:
 
-1. Keep **Create new** selected and choose **Pull information into Excel**. In **Add your source files**, click **Browse files** and choose `tests\extraction\fixtures\invoice-01.docx`. This option always produces Excel.
-2. Enter: `Extract the invoice number, customer name, gross total, and due date.`
-3. Click **Next: choose columns**. Edit the names/descriptions/types if needed. Keep identifiers as text. If a date column has ambiguous numeric dates, choose the day/month order in its details.
-4. Click **Extract to Excel** to confirm the columns and start extraction.
-5. Select grid values to inspect their saved quotes, anchors, and issues. This fixture should retain invoice ID `00123` as text, gross total `12500.00` as a number, and due date `2026-04-14` as a date.
-6. If output is flagged or incomplete, review it and check the acknowledgement. Click **Save to Excel** to choose a new `.xlsx` file. Windows asks before replacing an existing output; source files cannot be replaced.
+1. Keep **Create new** selected and choose **Pull information into Excel**. Click **Browse files** and choose `invoice-01.docx` and `invoice-03.docx` in `tests\extraction\fixtures`.
+2. In the first invoice, click `00123` in the table, then drag over `15 March 2026` and `12,500.00`. The values land in the green cell on the right, and the columns name themselves.
+3. Click **Next file: invoice-03** and select the same three values. The hint above the document says which one is next.
+4. Click a value in the table to see where it came from. **Undo** goes back one step.
+5. Click **Save to Excel**. `00123` stays text, `12500` is a number and `2026-03-15` is a date. Windows asks before replacing an existing file; source files cannot be replaced.
 
-To create from a prompt, choose **Write a new document**, describe it, select Word, PDF, Excel or PowerPoint and click **Create file**. PowerPoint offers **Use a template** with the two built-in designs. Each option keeps its own inputs when you switch; writing does not use attached source files. Leaving Pull clears its columns and review, ready for a new extraction.
+In a document with a list, such as a timesheet, click the column titles you want or **Take the whole table**. A file that cannot be read is named with the reason, and the others open. Pictures and other content that is not shown are named above the document. Scanned PDFs cannot be read.
 
-Files show Reading, Ready or Partly read. Check named reading problems before using the table: text boxes, tracked changes (including moved text), form fields and other supported warnings can identify information that was not read. Progress appears on each file and the main button. Highlighted values or reading problems require acknowledgement before saving.
+To create from a prompt, choose **Write a new document**, describe it, select Word, PDF, Excel or PowerPoint and click **Create file**. PowerPoint offers **Use a template** with the two built-in designs.
 
 ### Edit a Word document
 
