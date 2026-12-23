@@ -115,6 +115,20 @@ def test_a_title_can_be_typed_over(table, session, qtbot):
     assert log[-1] == (1, "Angajat")
 
 
+def test_a_replaced_title_does_nothing_any_more(table, session):
+    session.take_table(0)
+    table.show_sheet(session)
+    old_cross, old_name = table.findChildren(QPushButton)[2], table.findChildren(QLineEdit)[2]
+    session.remove_column(0)
+    table.show_sheet(session)
+    log = []
+    table.column_removed.connect(log.append)
+    table.column_renamed.connect(lambda *a: log.append(a))
+    old_cross.click()
+    old_name.textEdited.emit("x")
+    assert log == []
+
+
 def test_an_unnamed_column_asks_for_a_name(table, session):
     session.flip_titles(0)
     session.take_table(0)

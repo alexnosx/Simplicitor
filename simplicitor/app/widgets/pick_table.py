@@ -242,6 +242,7 @@ class PickTable(QTableView):
             f"QHeaderView {{ background: #F3F5F8; }}"
             f"QHeaderView::section {{ background: #F3F5F8; color: {MUTED_TEXT_COLOR}; border: none; padding: 0; "
             f"border-right: 1px solid {_GRID}; border-bottom: 1px solid {_GRID}; }}")
+        self._titles: list[_Title] = []
         self.clicked.connect(self._clicked)
         self._flash = QTimer(self, singleShot=True, interval=_FLASH_MS)
         self._flash.timeout.connect(self._end_flash)
@@ -251,10 +252,10 @@ class PickTable(QTableView):
         across, down = self.horizontalScrollBar().value(), self.verticalScrollBar().value()
         model = self.model()
         model.show(session)
-        for column, found in enumerate(session.sheet.columns):
-            title = _Title(found.name, found.color)
-            title.renamed.connect(lambda name, c=column: self.column_renamed.emit(c, name))
-            title.removed.connect(lambda c=column: self.column_removed.emit(c))
+        self._titles = [_Title(found.name, found.color) for found in session.sheet.columns]
+        for column, title in enumerate(self._titles):
+            title.renamed.connect(lambda name, t=title: self._from_title(t, self.column_renamed, name))
+            title.removed.connect(lambda t=title: self._from_title(t, self.column_removed))
             self.setIndexWidget(model.index(0, column), title)
         self._fit_columns()
         self.horizontalScrollBar().setValue(across)
@@ -266,6 +267,11 @@ class PickTable(QTableView):
             self.scrollTo(model.index(landed[0] + 1, landed[3]))
         if landed is not None:
             self._flash.start()
+
+    def _from_title(self, title: _Title, signal, *values) -> None:
+        """Pass on what a title does, unless it was replaced and only waits to be deleted."""
+        if title in self._titles:
+            signal.emit(self._titles.index(title), *values)
 
     def _end_flash(self) -> None:
         self.model().landed = None
