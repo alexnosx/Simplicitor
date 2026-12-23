@@ -286,9 +286,121 @@ def test_the_source_decides_even_when_the_quote_is_cut_short():
     ("7.850 lei", "Salariul: 7.850 lei. Data plății este 10 a lunii.", "Salariu", 7850),
     ("45", "Suma - 45 lei.", "Suma", 45), ("45", "Total: 45, din care 5% TVA.", "Suma", 45),
     ("5", "Dobânda este de 5 % pe an.", "Dobândă (%)", 5), ("5", "Interest of 5 percent.", "Interest percent", 5),
-    ("5", "Venituri de 5 mii lei.", "Venituri (mii lei)", 5), ("5", "Length: 5 m.", "Length", 5),
+    ("5", "Venituri de 5 mii lei.", "Venituri (mii lei)", 5),
     ("-45", "Rest de plată: -45 lei.", "Suma", -45),
 ])
 def test_ordinary_text_beside_a_number_adds_no_mark(value, source, label, want):
     result = _check(value, source, _number(label))
     assert not result.flagged and result.typed_value == Decimal(want)
+
+
+@pytest.mark.parametrize("value,source,label", [
+    ("5", "Interest is 5% per month.", "Annual interest (%)"), ("5", "Interest at 5% monthly.", "Annual interest (%)"),
+    ("5", "Revenue of 5 mii lei per month.", "Annual revenue (mii lei)"),
+    ("2", "The notice period is 2 quarters.", "Notice days"), ("2", "Notice of 2 fortnights.", "Notice days"),
+    ("45", "Credit: -$ 45.", "Amount"), ("45", "Credit: -\u20ac 45.", "Amount"), ("45", "Credit: -usd 45.", "Amount"),
+    ("5", "Value: usd 5 m.", "Value"), ("45", "Sold: - 45 lei.", "Suma"), ("45", "Balance of minus 45 lei.", "Amount"),
+    ("1,250.00", "Balance (1,250.00)", "Amount"), ("20", "Between 10 - 20 days.", "Notice days"),
+    ("850", "Salariul este de 7 850 lei.", "Salariu"), ("7", "Salariul este de 7 850 lei.", "Salariu"),
+    ("3", "A term of 3 1/2 years.", "Years"), ("2", "Durata: 2 ani și 6 luni.", "Ani"),
+    ("2", "A term of 2 years and a half.", "Years"),
+    # Wordings on no list: unfamiliar text beside a number is never waved through.
+    ("5", "Valoarea: 5 gogoasoane lei.", "Valoare"), ("5", "It costs 5 grand.", "Amount"),
+    ("5", "Worth 5 EUR gazillion.", "Amount"), ("5", "Weight 5* tonnes.", "Weight"),
+    ("5", "Length: 5 m.", "Length"), ("5", "Circa ~5 lei.", "Valoare"),
+])
+def test_unfamiliar_text_beside_a_number_keeps_the_mark(value, source, label):
+    column = _number(label, thousands=",", decimal=".") if "," in value else _number(label)
+    result = _check(value, source, column)
+    assert result.flagged and result.issues == ("number_context",) and result.data_value == value
+
+
+@pytest.mark.parametrize("value,source,label,want", [
+    ("30", "Delivery in 30 (thirty) calendar days.", "Delivery calendar days", 30),
+    ("30", "Payable within 30 days of invoice date.", "Payment days", 30),
+    ("45", "Fee: 45 lei (gross), VAT separately.", "Amount", 45),
+    ("500", "USD 500 due by 30 March 2026.", "Amount", 500), ("500", "The fee is 500 EUR payable monthly.", "Amount", 500),
+    ("5", "Interest of 5% per year.", "Annual interest (%)", 5), ("40", "40 ore/saptamana", "Ore pe saptamana", 40),
+    ("5", "Length: 5 m.", "Length (m)", 5), ("1250", "Total: 1250\nPayment terms: net 30", "Total", 1250),
+    ("30", "thirty (30) days", "Notice days", 30), ("7.850", "Salariul: 7.850 (șaptemiioptsutecincizeci) lei.", "Salariu", 7850),
+    ("30 (treizeci) de zile", "Termen de 30 (treizeci) de zile.", "Zile plată", 30),
+])
+def test_familiar_text_beside_a_number_adds_no_mark(value, source, label, want):
+    result = _check(value, source, _number(label))
+    assert not result.flagged and result.typed_value == Decimal(want)
+
+
+def test_a_number_wrapped_onto_the_next_line_is_still_read_with_its_unit():
+    assert _check("5", "The contract is worth 5\nmillion EUR", _number()).issues == ("number_context",)
+
+
+@pytest.mark.parametrize("quote", [
+    "Period: 1 - 15 March 2026", "Period: 1 \u2013 15 March 2026", "Period: 1 March to 15 March 2026",
+    "Period: 15 March 2026 to 20 March", "Period: 1 and 15 March 2026", "Între 1 și 15 martie 2026",
+    "De la 1 la 15 martie 2026", "15 March 2026 - 20", "15.03.2026 (from 01.03)", "15 March 2026 until 2028",
+    "March 1 to 15 March 2026",
+])
+def test_a_date_that_is_not_clearly_the_only_one_is_never_repaired(quote):
+    assert _check("2026-03-15", quote, DATE).flagged
+
+
+@pytest.mark.parametrize("quote", [
+    "Date - 15 March 2026", "Valid until 15 March 2026.", "The Supplier may start on 15 March 2026",
+    "cel mai târziu la 15 martie 2026", "Contract nr. 112/2026 din 15 martie 2026.",
+])
+def test_a_single_date_in_ordinary_wording_is_still_repaired(quote):
+    result = _check("2026-03-15", quote, DATE)
+    assert result.typed_value == date(2026, 3, 15) and result.correction == "2026-03-15"
+
+
+@pytest.mark.parametrize("value,source", [
+    ("10", "Between 10 to 20 lei."), ("10", "Pay 10 or 20 lei."), ("10", "10 până la 20 lei"),
+    ("10", "10 - 20 lei"), ("10", "10-20 lei"), ("3", "3 by 4"), ("5", "5 in"), ("2", "2 and a half"),
+])
+def test_a_number_that_continues_into_another_keeps_the_mark(value, source):
+    assert _check(value, source, _number()).issues == ("number_context",)
+
+
+ENGLISH_SENTENCES = [
+    ("12,500.00", "The total price is EUR 12,500.00, payable in two instalments.", "Total"),
+    ("12,500.00", "The Client shall pay USD 12,500.00 upon signature.", "Fee"),
+    ("1,200.00", "A monthly fee of GBP 1,200.00 applies.", "Monthly fee"),
+    ("48,000.00", "The amount payable is EUR 48,000.00 and the payment date is 16 June.", "Total"),
+    ("30", "Either party may terminate with 30 days' prior written notice.", "Notice days"),
+    ("24", "The Agreement runs for 24 months from the Effective Date.", "Term months"),
+    ("85.00", "Extra work is charged at EUR 85.00 per hour.", "Hourly rate"),
+    ("19", "VAT 19% 2,375.00", "VAT (%)"), ("2,375.00", "VAT 19% 2,375.00", "VAT amount"),
+    ("10,000.00", "Subtotal 10,000.00\nVAT 1,900.00\nTotal 11,900.00", "Subtotal"),
+    ("1,900.00", "Subtotal 10,000.00 VAT 1,900.00 Total 11,900.00", "VAT"),
+    ("5", "5 units delivered", "Units"),
+]
+ROMANIAN_SENTENCES = [
+    ("7.850", "Salariul brut lunar: 7.850 lei, la care se adaugă tichete.", "Salariu brut"),
+    ("12.500,00", "Prețul de 12.500,00 lei se achită în 30 de zile.", "Preț"),
+    ("21", "Concediul de odihnă este de 21 de zile lucrătoare pe an.", "Zile concediu"),
+    ("40", "8 ore pe zi, 40 de ore pe săptămână.", "Ore pe săptămână"),
+    ("12", "Contractul se încheie pe 12 luni, cu posibilitate de prelungire.", "Durata luni"),
+    ("1.500", "Garanția este de 1.500 EUR și se restituie la final.", "Garanție"),
+    ("0,05", "Penalități de 0,05% pe zi de întârziere.", "Penalități (%)"),
+    ("3.200", "Avans 3.200 lei achitat la semnare.", "Avans"),
+    ("45", "Termen: 45 zile de la data facturii.", "Zile termen"),
+]
+
+
+@pytest.mark.parametrize("value,source,label", ENGLISH_SENTENCES)
+def test_ordinary_english_sentences_add_no_mark(value, source, label):
+    assert not _check(value, source, _number(label, thousands=",", decimal=".")).flagged
+
+
+@pytest.mark.parametrize("value,source,label", ROMANIAN_SENTENCES)
+def test_ordinary_romanian_sentences_add_no_mark(value, source, label):
+    assert not _check(value, source, _number(label)).flagged
+
+
+@pytest.mark.parametrize("value,source,label", [
+    ("2", "Un avans de 2 salarii.", "Avans"), ("5", "Worth 5 EUR million.", "Value (EUR)"),
+    ("2", "A term of 2 years and three quarters.", "Years"), ("5", "5 EUR and a half", "Value"),
+    ("5", "Interest is 5% and is charged per month.", "Rate"),
+])
+def test_teaching_ordinary_words_did_not_open_a_gap(value, source, label):
+    assert _check(value, source, _number(label)).issues == ("number_context",)

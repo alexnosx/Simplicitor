@@ -106,6 +106,7 @@ def test_a_really_different_number_is_still_reported(old, new, instruction, want
     ("Taxa este 2,65 lei.", "Taxa este 2.650 lei.", "Mai formal.", "2.650"),
     ("The fee is USD 45.", "The fee is USD 45-thousand.", "Make it formal.", "45-thousand"),
     ("2.5 million lei is due.", "3.5 million lei is due.", "Make it formal.", "3.5"),
+    ("2.500.000 lei sunt datorati.", "3.500.000 lei sunt datorati.", "Make it formal.", "3.500.000"),
 ])
 def test_an_amount_that_only_looks_alike_is_reported(old, new, instruction, want):
     assert [w.text for w in _check([new], instruction, [old])] == [want]

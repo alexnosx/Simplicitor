@@ -353,7 +353,7 @@ def test_verified_number_wins_over_a_leading_zero_proposal_in_both_orders(bad_fi
     from extraction.grounding import validate_field
     from extraction.models import FieldProposal
     from extraction.pipeline import _merge
-    unit = SourceUnit("one#p:0", "Values 7 and 007", "paragraph", 0)
+    unit = SourceUnit("one#p:0", "Values 7; 007", "paragraph", 0)
     column = ColumnSpec("number", "Number", "", "integer")
     good, bad = [validate_field(FieldProposal(value, unit.text, unit.anchor),
                                 column, {unit.anchor: unit}) for value in ("7", "007")]

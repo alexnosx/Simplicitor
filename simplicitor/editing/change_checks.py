@@ -14,7 +14,8 @@ _NUMBER_ENDING = re.compile(r"(?<=\d)(?:-(?:hour|day|week|month|year)s?|st|nd|rd
 _RANGE = re.compile(r"(\d+)-(\d+)")
 _NAME = re.compile(r"[^\W\d_][\w'’&-]*(?:\s+[^\W\d_][\w'’&-]*)+")
 # "2.5 million" starts with an amount, so a two-part label needs its closing mark.
-_LIST_LABEL = re.compile(r"^\s*(?:\d+(?:\.\d+)*[.)]|\d+(?:\.\d+){2,}|[A-Za-z][.)])\s+")
+# 2.500.000 is an amount, not a heading number.
+_LIST_LABEL = re.compile(r"^\s*(?!\d{1,3}(?:\.\d{3})+(?!\d))(?:\d+(?:\.\d+)*[.)]|\d+(?:\.\d+){2,}|[A-Za-z][.)])\s+")
 _STARTERS = frozenset("a an all and any at both by each either every for from if in no on or our "
                       "such that the their these this those to we when your".split())
 

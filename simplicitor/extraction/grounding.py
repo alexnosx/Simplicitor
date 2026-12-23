@@ -6,6 +6,10 @@ import re
 import json
 from typing import Mapping
 
+from extraction.number_context import (
+    CURRENCY, MONEY, NEUTRAL, TIME_IN_COLUMN, TIME_UNITS, column_words, is_harmless,
+    without_spelled_number,
+)
 from extraction.models import ColumnSpec, FieldProposal, FieldResult, SourceDocument, SourceUnit
 
 _MONTH_NAMES = (
@@ -24,56 +28,16 @@ _DATE_IN_TEXT = re.compile(
     r"(?<!\w)(?:[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}|[0-9]{1,2}([/.-])[0-9]{1,2}\1[0-9]{4}"
     rf"|(?:the )?[0-9]{{1,2}}(?:st|nd|rd|th)?(?: day of)?[ -]+(?:{_MONTH})[ -]+[0-9]{{4}}"
     rf"|(?:{_MONTH}) +[0-9]{{1,2}}(?:st|nd|rd|th)?,? +[0-9]{{4}})(?!\w)", re.IGNORECASE)
-# Accept a number with a unit only when every word is known, so "5 mld" or "5 per cent" is
-# never read as 5. Lists of words to refuse always have gaps.
-_TIME_UNITS = {
-    "hour": {"hour", "hours", "h", "hr", "hrs", "oră", "ora", "ore"},
-    "day": {"day", "days", "zi", "zile"},
-    "week": {"week", "weeks", "săptămână", "săptămâni", "saptamana", "saptamani"},
-    "month": {"month", "months", "lună", "luna", "luni"},
-    "year": {"year", "years", "an", "ani"},
-}
-# Words that let a column name its time unit. "an" is left out: it is also an English article.
-_TIME_IN_COLUMN = {
-    "hour": _TIME_UNITS["hour"] | {"hourly", "orar", "orară"},
-    "day": _TIME_UNITS["day"] | {"daily", "zilnic", "zilnică"},
-    "week": _TIME_UNITS["week"] | {"weekly", "săptămânal", "săptămânală"},
-    "month": _TIME_UNITS["month"] | {"monthly", "lunar", "lunară"},
-    "year": (_TIME_UNITS["year"] - {"an"}) | {"yearly", "annual", "anual", "anuală"},
-}
-_MONEY = frozenset("leu lei ron euro euros eur dollar dollars usd dolar dolari pound pounds gbp".split())
-_NEUTRAL = frozenset(
-    "de a per pe each fiecare working business calendar consecutive written notice leave "
-    "lucrătoare lucratoare calendaristice preaviz concediu "
-    "brut brută net netă gross".split())
-# Words and signs that change the amount when they stand beside a number.
-_SCALES = {
-    "percent": {"%", "percent", "percentage", "pct", "cent", "procent", "procente", "procentual"},
-    "per mille": {"‰", "promile", "permille"},
-    "basis point": {"bp", "bps", "basis"},
-    "subunit": {"cents", "pence", "ban", "bani"},
-    "ten": {"tens", "zeci"},
-    "dozen": {"dozen", "dozens", "duzină", "duzini"},
-    "hundred": {"hundred", "hundreds", "sută", "sute"},
-    "thousand": {"k", "tsd", "thousand", "thousands", "mie", "mii"},
-    "million": {"m", "mm", "mn", "mln", "mio", "mil", "million", "millions", "milion", "milioane"},
-    "billion": {"bn", "bln", "mld", "mrd", "billion", "billions", "miliard", "miliarde"},
-    "trillion": {"tn", "trn", "trillion", "trillions", "trilion", "trilioane"},
-    "lakh": {"lakh", "lakhs"}, "crore": {"crore", "crores"},
-    "fraction": {"tenths", "hundredth", "hundredths", "thousandth", "thousandths"},
-}
-_METRES_OR_MILLIONS = {"m", "mm"}  # Millions only beside a currency.
 # A qualifier in the value must not contradict the one the column names.
 _OPPOSITES = (({"gross", "brut", "brută"}, {"net", "netă"}),
               ({"working", "business", "lucrătoare", "lucratoare"}, {"calendar", "calendaristice"}))
-_CURRENCY = "|".join(
-    "AED ALL AUD BAM BGN BRL CAD CHF CNY CZK DKK EGP EUR GBP HKD HUF ILS INR ISK JPY KRW MDL MKD "
-    "MXN NOK NZD PLN RON RSD SAR SEK SGD THB TRY UAH USD ZAR".split())
-_MONEY_BEFORE = re.compile(rf"(?:[£$€¥]|\b(?:{_CURRENCY}|lei|euro))\s?$")
-_MINUS_BEFORE = re.compile(rf"[-−–](?:[£$€¥]|(?:{_CURRENCY})\s?)?$")
-_MINUS_AFTER = re.compile(r"[-−–](?!\w)")
-_WORD_BESIDE = re.compile(r"[\s()/'’-]*([^\W\d_]+|[%‰])")
 _UNIT = re.compile(r"[^\W\d_]+(?:[\s/.,()'’-]+[^\W\d_]+)*[.)'’]*")
+_JOIN = r"(?:[-–—/,&]|\b(?:to|until|till|through|and|or|la|până la|pana la|și|si|sau)\b)"
+_NUMBER_JOINED_BEFORE = re.compile(rf"\d(?:st|nd|rd|th)?\s*{_JOIN}\s*(?:the\s*)?$", re.IGNORECASE)
+_NUMBER_JOINED_AFTER = re.compile(rf"\s*{_JOIN}\s*\d", re.IGNORECASE)
+_PART_OF_A_DATE = re.compile(
+    rf"\d(?:st|nd|rd|th)?(?: day of)?[ -]+(?:{_MONTH})\b|\b(?:{_MONTH}) +\d"
+    r"|(?<![\d.,/])\d{1,2}([./-])\d{1,2}(?:\1\d{2,4})?(?![\d.,/])", re.IGNORECASE)
 _MIN_QUOTE_TO_RELOCATE = 6
 _WRONG_PLACE = ("unknown_anchor", "quote_not_in_source")
 
@@ -166,9 +130,7 @@ def _same_date_in_quote(proposal: FieldProposal, column: ColumnSpec) -> str | No
     """The quote's only date, when the model's rewritten value can mean the same day."""
     quote = " ".join(proposal.quote.split())
     found = list(_DATE_IN_TEXT.finditer(quote))
-    # A joined date is part of a range, such as 1-15 March 2026 or 1 March 2026-28 February.
-    if (len(found) != 1 or quote[:found[0].start()].endswith(("/", ".", "-", "–", "—"))
-            or re.match(r"\s*[/–—-]\s*\d", quote[found[0].end():])):
+    if len(found) != 1 or not _only_date(quote, *found[0].span()):
         return None
     literal = found[0].group(0)
     try:
@@ -182,6 +144,15 @@ def _same_date_in_quote(proposal: FieldProposal, column: ColumnSpec) -> str | No
         except ValueError:
             continue
     return None
+
+
+def _only_date(quote: str, start: int, end: int) -> bool:
+    """Whether nothing around the full date suggests another date or a range."""
+    before, after = quote[:start], quote[end:]
+    if (before.endswith(("/", ".", "-", "–", "—")) or _NUMBER_JOINED_BEFORE.search(before)
+            or _NUMBER_JOINED_AFTER.match(after)):
+        return False
+    return not any(_PART_OF_A_DATE.search(part) for part in (before, after))
 
 
 def _check_field(
@@ -246,50 +217,14 @@ def _grounded_spans(value: str, quote: str, source: str) -> list[tuple[int, int]
     return spans
 
 
-def _column_words(column: ColumnSpec) -> set[str]:
-    return set(re.findall(r"[^\W\d_]+|[%‰]", f"{column.label} {column.description}".casefold()))
-
-
 def _changed_by_its_context(proposal: FieldProposal, column: ColumnSpec, source: str) -> bool:
-    """Whether the source has a minus sign, scale or other time unit beside the number.
+    """Whether anything unfamiliar stands beside the number, wherever the value occurs.
 
-    Models often return the bare number from "5 mld lei" or "-45 lei". A scale or a time unit
-    that the column itself names is expected, so it does not count.
+    Models often return the bare number from "5 mld lei" or "-45 lei".
     """
-    text = " ".join(source.split())
-    described = _column_words(column)
-    return any(
-        _MINUS_BEFORE.search(text[:start]) or _MINUS_AFTER.match(text[end:])
-        or _unit_beside_differs(text, start, end, described)
-        for start, end in _grounded_spans(proposal.value, proposal.quote, source))
-
-
-def _unit_beside_differs(text: str, start: int, end: int, described: set[str]) -> bool:
-    named = {name for name, forms in _TIME_IN_COLUMN.items() if forms & described}
-    money = bool(_MONEY_BEFORE.search(text[:start]) or re.search(rf"[£$€¥]|{_CURRENCY}|lei", text[start:end]))
-    timed = False
-    at = end
-    while (match := _WORD_BESIDE.match(text, at)) is not None:
-        word, bracketed = match[1].casefold(), text.rfind("(", end, match.start(1)) > text.rfind(")", end, match.start(1))
-        at = match.end()
-        scale = next((name for name, forms in _SCALES.items() if word in forms), None)
-        if word in _METRES_OR_MILLIONS and not money:
-            following = _WORD_BESIDE.match(text, at)
-            if following is None or following[1].casefold() not in _MONEY:
-                scale = None
-        if scale is not None:
-            return not _SCALES[scale] & described
-        unit = next((name for name, forms in _TIME_UNITS.items() if word in forms), None)
-        if unit is not None:
-            # After "8 ore", "pe zi" matters only to a column that names a rate.
-            if named and unit not in named and (not timed or len(named) > 1):
-                return True
-            timed = True
-        elif word in _MONEY:
-            money = True
-        elif word not in _NEUTRAL and word != "la" and not bracketed:
-            return False
-    return False
+    text = re.sub(r"\s+", lambda gap: "\n" if "\n" in gap[0] else " ", source.strip())
+    return any(not is_harmless(text, start, end, column)
+               for start, end in _grounded_spans(proposal.value, proposal.quote, source))
 
 
 def _at_token_boundaries(text: str, start: int, end: int) -> bool:
@@ -304,7 +239,7 @@ def _at_token_boundaries(text: str, start: int, end: int) -> bool:
 
 def _number(value: str, column: ColumnSpec) -> Decimal | int:
     text = value.strip()
-    marker = rf"(?:[£$€¥]|{_CURRENCY})"
+    marker = rf"(?:[£$€¥]|{CURRENCY})"
     text = re.sub(rf"^{marker}\s*|\s*{marker}$", "", text, count=1)
     thousands, decimal = column.thousands_separator, column.decimal_separator
     if not decimal or len(decimal) != 1 or decimal == thousands or len(thousands) > 1:
@@ -336,16 +271,17 @@ def _without_unit(text: str, column: ColumnSpec) -> str:
     Every word must be known, and every time unit must be one the column's name or
     description mentions. Anything else raises, so the value stays marked for review.
     """
-    match = re.fullmatch(rf"([+-]?[0-9][0-9.,]*)\s+({_UNIT.pattern})", text)
+    match = re.fullmatch(rf"([+-]?[0-9][0-9.,]*)\s+({_UNIT.pattern})",
+                         without_spelled_number(text))
     if not match:
         raise ValueError("invalid_numeric_grammar")
     words = set(re.findall(r"[^\W\d_]+", match[2].casefold()))
-    units = {name for name, forms in _TIME_UNITS.items() if forms & words}
-    if (words - _MONEY - _NEUTRAL - set().union(*_TIME_UNITS.values())
-            or not (units or words & _MONEY)):
+    units = {name for name, forms in TIME_UNITS.items() if forms & words}
+    if (words - MONEY - NEUTRAL - set().union(*TIME_UNITS.values())
+            or not (units or words & MONEY)):
         raise ValueError("unknown_unit")
-    described = _column_words(column)
-    if any(not _TIME_IN_COLUMN[unit] & described for unit in units):
+    described = column_words(column)
+    if any(not TIME_IN_COLUMN[unit] & described for unit in units):
         raise ValueError("different_time_unit")
     for pair in _OPPOSITES:
         for own, other in (pair, pair[::-1]):

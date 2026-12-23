@@ -555,6 +555,7 @@ simplicitor/
         grounding.py
         jobs.py
         models.py
+        number_context.py
         number_style.py
         pipeline.py
         request_format.py
@@ -1231,12 +1232,11 @@ requirements.txt
 - def _check_in_its_place(proposal: FieldProposal, column: ColumnSpec, units: Mapping[str, SourceUnit]) -> FieldResult: Check a proposal, moving a real quote to the one place that contains it.
 - def _relocate(proposal: FieldProposal, units: Mapping[str, SourceUnit]) -> FieldProposal | None: The one unit, or one cell of one table row, that holds this exact quote.
 - def _same_date_in_quote(proposal: FieldProposal, column: ColumnSpec) -> str | None: The quote's only date, when the model's rewritten value can mean the same day.
+- def _only_date(quote: str, start: int, end: int) -> bool: Whether nothing around the full date suggests another date or a range.
 - def _check_field(proposal: FieldProposal, column: ColumnSpec, units: Mapping[str, SourceUnit]) -> FieldResult: Check anchor, normalized quote, literal value span, then column conversion.
 - def _has_grounded_match(value: str, quote: str, source: str) -> bool
 - def _grounded_spans(value: str, quote: str, source: str) -> list[tuple[int, int]]: Where the value stands as whole tokens, in the source with single spaces.
-- def _column_words(column: ColumnSpec) -> set[str]
-- def _changed_by_its_context(proposal: FieldProposal, column: ColumnSpec, source: str) -> bool: Whether the source has a minus sign, scale or other time unit beside the number.
-- def _unit_beside_differs(text: str, start: int, end: int, described: set[str]) -> bool
+- def _changed_by_its_context(proposal: FieldProposal, column: ColumnSpec, source: str) -> bool: Whether anything unfamiliar stands beside the number, wherever the value occurs.
 - def _at_token_boundaries(text: str, start: int, end: int) -> bool
 - def _number(value: str, column: ColumnSpec) -> Decimal | int
 - def _without_unit(text: str, column: ColumnSpec) -> str: The number in "21 zile" or "7.850 lei", when the unit cannot change its meaning.
@@ -1267,6 +1267,14 @@ requirements.txt
 - class Candidate: One saved review workbook and the source paths it must never overwrite.
 - class ReviewCell: A saved Data cell, with its field and file-coverage Evidence rows.
 - def build_response_schema(columns: tuple[ColumnSpec, ...], record_ids: tuple[str, ...]) -> dict: Constrain structure while keeping every proposed value a literal string.
+
+### simplicitor/extraction/number_context.py
+
+- def without_spelled_number(text: str) -> str: Drop the words in "30 (thirty) days", which repeat the number beside them.
+- def column_words(column: ColumnSpec) -> set[str]
+- def is_harmless(text: str, start: int, end: int, column: ColumnSpec) -> bool: Whether text[start:end] keeps its amount in place; line breaks are single newlines.
+- def _harmless_before(before: str) -> bool
+- def _harmless_after(after: str, described: set[str]) -> bool
 
 ### simplicitor/extraction/number_style.py
 
@@ -1744,6 +1752,15 @@ requirements.txt
 - def test_text_beside_a_number_that_changes_it_keeps_the_mark(value, source, label)
 - def test_the_source_decides_even_when_the_quote_is_cut_short()
 - def test_ordinary_text_beside_a_number_adds_no_mark(value, source, label, want)
+- def test_unfamiliar_text_beside_a_number_keeps_the_mark(value, source, label)
+- def test_familiar_text_beside_a_number_adds_no_mark(value, source, label, want)
+- def test_a_number_wrapped_onto_the_next_line_is_still_read_with_its_unit()
+- def test_a_date_that_is_not_clearly_the_only_one_is_never_repaired(quote)
+- def test_a_single_date_in_ordinary_wording_is_still_repaired(quote)
+- def test_a_number_that_continues_into_another_keeps_the_mark(value, source)
+- def test_ordinary_english_sentences_add_no_mark(value, source, label)
+- def test_ordinary_romanian_sentences_add_no_mark(value, source, label)
+- def test_teaching_ordinary_words_did_not_open_a_gap(value, source, label)
 
 ### tests/extraction/test_window.py
 
@@ -2739,7 +2756,7 @@ requirements.txt
 - LICENSE_NOTICE.md: md, 11 lines
 - PRD.md: md, 182 lines
 - README.md: md, 140 lines
-- REVIEW.md: md, 187 lines
+- REVIEW.md: md, 259 lines
 - SECURITY.md: md, 15 lines
 - assets/icons/simplicitor.ico: ico (binary)
 - assets/icons/simplicitor_128.png: png (binary)
