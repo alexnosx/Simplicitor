@@ -1083,6 +1083,7 @@ requirements.txt
 
 ### simplicitor/app/widgets/pick_page.py
 
+- def flip_text(table: TableBlock) -> str: The link for a table whose titles were guessed wrong.
 - def snap(text: str, start: int, end: int) -> tuple[int, int]: Grow a selection to whole words and numbers, without the punctuation around it.
 - class _Hit: What is under the mouse. zone is text, cell, button or link.
 - def _units(text: str, position: int) -> int: A Python index as Qt counts it, where an emoji is two.
@@ -1401,19 +1402,34 @@ requirements.txt
 
 - class PickError(ValueError): A failure whose message is safe and plain enough to show.
 - class TextBlock: One paragraph, or one line of a PDF. label names a part that is not body text.
-- class TableBlock: A table with equally long rows. titled: the first row holds the column titles.
+- class TableBlock: A table with equally long rows.
 - class PickDocument: One file, read once. separators are its thousands and decimal signs.
-- def rectangle(rows: list[list[str]]) -> tuple[tuple[str, ...], ...]: Pad short rows, so a column index means the same thing on every row.
+- def make_table(cells: Sequence[Sequence], texts: Mapping, is_number: Callable[[str], bool], is_bold: Callable, marked: int=0, thin_rows: Collection[int]=(), thin_columns: Collection[int]=()) -> TableBlock: A table from the cell that covers each place; None stands where a row has no cell.
+- def _turn(cells: list[list]) -> list[list]
+- def _without_thin(cells: list[list], texts: Mapping, thin: Collection[int]) -> list[list]: Drop columns too thin to hold text, unless a text stands only there.
 - def looks_titled(rows: tuple[tuple[str, ...], ...], is_number, emphasized: bool) -> bool: Whether the first row names the columns.
 
 ### simplicitor/picking/pdf_reader.py
 
 - def _readable(text: str) -> bool
-- def _cell(text: str | None) -> str
-- def _rows(table) -> tuple[tuple[str, ...], ...]: Cell texts. A cell that reaches down over the next rows is repeated on each of them.
-- def _bold(page, box) -> bool
-- def _page(page) -> tuple[list, bool]: The page's blocks from top to bottom, and whether it had readable text.
-- def read_pdf(path) -> tuple[tuple[TextBlock | TableBlock, ...], tuple[str, ...]]: Every page with text, a "Page 2" line between pages, and the pages left out.
+- def _turns(letter: dict) -> int | None: How many quarter turns to the left a letter is written with; None when it is slanted.
+- def _turned(box: Box, turns: int) -> Box: The box after turning the page to the right by quarter turns.
+- def _once(letters: Iterable[dict]) -> Iterator[dict]: Letters without a second print at the same place: some programs make bold that way.
+- def _lines(letters: list[dict]) -> list[tuple[float, str]]: Letters written in any direction as lines of text, each with its top on the page.
+- def _strokes(page) -> Iterator[Box]: Every straight piece of a line, a box or a shape.
+- def _joined(pieces: Iterable[tuple[float, float]]) -> list[list[float]]
+- def _runs(pieces: Iterable[tuple[float, float, float]]) -> list[tuple[float, float, float]]: Parallel pieces (position, start, end) as whole lines. Dots, dashes and double lines are joined.
+- def _groups(count: int, pairs: Iterable[tuple[int, int]]) -> list[int]: For each of count things, the first thing it hangs together with.
+- class _Grid(NamedTuple): A ruled table: its column lines, its row lines and the cell that covers each place.
+- def _wall(lines: Lines, position: float, start: float, end: float) -> bool: Whether a line runs along the whole side of a cell.
+- def _parts(strokes: Iterable[Box]) -> Iterator[tuple[Lines, Lines]]: The upright and the level lines of each drawing on the page whose lines touch.
+- def _grid(upright: Lines, level: Lines, has_text: Callable[[Box], bool]) -> _Grid | None: The table that these lines make, if they make one.
+- def _fill(grid: _Grid, letters: list[dict]) -> dict[int, list[dict]]: Give every letter to the cell it stands in.
+- def _unruled(grid: _Grid, lines: dict[int, list[tuple[float, str]]]) -> list[float]: Heights between rows that have no line between them, as in most invoices.
+- def _table(upright: Lines, level: Lines, grid: _Grid, letters: list[dict]) -> TableBlock
+- def _has_fields(page) -> bool: Whether the page has form fields. Their contents are kept apart from the page.
+- def _page(page) -> tuple[list[TextBlock | TableBlock], bool, list[str]]: The page's blocks from top to bottom, whether it had readable text, and what is not shown.
+- def read_pdf(path) -> tuple[tuple[TextBlock | TableBlock, ...], tuple[str, ...]]: Every page with text, a "Page 2" line between pages, and what is left out.
 
 ### simplicitor/picking/reading.py
 
@@ -1445,6 +1461,7 @@ requirements.txt
 - def _inside(element, wanted: str) -> Iterator: The nearest wanted elements below element, through visible wrappers only.
 - def _boxes(element) -> Iterator: Text boxes anchored in a paragraph. A box is stored twice: Choice and Fallback.
 - def _first(element, *tags: str): The first child along a path of w: tags, or None.
+- def _rows(table) -> Iterator: The rows of a table without those that are marked as deleted.
 - def _style_id(element, properties: str, style: str) -> str | None
 - class _Reader: Styles are looked up once each: python-docx searches the whole style list every time.
 - def read_word(path) -> tuple[tuple[TextBlock | TableBlock, ...], tuple[str, ...]]: Headers, body, notes and footers of a .docx, and what could not be shown.
@@ -1919,10 +1936,10 @@ requirements.txt
 
 ### tests/picking/pdf_maker.py
 
-- def text(x, y, value)
+- def text(x, y, value, angle=0, size=9)
 - def line(x1, y1, x2, y2)
-- def table(x, top, widths, rows, merged_down=()): A ruled table. merged_down holds (row, column) cells without a line above them.
-- def write_pdf(path, pages, password=None): One content stream per page, on A4 with Helvetica.
+- def table(x, top, widths, rows, merged_down=(), merged_across=(), sides=True): A ruled table, one piece of line per cell side.
+- def write_pdf(path, pages, password=None, change=lambda writer: None, size=(595, 842)): One content stream per page, with Helvetica. change can edit the finished pages.
 - def timesheet(path, people=12, per_page=4): The same table on every page, with a wrapped name in each row.
 
 ### tests/picking/test_reading.py
@@ -1933,6 +1950,7 @@ requirements.txt
 - def _table(document, rows)
 - def test_word_blocks_keep_their_order_and_shape(tmp_path)
 - def test_text_in_controls_insertions_and_boxes_is_shown(tmp_path)
+- def test_a_numbered_heading_is_no_list_item(tmp_path)
 - def test_line_breaks_and_tabs_stay_inside_a_paragraph(tmp_path)
 - def test_cells_merged_down_repeat_and_merged_across_do_not_shift(tmp_path)
 - def test_short_rows_are_padded_and_a_nested_table_stays_in_its_cell(tmp_path)
@@ -1949,6 +1967,27 @@ requirements.txt
 - def test_reading_never_changes_the_file(tmp_path)
 - def test_footnotes_are_shown(tmp_path)
 - def test_a_long_word_file_is_read_quickly(tmp_path): python-docx searches every style for every paragraph; a long file once took a minute.
+- def _merged(tmp_path, kind, rows, down=(), across=()): The same table as a Word file or a PDF. down and across: (first row, first column, last row or column).
+- def test_titles_fill_as_many_rows_as_their_merged_cells(tmp_path, kind)
+- def test_a_line_over_the_whole_table_stands_above_the_titles(tmp_path, kind)
+- def test_a_group_of_rows_is_not_a_title(tmp_path, kind)
+- def test_rows_that_word_repeats_on_every_page_are_titles(tmp_path)
+- def test_deleted_rows_and_broken_merge_marks_do_no_harm(tmp_path)
+- def _word_grid(document, widths, rows): A table from raw XML; rows hold (columns covered, text).
+- def test_a_border_moved_by_a_hair_does_not_split_a_column(tmp_path)
+- def test_a_word_grid_can_list_more_columns_than_the_rows_use(tmp_path)
+- def test_people_in_wide_cells_never_become_titles(tmp_path): The lower part of a table can have a finer grid than the upper part.
+- def test_a_long_group_of_rows_offers_its_first_row_as_titles(tmp_path)
+- def test_vertical_text_reads_in_its_own_direction(tmp_path)
+- def test_letters_printed_twice_count_once(tmp_path)
+- def test_a_watermark_stays_out_of_the_values(tmp_path)
+- def test_a_wide_page_turned_sideways_reads_like_an_upright_one(tmp_path, marked): Turning leaves tiny rounding differences in long lines. They once cost most of the rows.
+- def test_a_table_open_on_its_sides_keeps_its_outer_columns(tmp_path)
+- def test_a_line_to_write_on_does_not_split_a_cell(tmp_path)
+- def test_rows_without_lines_between_them_are_rows(tmp_path): The usual invoice has lines between its columns only.
+- def test_two_numbers_in_a_cell_stay_in_it(tmp_path)
+- def test_what_a_pdf_page_shows_apart_from_its_text_is_named(tmp_path)
+- def test_ticks_and_check_boxes_in_word_are_named(tmp_path)
 
 ### tests/picking/test_session.py
 
@@ -1992,6 +2031,12 @@ requirements.txt
 - def test_the_next_file_is_one_of_the_same_kind()
 - def test_the_hint_offers_the_same_tables_and_emptying()
 - def test_file_names_and_values_cannot_inject_markup()
+- def _month(): Titles over two rows, as in a monthly timesheet.
+- def _shown(session)
+- def test_titles_over_two_rows_never_become_a_row()
+- def test_a_title_over_several_columns_takes_and_gives_back_all_of_them()
+- def test_flipping_the_titles_frees_all_of_their_rows()
+- def test_a_value_beside_a_merged_label_gets_its_name()
 
 ### tests/picking/test_values.py
 
@@ -2828,9 +2873,16 @@ requirements.txt
 - def test_a_drag_from_text_into_a_table_stops_at_the_text(page)
 - def test_a_click_on_text_picks_nothing_and_a_double_click_one_word(page)
 - def test_titles_cells_and_blocks_of_cells(page)
+- def merged(qtbot)
+- def test_titles_over_two_rows_and_over_several_columns(merged)
+- def test_a_cell_over_several_columns_is_one_cell(merged)
+- def _colours(view, point, right=40): The colours around a point of the view.
+- def test_a_picked_cell_over_several_columns_is_tinted_to_its_end(merged)
+- def test_a_title_over_several_columns_has_its_tick_when_all_are_taken(merged)
 - def test_a_double_click_on_a_cell_takes_it_once(page)
 - def test_words_inside_a_cell(page)
 - def test_the_button_and_the_link_above_a_table(page)
+- def test_the_link_stays_in_reach_in_a_narrow_window(merged)
 - def test_a_table_without_titles_has_no_title_row(qtbot)
 - def test_the_right_button_and_empty_space_do_nothing(page)
 - def test_taken_parts_are_tinted(page)
@@ -3187,7 +3239,7 @@ requirements.txt
 - docs/superpowers/plans/2026-10-16-release-2.5.0.md: md, 300 lines
 - docs/superpowers/plans/2026-10-18-macos-apple-silicon-pilot.md: md, 228 lines
 - docs/superpowers/plans/2026-12-22-release-2.6.0.md: md, 292 lines
-- docs/superpowers/plans/2026-12-23-pick-from-document.md: md, 160 lines
+- docs/superpowers/plans/2026-12-23-pick-from-document.md: md, 163 lines
 - docs/superpowers/specs/2026-05-29-phase-h-renderer-design.md: md, 139 lines
 - docs/superpowers/specs/2026-06-01-phase-i-prompt-builder-design.md: md, 208 lines
 - docs/superpowers/specs/2026-06-02-phase-j-pipeline-design.md: md, 396 lines
@@ -3199,7 +3251,7 @@ requirements.txt
 - docs/superpowers/specs/2026-10-08-document-architecture-design.md: md, 178 lines
 - docs/superpowers/specs/2026-10-08-document-workspace-ui-design.md: md, 99 lines
 - docs/superpowers/specs/2026-10-13-edit-for-word-design.md: md, 327 lines
-- docs/superpowers/specs/2026-12-23-pick-from-document-design.md: md, 75 lines
+- docs/superpowers/specs/2026-12-23-pick-from-document-design.md: md, 79 lines
 - packaging/simplicitor.wxs: wxs, 56 lines
 - pytest.ini: ini, 3 lines
 - requirements-build.txt: txt, 8 lines

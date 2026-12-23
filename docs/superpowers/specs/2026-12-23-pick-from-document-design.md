@@ -28,13 +28,13 @@ The AI way makes one row per file. A timesheet with 12 people gives the first pe
 
 **Add files.** Drop or browse Word files and PDFs. Each file gets a tab. A file that cannot be read is named with the reason; the others still open.
 
-**The document.** Text, headings, lists, tables, headers, footers, text boxes and footnotes, in document order. PDFs show the same way: lines of text and tables. A note names content that is not shown, such as pictures.
+**The document.** Text, headings, lists, tables, headers, footers, text boxes and footnotes, in document order. PDFs show the same way: lines of text and tables. A cell over several columns is drawn as one cell. A note names content that is not shown, such as pictures, ticks, form fields or a watermark.
 
 **Taking from a table**
-- Click a column title to take the column. Click it again to give it back.
+- Click a column title to take the column. Click it again to give it back. A title over several columns, such as "Days", takes all of them. **Builder's call.**
 - **Take the whole table** takes every column.
 - Drag over cells to take a part, with its titles. Click one cell to take one value.
-- When the app guesses wrong about the first row, a link above the table switches it between titles and data. **Builder's call.**
+- When the app guesses wrong about the titles, a link above the table switches its first rows between titles and data. **Builder's call.**
 - When other tables have the same titles, on other pages or in other files, the hint offers **Add their rows too**. **Builder's call:** a timesheet over three pages is three tables.
 
 **Taking words.** Drag over words, or double-click one. The selection grows to whole words and whole numbers, so half of `7.850` can never land. Words go into the green cell, then the green cell moves on. The column gets a name from the text before the words, such as `Salariat:`, and the user can change it.
@@ -60,8 +60,10 @@ A value becomes a number, a percentage or a date only when that is certain. Othe
 ## Reading
 
 - Word: content controls, tracked insertions and text boxes are shown. Deleted text is not.
-- Merged cells: a value merged down is repeated on each row, so every row is complete. A value merged across stays in its first column.
-- The first row holds titles when the file marks or bolds it, or when a word stands above a column of numbers. Text above text counts from three columns on, because two columns are often a form with labels on the left. A first row with numbers like those below it is data.
+- Merged cells: a value merged down is repeated on each row, so every row is complete. A value merged across stays in its first column. A border moved by a hair in one row does not make a new column.
+- The first row holds titles when the file marks or bolds it, or when a word stands above a column of numbers. Text above text counts from three columns on, because two columns are often a form with labels on the left. A first row with numbers like those below it, or with labels such as "Name:", is data.
+- Titles fill as many rows as their merged cells do: "Days" over 1 to 30 is one title block, and the columns are named 1 to 30. A line over the whole table, such as its name, stands above the titles.
+- PDF tables are put together from the lines on the page, so that every letter inside a table is in one of its cells. The library's own search is not used: on a wide page turned sideways it lost most rows without a word. Pages turned in any direction, vertical titles, tables open at the sides, and rows without lines between them, as in most invoices, read like any other. Letters printed twice at the same place count once. Slanted text, such as a watermark, is left out and named in a note.
 - Limits stay as they are: 50 MiB per file, 300 PDF pages. A PDF without text is refused with a plain message.
 
 ## What happens to the AI way
@@ -72,4 +74,6 @@ A value becomes a number, a percentage or a date only when that is certain. Othe
 
 - The user selects in every file.
 - The view shows text and tables, not the page as Word prints it.
-- A PDF table without lines is shown as text, not as a table.
+- A PDF table without lines between its columns is shown as text, not as a table.
+- Automatic numbers of lists show as dots.
+- Ticks drawn as symbols, check boxes and filled-in form fields are named in a note, not shown.

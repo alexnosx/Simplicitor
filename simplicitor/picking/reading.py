@@ -29,6 +29,8 @@ def read_document(path: Path) -> PickDocument:
     """Read one Word file or PDF. Raises PickError with a message for the user."""
     path = Path(path)
     read = SUFFIXES.get(path.suffix.lower())
+    if path.suffix.lower() == ".doc":
+        raise PickError("This is an older Word file. Open it in Word and save it as .docx first.")
     if read is None:
         raise PickError("Choose a Word file or a PDF (.docx or .pdf).")
     try:

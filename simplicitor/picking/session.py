@@ -5,7 +5,7 @@ and opening a file always continues that file's own row.
 """
 from dataclasses import dataclass, field, replace
 import re
-from typing import Iterable
+from typing import Iterable, Sequence
 
 from app.config.defaults import PICK_COLORS
 from picking.models import PickDocument, TableBlock, TextBlock
@@ -128,7 +128,7 @@ class PickSession:
         self.target = self._free_cell(self.sheet, self.current)
 
     def flip_titles(self, block: int) -> None:
-        """The first row of a table is data after all, or holds titles after all."""
+        """The first rows of a table are data after all, or hold titles after all."""
         document = self.documents[self.current]
         blocks = list(document.blocks)
         blocks[block] = replace(blocks[block], titled=not blocks[block].titled)
@@ -158,30 +158,36 @@ class PickSession:
         self._place(self._cell(source, text), self._name_for(source))
 
     def pick_cells(self, block: int, r1: int, c1: int, r2: int, c2: int) -> None:
-        """One cell is one value. More cells come with their column titles."""
+        """One cell is one value. More cells come with their titles, and titles with their columns."""
         table = self.documents[self.current].blocks[block]
         r1, r2, c1, c2 = min(r1, r2), max(r1, r2), min(c1, c2), max(c1, c2)
-        if r1 == r2 and c1 == c2 and not (table.titled and r1 == 0):
+        if r2 < table.title_rows:
+            self.toggle_columns(block, range(c1, c2 + 1))
+            return
+        if r1 == r2 and table.span(r1, c1) == table.span(r2, c2):
+            c1 = table.span(r1, c1)[0]
             text = table.rows[r1][c1]
             if text.strip():
                 source = Source(self.current, block, 0, len(text), row=r1, column=c1)
                 self._remember()
                 self._place(self._cell(source, text), self._name_for(source))
             return
-        first = 1 if table.titled else 0
-        if table.titled and r2 == 0:
-            r2 = len(table.rows) - 1
         self._remember()
-        self._take(block, max(first, r1), r2, range(c1, c2 + 1))
+        self._take(block, max(table.title_rows, r1), r2, range(c1, c2 + 1))
+
+    def toggle_columns(self, block: int, columns: Sequence[int]) -> None:
+        """Take the columns under a title, or give them back when all of them were taken."""
+        sheet, part = self.sheet, self._whole(self.current, block)
+        self._remember()
+        if sheet.kind == "table" and part in sheet.parts and all(c in sheet.taken for c in columns):
+            for column in columns:
+                self._drop(sheet.taken.index(column))
+            self._after_removal()
+        else:
+            self._take(block, part[2], part[3], columns)
 
     def toggle_column(self, block: int, column: int) -> None:
-        """Take the column under a title, or give it back when it was taken."""
-        sheet, part = self.sheet, self._whole(self.current, block)
-        if sheet.kind == "table" and part in sheet.parts and column in sheet.taken:
-            self.remove_column(sheet.taken.index(column))
-            return
-        self._remember()
-        self._take(block, part[2], part[3], (column,))
+        self.toggle_columns(block, (column,))
 
     def take_table(self, block: int) -> None:
         table = self.documents[self.current].blocks[block]
@@ -245,6 +251,10 @@ class PickSession:
 
     def remove_column(self, column: int) -> None:
         self._remember()
+        self._drop(column)
+        self._after_removal()
+
+    def _drop(self, column: int) -> None:
         sheet = self.sheet
         del sheet.columns[column]
         if sheet.taken:
@@ -252,7 +262,6 @@ class PickSession:
         for row in sheet.rows:
             if column < len(row.cells):
                 del row.cells[column]
-        self._after_removal()
 
     def remove_row(self, row: int) -> None:
         self._remember()
@@ -331,7 +340,7 @@ class PickSession:
             return suggest_name(before)
         name = block.titles[source.column]
         if not name and source.column:
-            left = block.rows[source.row][source.column - 1]
+            left = block.rows[source.row][block.span(source.row, source.column - 1)[0]]
             name = "" if is_number(left) or len(left.split()) > 7 else left
         return " ".join(name.split()).rstrip(": ")
 
@@ -384,7 +393,7 @@ class PickSession:
 
     def _whole(self, document: int, block: int) -> tuple[int, int, int, int]:
         table = self.documents[document].blocks[block]
-        return document, block, 1 if table.titled else 0, len(table.rows) - 1
+        return document, block, table.title_rows, len(table.rows) - 1
 
     def _take(self, block: int, first: int, last: int, columns: Iterable[int]) -> None:
         """Take table columns: into this sheet when it holds the same rows or titles."""

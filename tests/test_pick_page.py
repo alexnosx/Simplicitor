@@ -6,6 +6,7 @@ import pytest
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
 
+from app.config.defaults import PRIMARY_ACCENT_COLOR
 from app.widgets.pick_page import PickPage, snap
 from picking.models import PickDocument, TableBlock, TextBlock
 from picking.session import PickSession, Source
@@ -100,7 +101,81 @@ def test_titles_cells_and_blocks_of_cells(page):
     QTest.mouseClick(port, LEFT, pos=page.cell_point(2, 2, 1))
     drag(page, page.cell_point(2, 3, 2), page.cell_point(2, 1, 1))
     drag(page, page.cell_point(2, 0, 1), page.cell_point(2, 0, 2))
-    assert page.log == [("column", 2, 3), ("cells", 2, 2, 1, 2, 1), ("cells", 2, 3, 2, 1, 1), ("cells", 2, 0, 1, 0, 2)]
+    assert page.log == [("column", 2, 3), ("cells", 2, 2, 1, 2, 1), ("cells", 2, 1, 1, 3, 2), ("cells", 2, 0, 1, 0, 2)]
+
+
+TWO_ROWS = TableBlock(
+    (("Nume", "Zilele lunii", "", "", "Total"), ("Nume", "1", "2", "3", "Total"),
+     ("Exemplu Ana", "8", "CO", "8", "16"), ("Observații", "concediu de odihnă aprobat", "", "", "")),
+    heads=2, wide=frozenset({(0, 2), (0, 3), (3, 2), (3, 3), (3, 4)}))
+
+
+@pytest.fixture
+def merged(qtbot):
+    view = PickPage()
+    view.resize(640, 300)
+    qtbot.addWidget(view)
+    view.show_document(_document(TWO_ROWS))
+    qtbot.waitExposed(view)
+    view.log = []
+    view.words_picked.connect(lambda s: view.log.append(("words", s)))
+    view.cells_picked.connect(lambda *a: view.log.append(("cells", *a)))
+    view.column_clicked.connect(lambda *a: view.log.append(("column", *a)))
+    return view
+
+
+def test_titles_over_two_rows_and_over_several_columns(merged):
+    port = merged.viewport()
+    for row, column in ((0, 0), (1, 0), (1, 2)):
+        QTest.mouseClick(port, LEFT, pos=merged.cell_point(0, row, column))
+    group = merged.cell_point(0, 1, 3)
+    group.setY(merged.cell_point(0, 0, 1).y())  # The far end of "Zilele lunii", above the 3.
+    QTest.mouseClick(port, LEFT, pos=group)
+    assert merged.log == [("column", 0, 0), ("column", 0, 0), ("column", 0, 2), ("cells", 0, 0, 1, 0, 3)]
+
+
+def test_a_cell_over_several_columns_is_one_cell(merged):
+    port = merged.viewport()
+    far = merged.cell_point(0, 2, 4)
+    far.setY(merged.cell_point(0, 3, 1).y())  # The far end of the merged cell in the last row.
+    QTest.mouseClick(port, LEFT, pos=far)
+    drag(merged, merged.cell_point(0, 2, 1), merged.cell_point(0, 3, 1))
+    drag(merged, merged.point_of(0, 12, row=3, column=1), merged.point_of(0, 18, row=3, column=1))
+    assert merged.log[:2] == [("cells", 0, 3, 1, 3, 1), ("cells", 0, 2, 1, 3, 4)]
+    assert picked(merged) == "odihnă" and (merged.log[2][1].row, merged.log[2][1].column) == (3, 1)
+
+
+def _colours(view, point, right=40):
+    """The colours around a point of the view."""
+    image = view.viewport().grab().toImage()
+    ratio = image.devicePixelRatio()
+    return {image.pixelColor(int((point.x() + dx) * ratio), int((point.y() + dy) * ratio)).name()
+            for dx in range(right) for dy in range(-10, 7)}
+
+
+def test_a_picked_cell_over_several_columns_is_tinted_to_its_end(merged):
+    session = PickSession()
+    session.add_documents([merged.document()])
+    session.pick_cells(0, 3, 1, 3, 1)
+    merged.set_tints(session.tints(0))
+    far = merged.cell_point(0, 2, 4)
+    far.setY(merged.cell_point(0, 3, 1).y())
+    assert "#d5e4ff" in _colours(merged, merged.cell_point(0, 3, 1)) and "#d5e4ff" in _colours(merged, far, 20)
+
+
+def test_a_title_over_several_columns_has_its_tick_when_all_are_taken(merged):
+    session = PickSession()
+    session.add_documents([merged.document()])
+    group = merged.cell_point(0, 0, 1)
+
+    def row():
+        merged.set_tints(session.tints(0))
+        return _colours(merged, group, merged.cell_point(0, 0, 4).x() - group.x() - 6)
+    session.pick_cells(0, 0, 1, 0, 2)
+    plus = PRIMARY_ACCENT_COLOR.lower()
+    assert plus in row()  # Two of the three are taken.
+    session.toggle_column(0, 3)
+    assert plus not in row()
 
 
 def test_a_double_click_on_a_cell_takes_it_once(page):
@@ -122,6 +197,15 @@ def test_the_button_and_the_link_above_a_table(page):
     QTest.mouseClick(port, LEFT, pos=page.button_point(2))
     QTest.mouseClick(port, LEFT, pos=page.link_point(2))
     assert page.log == [("table", 2), ("flip", 2)]
+
+
+def test_the_link_stays_in_reach_in_a_narrow_window(merged):
+    flips = []
+    merged.titles_flipped.connect(flips.append)
+    for width in (640, 420, 360):
+        merged.resize(width, 300)
+        QTest.mouseClick(merged.viewport(), LEFT, pos=merged.link_point(0))
+    assert flips == [0, 0, 0]
 
 
 def test_a_table_without_titles_has_no_title_row(qtbot):

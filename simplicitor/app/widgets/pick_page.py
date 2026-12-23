@@ -22,7 +22,6 @@ from picking.values import is_number
 
 TEXT, ABOVE_TABLE = -1, -2  # Line kinds; a line from 0 on is that row of a table.
 TAKE_TABLE, TABLE_TAKEN = "Take the whole table", "\u2713  Whole table taken"
-FIRST_IS_DATA, FIRST_IS_TITLES = "The first row is data", "The first row holds titles"
 MARGIN, PAD, LINE_WIDTH = 28, 6, 1
 TITLE_MARK = 10  # Room for the + or the tick in a title.
 CLICK_SLACK = 4  # Pixels the hand may move during a click.
@@ -33,6 +32,13 @@ _NO_TINTS = Tints({}, {}, {}, {})
 _TOKEN = re.compile(r"(?<!\d)\d{1,4}([./-])\d{1,2}\1\d{1,4}(?!\d)|(?<!\w)[-\u2212]?\d+(?:[.,]\d+)*%?|\w+")
 _ABBREVIATION = re.compile(r"(?:\b\w\.){2,}$")
 _QUOTES = "\"'\u201c\u201d\u201e\u2018\u2019\u00ab\u00bb"
+
+
+def flip_text(table: TableBlock) -> str:
+    """The link for a table whose titles were guessed wrong."""
+    if table.heads == 1:
+        return "The first row is data" if table.titled else "The first row holds titles"
+    return f"The first {table.heads} rows " + ("are data" if table.titled else "hold titles")
 
 
 def snap(text: str, start: int, end: int) -> tuple[int, int]:
@@ -194,21 +200,28 @@ class PickPage(QAbstractScrollArea):
 
     def _cell_rect(self, block: int, row: int, column: int) -> QRect:
         lefts, line = self._columns[block], self._line_of(block, row)
-        return QRect(lefts[column], self._tops[line], lefts[column + 1] - lefts[column], self._height(line))
+        first, last = self._block(block).span(row, column)
+        return QRect(lefts[first], self._tops[line], lefts[last + 1] - lefts[first], self._height(line))
+
+    def _is_title(self, block: int, row: int) -> bool:
+        return row < self._block(block).title_rows
 
     def _button_rect(self, block: int) -> QRect:
         metrics = QFontMetrics(self._strong)
         width = max(metrics.horizontalAdvance(t) for t in (TAKE_TABLE, TABLE_TAKEN)) + 26
         right = min(self._columns[block][-1], self.horizontalScrollBar().value() + self.viewport().width() - 12)
-        return QRect(right - width, self._tops[self._first[block]] + 8, width, metrics.height() + 9)
+        top = self._tops[self._first[block]] + 8 + self._gap(block)
+        return QRect(right - width, top, width, metrics.height() + 9)
 
     def _link_rect(self, block: int) -> QRect:
-        titled = self._block(block).titled
-        metrics = QFontMetrics(self._small)
-        left = MARGIN + metrics.horizontalAdvance(self._help(titled)) + 12
-        top = self._tops[self._first[block]] + 8
-        return QRect(left, top, metrics.horizontalAdvance(FIRST_IS_DATA if titled else FIRST_IS_TITLES) + 4,
-                     metrics.height() + 9)
+        """The link stands after the help text, or in its place when there is no room for both."""
+        table, metrics = self._block(block), QFontMetrics(self._small)
+        link = QRect(MARGIN, self._tops[self._first[block]] + 8 + self._gap(block),
+                     metrics.horizontalAdvance(flip_text(table)) + 4, metrics.height() + 9)
+        after = metrics.horizontalAdvance(self._help(table.titled)) + 12
+        if link.right() + after < self._button_rect(block).left() - 6:
+            link.translate(after, 0)
+        return link
 
     @staticmethod
     def _help(titled: bool) -> str:
@@ -258,7 +271,9 @@ class PickPage(QAbstractScrollArea):
         for column in range(table.width):
             whole = longest = 0
             for r, row in enumerate(table.rows[:200]):
-                title = r == 0 and table.titled
+                if (r, column + 1) in table.wide:
+                    continue  # A cell over several columns takes the room they have.
+                title = r < table.title_rows
                 metrics, text, mark = bold if title else plain, row[column][:200], TITLE_MARK if title else 0
                 whole = max(whole, mark + max(metrics.horizontalAdvance(line) for line in text.split("\n")))
                 longest = max(longest, mark + max(metrics.horizontalAdvance(word) for word in text.split() or [""]))
@@ -279,28 +294,33 @@ class PickPage(QAbstractScrollArea):
         index, row = self._lines[line]
         block = self._block(index)
         if row == ABOVE_TABLE:
-            return 42
+            return 42 + self._gap(index)
         if row == TEXT:
             if not block.text:
                 return 34
             return (round(self._layout(index).boundingRect().height()) + 10 + self._lead(index)
                     + (6 if block.heading else 0))
-        metrics = QFontMetrics(self._title_font if row == 0 and block.titled else self._cell_font)
+        metrics = QFontMetrics(self._title_font if row < block.title_rows else self._cell_font)
         height = metrics.height()
         for column, text in enumerate(block.rows[row]):
+            if self._repeats_below(block, row, column):
+                continue
             if "\n" in text or metrics.horizontalAdvance(text) > self._cell_room(index, row, column):
                 height = max(height, round(self._layout(index, row, column).boundingRect().height()))
         return height + 2 * PAD - 2
 
+    def _gap(self, index: int) -> int:
+        """Space above a block that follows a table."""
+        return 12 if index and isinstance(self._block(index - 1), TableBlock) else 0
+
     def _lead(self, index: int) -> int:
         """Space above a paragraph's text: after a table, and for a label such as "Header"."""
-        after_table = index > 0 and isinstance(self._block(index - 1), TableBlock)
-        return (12 if after_table else 0) + (18 if self._block(index).label else 0)
+        return self._gap(index) + (18 if self._block(index).label else 0)
 
     def _cell_room(self, block: int, row: int, column: int) -> int:
-        lefts = self._columns[block]
-        mark = TITLE_MARK if row == 0 and self._block(block).titled else 0
-        return max(12, lefts[column + 1] - lefts[column] - 2 * PAD - mark)
+        lefts, (first, last) = self._columns[block], self._block(block).span(row, column)
+        mark = TITLE_MARK if self._is_title(block, row) else 0
+        return max(12, lefts[last + 1] - lefts[first] - 2 * PAD - mark)
 
     def _prefix(self, block: int, row: int) -> int:
         return 2 if row < 0 and self._block(block).bullet else 0
@@ -320,8 +340,9 @@ class PickPage(QAbstractScrollArea):
         option.setTabStopDistance(40)
         if row >= 0:
             text, width = block.rows[row][column], self._cell_room(index, row, column)
-            font = QFont(self._title_font if row == 0 and block.titled else self._cell_font)
-            if is_number(text) and not (row == 0 and block.titled):
+            title = self._is_title(index, row)
+            font = QFont(self._title_font if title else self._cell_font)
+            if is_number(text) and not title:
                 option.setAlignment(Qt.AlignmentFlag.AlignRight)
         else:
             text = ("\u2022 " if block.bullet else "") + block.text
@@ -434,18 +455,19 @@ class PickPage(QAbstractScrollArea):
         painter.setFont(self._small)
         painter.setPen(QColor(MUTED_TEXT_COLOR))
         middle = Qt.AlignmentFlag.AlignVCenter
-        painter.drawText(QRect(MARGIN, button.top(), 600, button.height()), middle, self._help(table.titled))
+        if link.left() > MARGIN:
+            painter.drawText(QRect(MARGIN, button.top(), 600, button.height()), middle, self._help(table.titled))
         painter.setPen(QColor(PRIMARY_ACCENT_COLOR))
         if hovered == "link":
             font = QFont(self._small)
             font.setUnderline(True)
             painter.setFont(font)
-        if link.right() < button.left() - 6:
-            painter.drawText(link, middle, FIRST_IS_DATA if table.titled else FIRST_IS_TITLES)
+        painter.drawText(link, middle, flip_text(table))
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setFont(self._strong)
         painter.setPen(self._pen(BORDER_COLOR if taken else PRIMARY_ACCENT_COLOR))
-        painter.setBrush(QColor(WHITE if taken else HOVER_ACCENT_COLOR if hovered == "button" else PRIMARY_ACCENT_COLOR))
+        painter.setBrush(QColor(WHITE if taken else HOVER_ACCENT_COLOR if hovered == "button"
+                                else PRIMARY_ACCENT_COLOR))
         painter.drawRoundedRect(button, 6, 6)
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.setPen(QColor(SUCCESS_COLOR if taken else WHITE))
@@ -453,18 +475,26 @@ class PickPage(QAbstractScrollArea):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
 
     def _draw_row(self, painter: QPainter, index: int, row: int, line: int) -> None:
-        table, title = self._block(index), row == 0 and self._block(index).titled
+        table, title = self._block(index), self._is_title(index, row)
         shown = self.horizontalScrollBar().value(), self.horizontalScrollBar().value() + self.viewport().width()
         block = self._selected_cells(index)
         for column in range(table.width):
-            rect = self._cell_rect(index, row, column)
+            if (row, column) in table.wide or title and self._repeats_below(table, row, column):
+                continue
+            rect, last = self._cell_rect(index, row, column), table.span(row, column)[1]
+            above = row
+            while title and above and self._repeats_below(table, above - 1, column):
+                above -= 1  # A title that reaches down is drawn once, over all of its rows.
+            rect.setTop(self._cell_rect(index, above, column).top())
             if rect.right() < shown[0] or rect.left() > shown[1]:
                 continue
-            tint = self._tints.titles.get((index, column)) if title else self._tints.cells.get((index, row, column))
+            taken = [self._tints.titles.get((index, c)) for c in range(column, last + 1)] if title else []
+            tint = (None if None in taken else taken[0]) if title else self._tints.cells.get((index, row, column))
             chosen = block is not None and block[0] <= row <= block[2] and block[1] <= column <= block[3]
             hovered = title and self._press is None and self._hover is not None and (
-                self._hover.line, self._hover.column) == (line, column)
-            color = (_SELECTION if chosen else PICK_COLORS[tint][0] if tint is not None
+                self._hover.column == column and line - row + above <= self._hover.line <= line)
+            several = title and last > column  # Its columns have colours of their own.
+            color = (_SELECTION if chosen else PICK_COLORS[tint][0] if tint is not None and not several
                      else _HOVER if hovered else _TITLE_BG if title else WHITE)
             painter.fillRect(rect, QColor(color))
             painter.setPen(QColor(_GRID))
@@ -478,8 +508,16 @@ class PickPage(QAbstractScrollArea):
             if title:
                 painter.setFont(self._strong)
                 painter.setPen(QColor(SUCCESS_COLOR if tint is not None else PRIMARY_ACCENT_COLOR))
-                painter.drawText(rect.adjusted(0, 0, -3, 0), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop,
+                rect.setRight((min(rect.right(), shown[1]) if several else rect.right()) - 3)
+                painter.drawText(rect, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop,
                                  "\u2713" if tint is not None else "+")
+
+    @staticmethod
+    def _repeats_below(table: TableBlock, row: int, column: int) -> bool:
+        """Whether the title row below shows the same title again, because the cell reaches down."""
+        return (row + 1 < table.title_rows and bool(table.rows[row][column])
+                and table.rows[row][column] == table.rows[row + 1][column]
+                and table.span(row, column) == table.span(row + 1, column))
 
     # The mouse
 
@@ -499,7 +537,7 @@ class PickPage(QAbstractScrollArea):
             lefts = self._columns[block]
             if not (lefts[0] <= x <= lefts[-1] and y <= self._tops[line + 1]) and self._press is None:
                 return _Hit(line, "")
-            column = min(max(0, bisect_right(lefts, x) - 1), len(lefts) - 2)
+            column = self._block(block).span(row, min(max(0, bisect_right(lefts, x) - 1), len(lefts) - 2))[0]
         layout, origin, text = self._line_layout(block, row, column)
         found = 0
         for i in range(layout.lineCount()):
@@ -524,8 +562,9 @@ class PickPage(QAbstractScrollArea):
             return None
         if (a.line, a.column) == (z.line, z.column) or self._lines[z.line][0] != block:
             return None
-        rows, columns = sorted((self._lines[a.line][1], self._lines[z.line][1])), sorted((a.column, z.column))
-        return rows[0], columns[0], rows[1], columns[1]
+        rows = sorted((self._lines[a.line][1], self._lines[z.line][1]))
+        spans = [self._block(block).span(self._lines[hit.line][1], hit.column) for hit in (a, z)]
+        return rows[0], min(first for first, _ in spans), rows[1], max(last for _, last in spans)
 
     def _selected(self, line: int, column: int = -1) -> tuple[int, int] | None:
         """The dragged letters of one paragraph or cell."""
@@ -592,8 +631,7 @@ class PickPage(QAbstractScrollArea):
             shape = Qt.CursorShape.PointingHandCursor
         elif hit is not None and hit.zone == "cell":
             block, row = self._lines[hit.line]
-            shape = (Qt.CursorShape.PointingHandCursor if row == 0 and self._block(block).titled
-                     else Qt.CursorShape.CrossCursor)
+            shape = Qt.CursorShape.PointingHandCursor if self._is_title(block, row) else Qt.CursorShape.CrossCursor
         elif hit is not None and hit.zone == "text":
             shape = Qt.CursorShape.IBeamCursor
         self.viewport().setCursor(shape)
@@ -614,12 +652,13 @@ class PickPage(QAbstractScrollArea):
             if self._hit(self._mouse) == press:
                 (self.table_requested if press.zone == "button" else self.titles_flipped).emit(block)
         elif cells is not None:
-            a, z = (press, ends[1] if ends[0] == press else ends[0])
-            self.cells_picked.emit(block, row, a.column, self._lines[z.line][1], z.column)
+            self.cells_picked.emit(block, *cells)
         elif press.zone == "cell":
             a, z = ends
-            title = row == 0 and self._block(block).titled
-            if title:
+            last = self._block(block).span(row, press.column)[1]
+            if self._is_title(block, row) and last > press.column:  # A title over several columns takes them all.
+                self.cells_picked.emit(block, row, press.column, row, last)
+            elif self._is_title(block, row):
                 self.column_clicked.emit(block, press.column)
             elif not clicked and (a.line, a.column) == (z.line, z.column) and z.offset > a.offset:
                 self._emit_words(block, a.offset, z.offset, block, row, press.column)

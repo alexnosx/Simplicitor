@@ -4,6 +4,9 @@ from docx import Document
 from docx.enum.text import WD_BREAK
 from docx.oxml import parse_xml
 from docx.oxml.ns import nsdecls
+from pypdf.generic import (
+    ArrayObject, DecodedStreamObject, DictionaryObject, NameObject, NumberObject, TextStringObject,
+)
 
 from picking import reading
 from picking.models import PickError, TableBlock, TextBlock
@@ -80,6 +83,15 @@ def test_text_in_controls_insertions_and_boxes_is_shown(tmp_path):
     assert [b.label for b in result.blocks][-1] == "Text box"
 
 
+def test_a_numbered_heading_is_no_list_item(tmp_path):
+    document = Document()
+    for paragraph in (document.add_heading("Obiectul contractului", 1), document.add_paragraph("Un punct")):
+        paragraph._p.get_or_add_pPr().append(parse_xml(
+            f'<w:numPr {W}><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>'))
+    heading, point = read_document(_save(document, tmp_path)).blocks
+    assert heading.heading == 1 and not heading.bullet and point.bullet
+
+
 def test_line_breaks_and_tabs_stay_inside_a_paragraph(tmp_path):
     document = Document()
     paragraph = document.add_paragraph("Rând unu")
@@ -119,6 +131,9 @@ def test_short_rows_are_padded_and_a_nested_table_stays_in_its_cell(tmp_path):
     ([["1", "Ana", "168"], ["2", "Dan", "152"]], False, False, False),
     ([["Nr.", "Nume", "1", "2"], ["1", "Ana", "8", "CO"], ["2", "Dan", "8", "8"]], False, False, True),
     ([["Nume", "Ore", "Zile"]], False, False, False),
+    ([["Nume:", "Ore:"], ["Ana", "168"], ["Dan", "152"]], False, False, True),
+    ([["Nume:", "Exemplu Ana"], ["Varsta:", "35"]], False, False, False),
+    ([["Nume:", "Exemplu Ana", "Oras:", "Iasi"], ["Functia:", "Operator", "Strada:", "Lunga"]], False, False, False),
 ])
 def test_the_first_row_holds_titles_only_when_it_looks_like_it(tmp_path, rows, bold, marked, titled):
     document = Document()
@@ -207,7 +222,7 @@ def test_reading_can_be_cancelled_and_reports_progress(tmp_path):
 
 
 @pytest.mark.parametrize("name,size,words", [("x.docx", 11, "50 MB"), ("x.txt", 1, "Word file or a PDF"),
-                                             ("x.docx", 0, "empty")])
+                                             ("x.docx", 0, "empty"), ("x.DOC", 1, "save it as .docx")])
 def test_files_outside_the_limits_are_refused(tmp_path, monkeypatch, name, size, words):
     monkeypatch.setattr(reading, "EXTRACTION_MAX_FILE_BYTES", 10)
     path = tmp_path / name
@@ -256,3 +271,236 @@ def test_a_long_word_file_is_read_quickly(tmp_path):
     started = time.perf_counter()
     result = read_document(path)
     assert time.perf_counter() - started < 3 and len(result.blocks) == 601
+
+
+TWO_ROWS = [["Nr.", "Nume", "Zilele lunii", "", "", "Total"], ["", "", "1", "2", "3", ""],
+            ["1", "Exemplu Ana", "8", "CO", "8", "16"], ["2", "Test Bogdan", "8", "8", "", "16"]]
+NAMED = [["Lista angajatilor", "", ""], ["Nume", "Functia", "Ore"], ["Exemplu Ana", "Operator", "168"],
+         ["Test Bogdan", "Sofer", "152"]]
+GROUPS = [["Depozit", "Exemplu Ana", "Operator"], ["", "Test Bogdan", "Sofer"], ["Birou", "Model Dan", "Contabil"]]
+
+
+def _merged(tmp_path, kind, rows, down=(), across=()):
+    """The same table as a Word file or a PDF. down and across: (first row, first column, last row or column)."""
+    if kind == "pdf":
+        return write_pdf(tmp_path / "merged.pdf", [text(60, 780, "Pontaj") + table(
+            60, 760, [90] * len(rows[0]), rows,
+            merged_down={(r, c) for first, c, last in down for r in range(first + 1, last + 1)},
+            merged_across={(r, c) for r, first, last in across for c in range(first + 1, last + 1)})])
+    document = Document()
+    made = _table(document, rows)
+    for first, c, last in down:
+        made.cell(first, c).merge(made.cell(last, c)).text = rows[first][c]
+    for r, first, last in across:
+        made.cell(r, first).merge(made.cell(r, last)).text = rows[r][first]
+    return _save(document, tmp_path)
+
+
+@pytest.mark.parametrize("kind", ["word", "pdf"])
+def test_titles_fill_as_many_rows_as_their_merged_cells(tmp_path, kind):
+    found, = _tables(read_document(_merged(
+        tmp_path, kind, TWO_ROWS, down=[(0, 0, 1), (0, 1, 1), (0, 5, 1)], across=[(0, 2, 4)])))
+    assert found.titled and found.title_rows == 2
+    assert found.titles == ("Nr.", "Nume", "1", "2", "3", "Total")
+    assert found.rows[0] == ("Nr.", "Nume", "Zilele lunii", "", "", "Total")
+    assert [found.span(0, c) for c in (1, 2, 4, 5)] == [(1, 1), (2, 4), (2, 4), (5, 5)]
+    assert found.rows[2:] == tuple(map(tuple, TWO_ROWS[2:]))
+
+
+@pytest.mark.parametrize("kind", ["word", "pdf"])
+def test_a_line_over_the_whole_table_stands_above_the_titles(tmp_path, kind):
+    found, = _tables(read_document(_merged(tmp_path, kind, NAMED, across=[(0, 0, 2)])))
+    assert found.titled and found.title_rows == 2 and found.titles == ("Nume", "Functia", "Ore")
+    assert found.rows == tuple(map(tuple, NAMED)) and found.span(0, 1) == (0, 2)
+
+
+@pytest.mark.parametrize("kind", ["word", "pdf"])
+def test_a_group_of_rows_is_not_a_title(tmp_path, kind):
+    found, = _tables(read_document(_merged(tmp_path, kind, GROUPS, down=[(0, 0, 1)])))
+    assert not found.titled and found.titles == ("", "", "")
+    assert found.rows[1] == ("Depozit", "Test Bogdan", "Sofer")
+
+
+def test_rows_that_word_repeats_on_every_page_are_titles(tmp_path):
+    document = Document()
+    made = _table(document, [["Nume", "Ore"], ["complet", "h"], ["Ana", "168"]])
+    for row in made.rows[:2]:
+        row._tr.get_or_add_trPr().append(parse_xml(f"<w:tblHeader {W}/>"))
+    found, = _tables(read_document(_save(document, tmp_path)))
+    assert found.title_rows == 2 and found.titles == ("complet", "h")
+
+
+def test_deleted_rows_and_broken_merge_marks_do_no_harm(tmp_path):
+    document = Document()
+    made = _table(document, [["vechi", "vechi"], ["Nume", "Ore"], ["Ana", "168"], ["", "152"]])
+    for row in made.rows[:2]:
+        row._tr.get_or_add_trPr().append(parse_xml(f"<w:tblHeader {W}/>"))
+    made.rows[0]._tr.trPr.append(parse_xml(f'<w:del {W} w:id="1" w:author="a"/>'))
+    made.cell(3, 0)._tc.get_or_add_tcPr().append(parse_xml(f"<w:vMerge {W}/>"))  # Nothing above it is merged.
+    found, = _tables(read_document(_save(document, tmp_path)))
+    assert found.title_rows == 1 and found.rows == (("Nume", "Ore"), ("Ana", "168"), ("", "152"))
+
+
+def _word_grid(document, widths, rows):
+    """A table from raw XML; rows hold (columns covered, text)."""
+    xml = f"<w:tbl {W}><w:tblPr/><w:tblGrid>" + "".join(f'<w:gridCol w:w="{w}"/>' for w in widths) + "</w:tblGrid>"
+    for row in rows:
+        xml += "<w:tr>" + "".join(
+            f'<w:tc><w:tcPr><w:gridSpan w:val="{span}"/></w:tcPr><w:p><w:r><w:t>{value}</w:t></w:r></w:p></w:tc>'
+            for span, value in row) + "</w:tr>"
+    document.element.body.sectPr.addprevious(parse_xml(xml + "</w:tbl>"))
+
+
+def test_a_border_moved_by_a_hair_does_not_split_a_column(tmp_path):
+    document = Document()
+    _word_grid(document, [2000, 60, 1000], [[(1, "Nume"), (2, "Ore")], [(2, "Ana"), (1, "168")], [(1, "Dan"), (2, "152")]])
+    _word_grid(document, [2000, 60, 1000], [[(1, "Nume"), (1, "x"), (1, "Ore")], [(1, "Ana"), (1, ""), (1, "168")]])
+    split, kept = _tables(read_document(_save(document, tmp_path)))
+    assert split.rows == (("Nume", "Ore"), ("Ana", "168"), ("Dan", "152")) and split.wide == frozenset()
+    assert kept.rows == (("Nume", "x", "Ore"), ("Ana", "", "168"))
+    rows = [["Nume", "Ore"], ["Ana", "168"], ["Dan", "152"]]
+    path = write_pdf(tmp_path / "hair.pdf", [text(60, 780, "Pontaj") + b"".join(
+        table(60, 760 - 28 * r, [100 + 5 * (r == 1), 80 - 5 * (r == 1)], [row]) for r, row in enumerate(rows))])
+    assert _tables(read_document(path))[0].rows == tuple(map(tuple, rows))
+
+
+def test_a_word_grid_can_list_more_columns_than_the_rows_use(tmp_path):
+    document = Document()
+    _word_grid(document, [2000, 1000, 40, 1000, 40], [[(1, "Nume"), (1, "Ore")], [(1, "Ana"), (1, "168")]])
+    assert _tables(read_document(_save(document, tmp_path)))[0].rows == (("Nume", "Ore"), ("Ana", "168"))
+
+
+def test_people_in_wide_cells_never_become_titles(tmp_path):
+    """The lower part of a table can have a finer grid than the upper part."""
+    document = Document()
+    people = [["Nume", "Functia", "Orasul"], ["Ana", "Operator", "Iasi"], ["Dan", "Sofer", "Cluj"]]
+    _word_grid(document, [900] * 6, [[(2, value) for value in row] for row in people]
+               + [[(1, value) for value in "Unu Doi Trei Patru Cinci Sase".split()]] * 2)
+    _word_grid(document, [900] * 4, [[(4, "Date personale")], [(2, "Nume:"), (2, "Exemplu Ana")],
+                                     [(1, "Varsta:"), (1, "35"), (1, "Oras:"), (1, "Iasi")]])
+    table, form = _tables(read_document(_save(document, tmp_path)))
+    assert table.titled and table.title_rows == 1 and table.titles == ("Nume", "", "Functia", "", "Orasul", "")
+    assert [row[0] for row in table.rows[1:3]] == ["Ana", "Dan"]
+    assert not form.titled
+
+
+def test_a_long_group_of_rows_offers_its_first_row_as_titles(tmp_path):
+    rows = [["Depozit" if not i else "", f"Exemplu Ana{i}", "Operator"] for i in range(5)] + [["Birou", "Test Dan", "Sofer"]]
+    found, = _tables(read_document(_merged(tmp_path, "word", rows, down=[(0, 0, 4)])))
+    assert not found.titled and found.heads == 1
+
+
+def test_vertical_text_reads_in_its_own_direction(tmp_path):
+    rows = [["Nr.", "Nume", "", "", ""], ["1", "Exemplu Ana", "160", "4", "2"], ["2", "Test Bogdan", "152", "", "1"]]
+    path = write_pdf(tmp_path / "vertical.pdf", [
+        table(60, 760, [40, 110, 40, 40, 40], rows) + text(222, 734, "Total ore", 90, 6)
+        + text(260, 734, "Ore de", 90, 6) + text(268, 734, "noapte", 90, 6) + text(302, 758, "Zile CO", -90, 6)
+        + text(30, 300, "Formular intern", 90) + text(60, 600, "Semnat")])
+    result = read_document(path)
+    assert _tables(result)[0].titles == ("Nr.", "Nume", "Total ore", "Ore de noapte", "Zile CO")
+    assert _tables(result)[0].rows[1:] == tuple(map(tuple, rows[1:]))
+    assert sorted(_texts(result)) == ["Formular intern", "Semnat"]
+
+
+def test_letters_printed_twice_count_once(tmp_path):
+    rows = [["Nume", "Ore"], ["Exemplu Ana", ""], ["Test Bogdan", "188"]]
+    path = write_pdf(tmp_path / "twice.pdf", [
+        text(60, 780, "Total 1.680 lei, colleg") + text(60.3, 780, "Total 1.680 lei, colleg")
+        + table(60, 760, [110, 60], rows) + text(174, 721, "160") + text(174.25, 721.2, "160")])
+    result = read_document(path)
+    assert _texts(result) == ["Total 1.680 lei, colleg"]
+    assert _tables(result)[0].rows == (("Nume", "Ore"), ("Exemplu Ana", "160"), ("Test Bogdan", "188"))
+
+
+def test_a_watermark_stays_out_of_the_values(tmp_path):
+    rows = [["Nr.", "Nume", "Ore"], *[[str(i), f"Exemplu Ana{i}", str(150 + i)] for i in range(1, 9)]]
+    plain = text(60, 780, "Pontaj pentru luna septembrie") + table(60, 760, [60, 200, 160], rows)
+    expected = read_document(write_pdf(tmp_path / "plain.pdf", [plain]))
+    result = read_document(write_pdf(tmp_path / "mark.pdf", [text(90, 520, "CONFIDENTIAL", 35, 60) + plain]))
+    assert result.blocks == expected.blocks
+    assert result.notes == ("Slanted text, such as a watermark, is not shown.",) and expected.notes == ()
+
+
+@pytest.mark.parametrize("marked", [True, False])
+def test_a_wide_page_turned_sideways_reads_like_an_upright_one(tmp_path, marked):
+    """Turning leaves tiny rounding differences in long lines. They once cost most of the rows."""
+    rows = [["Nr.", "Nume", "Ore", "Zile", "Total"], *[[str(i), f"Exemplu Ana{i}", "8", "CO", str(150 + i)] for i in range(1, 11)]]
+    edges = [157.16, 217.56, 398.16, 493.66, 589.16, 684.73]
+    top, bottom = 519.28, 519.28 - 28 * len(rows)
+    content = text(160, 560, "Pontaj pentru luna septembrie") + b"".join(
+        line(edges[0], top - 28 * r, edges[-1], top - 28 * r) for r in range(len(rows) + 1)) + b"".join(
+        line(x, top, x, bottom) for x in edges) + b"".join(
+        text(edges[c] + 4, top - 28 * r - 11, value) for r, row in enumerate(rows) for c, value in enumerate(row))
+
+    def turn(writer):
+        page = writer.pages[0]
+        page.rotate(90)
+        page.transfer_rotation_to_content()
+        if marked:  # The file says that viewers must turn the page back.
+            page.rotate(270)
+    wide = 841.8898, 595.2756
+    expected = read_document(write_pdf(tmp_path / "upright.pdf", [content], size=wide))
+    result = read_document(write_pdf(tmp_path / "turned.pdf", [content], change=turn, size=wide))
+    assert _tables(result)[0].rows == tuple(map(tuple, rows)) and result.blocks == expected.blocks
+
+
+def test_a_table_open_on_its_sides_keeps_its_outer_columns(tmp_path):
+    rows = [["Nume", "Functia", "Ore"], ["Exemplu Ana", "Operator", "168"], ["Test Bogdan", "Sofer", "152"]]
+    path = write_pdf(tmp_path / "open.pdf", [table(60, 760, [110, 90, 60], rows, sides=False)])
+    assert _tables(read_document(path))[0].rows == tuple(map(tuple, rows)) and not _texts(read_document(path))
+
+
+def test_a_line_to_write_on_does_not_split_a_cell(tmp_path):
+    rows = [["Nume", "Semnatura", "Ore"], ["Exemplu Ana", "", "168"], ["Test Bogdan", "", "152"]]
+    content = table(60, 760, [110, 90, 60], rows) + line(171, 720, 240, 720) + line(171, 692, 240, 692)
+    assert _tables(read_document(write_pdf(tmp_path / "sign.pdf", [content])))[0].rows == tuple(map(tuple, rows))
+
+
+def test_rows_without_lines_between_them_are_rows(tmp_path):
+    """The usual invoice has lines between its columns only."""
+    widths, titles = [40, 200, 70, 90], ["Nr.", "Denumire", "Cantitate", "Valoare"]
+    items = [("1", "Servicii", "2", "1.250,00"), ("2", "Transport", "1", "300,00"), ("3", "Consultanta", "5", "7.850,00")]
+    content = table(60, 760, widths, [titles]) + table(60, 612, widths, [["", "Total", "", "9.400,00"]])
+    for x in (60, 100, 300, 370, 460):
+        content += line(x, 732, x, 612)
+    for i, item in enumerate(items):
+        for x, value in zip((64, 104, 304, 374), item):
+            content += text(x, 718 - 24 * i, value)
+    content += text(104, 718 - 24 - 11, "cu masina")  # The second item needs two lines.
+    found, = _tables(read_document(write_pdf(tmp_path / "factura.pdf", [content])))
+    assert found.titles == tuple(titles) and found.rows[1:] == (
+        items[0], ("2", "Transport cu masina", "1", "300,00"), items[2], ("", "Total", "", "9.400,00"))
+
+
+def test_two_numbers_in_a_cell_stay_in_it(tmp_path):
+    rows = [["Nume", "1", "2"], ["Exemplu\nAna", "8\n2", "8\n0"], ["Test\nBogdan", "8\n1", "8\n3"]]
+    found, = _tables(read_document(write_pdf(tmp_path / "ore.pdf", [table(60, 760, [110, 50, 50], rows)])))
+    assert found.rows[1:] == (("Exemplu Ana", "8 2", "8 0"), ("Test Bogdan", "8 1", "8 3"))
+
+
+def test_what_a_pdf_page_shows_apart_from_its_text_is_named(tmp_path):
+    def add(writer):
+        page = writer.pages[0]
+        image = DecodedStreamObject()
+        image.set_data(b"\x80")
+        image.update({NameObject("/Type"): NameObject("/XObject"), NameObject("/Subtype"): NameObject("/Image"),
+                      NameObject("/Width"): NumberObject(1), NameObject("/Height"): NumberObject(1),
+                      NameObject("/ColorSpace"): NameObject("/DeviceGray"), NameObject("/BitsPerComponent"): NumberObject(8)})
+        page["/Resources"][NameObject("/XObject")] = DictionaryObject({NameObject("/Im1"): writer._add_object(image)})
+        page[NameObject("/Annots")] = ArrayObject([writer._add_object(DictionaryObject({
+            NameObject("/Type"): NameObject("/Annot"), NameObject("/Subtype"): NameObject("/Widget"),
+            NameObject("/FT"): NameObject("/Tx"), NameObject("/T"): TextStringObject("nume"),
+            NameObject("/V"): TextStringObject("Exemplu Ana"),
+            NameObject("/Rect"): ArrayObject(map(NumberObject, (100, 700, 300, 720)))}))])
+    content = text(60, 780, "Cerere de concediu") + b"q 100 0 0 50 60 600 cm /Im1 Do Q\n"
+    result = read_document(write_pdf(tmp_path / "form.pdf", [content], change=add))
+    assert result.notes == ("Pictures are not shown.", "What is filled in the form fields is not shown.")
+
+
+def test_ticks_and_check_boxes_in_word_are_named(tmp_path):
+    document = Document()
+    document.element.body.sectPr.addprevious(parse_xml(
+        f'<w:p {W}><w:r><w:sym w:font="Wingdings" w:char="F0FE"/><w:t>Da</w:t></w:r><w:r><w:fldChar w:fldCharType="begin">'
+        '<w:ffData><w:checkBox><w:default w:val="1"/></w:checkBox></w:ffData></w:fldChar></w:r></w:p>'))
+    assert read_document(_save(document, tmp_path)).notes == (
+        "Some symbols, such as ticks, are not shown.", "Check boxes and lists to choose from are not shown.")

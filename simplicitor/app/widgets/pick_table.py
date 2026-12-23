@@ -13,7 +13,7 @@ from app.config.defaults import (
 from picking.session import PickSession
 
 LANDS_HERE = "lands here"
-_MIN_ROWS, _MIN_COLUMNS, _ROW, _NARROW, _TITLE_ROOM, _WIDE = 12, 4, 28, 104, 150, 230
+_MIN_ROWS, _MIN_COLUMNS, _ROW, _NARROW, _TITLE_ROOM, _WIDE = 12, 4, 28, 104, 180, 230
 _LANDED, _GREEN, _TITLE, _GRID = "#BFE6CF", "#F0FAF4", "#F7FAFD", "#DDE3EA"
 _FLASH_MS = 900
 

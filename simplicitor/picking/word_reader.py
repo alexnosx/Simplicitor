@@ -3,6 +3,7 @@
 python-docx skips content controls and tracked insertions, so this walks the XML itself:
 what the user sees in Word must not be missing here without a note.
 """
+from itertools import takewhile
 from typing import Iterator
 
 from docx import Document
@@ -12,7 +13,7 @@ from docx.text.paragraph import Paragraph
 from docx.text.run import Run
 
 from editing.reading_view import Span, effective, heading_level, is_list_item, run_defaults
-from picking.models import PickError, TableBlock, TextBlock, looks_titled, rectangle
+from picking.models import PickError, TableBlock, TextBlock, make_table
 from picking.values import is_number
 
 _MC = "{http://schemas.openxmlformats.org/markup-compatibility/2006}"
@@ -28,7 +29,11 @@ _NOT_SHOWN = (
     (_A + "blip", "Pictures are not shown."), (_V + "imagedata", "Pictures are not shown."),
     (_CHART, "Charts and diagrams are not shown."), (_DIAGRAM, "Charts and diagrams are not shown."),
     (_M + "oMath", "Equations are not shown."),
+    (qn("w:sym"), "Some symbols, such as ticks, are not shown."),
+    (qn("w:checkBox"), "Check boxes and lists to choose from are not shown."),
+    (qn("w:ddList"), "Check boxes and lists to choose from are not shown."),
     (qn("w:altChunk"), "A document placed inside this one is not shown."))
+_THIN = 150  # Twips, 2.6 mm: a table column with no room for text.
 
 
 def _inside(element, wanted: str) -> Iterator:
@@ -56,6 +61,11 @@ def _first(element, *tags: str):
     for tag in tags:
         element = element.find(qn("w:" + tag)) if element is not None else None
     return element
+
+
+def _rows(table) -> Iterator:
+    """The rows of a table without those that are marked as deleted."""
+    return (tr for tr in _inside(table, qn("w:tr")) if _first(tr, "trPr", "del") is None)
 
 
 def _style_id(element, properties: str, style: str) -> str | None:
@@ -115,7 +125,8 @@ class _Reader:
                       for run in _inside(element, qn("w:r")) if run.text)
         text = "".join(span.text for span in spans)
         if text.strip():
-            yield TextBlock(text, *self._style(element, parent), spans, label)
+            heading, listed = self._style(element, parent)
+            yield TextBlock(text, heading, listed and not heading, spans, label)
         for box in _boxes(element):
             yield from self.blocks(box, parent, "Text box")
 
@@ -129,48 +140,49 @@ class _Reader:
                 for box in _boxes(child):
                     yield from self._lines(box)
             elif child.tag == qn("w:tbl"):
-                for row in self._rows(child):
-                    yield " ".join(cell for cell in row if cell)
+                cells, texts, _ = self._cells(child)
+                for row in cells:
+                    yield " ".join(texts[cell] for cell in dict.fromkeys(row) if texts.get(cell))
             elif child.tag in _THROUGH:
                 yield from self._lines(child)
 
     def _plain(self, container) -> str:
         return "\n".join(self._lines(container)).strip()
 
-    def _rows(self, element) -> tuple[tuple[str, ...], ...]:
-        rows, above = [], {}
-        for tr in _inside(element, qn("w:tr")):
-            if _first(tr, "trPr", "del") is not None:
-                continue
+    def _cells(self, element) -> tuple[list[list], dict, dict]:
+        """The cell that covers each place of a table, and the text and the XML of each cell.
+
+        A cell is known by the row and column where it starts.
+        """
+        rows, texts, elements = [], {}, {}
+        for tr in _rows(element):
             skipped = _first(tr, "trPr", "gridBefore")
-            row = [""] * (int(skipped.get(qn("w:val"))) if skipped is not None else 0)
+            row = [None] * (int(skipped.get(qn("w:val"))) if skipped is not None else 0)
             for tc in _inside(tr, qn("w:tc")):
                 span, merge = _first(tc, "tcPr", "gridSpan"), _first(tc, "tcPr", "vMerge")
-                text, column = self._plain(tc), len(row)
-                if merge is not None and merge.get(qn("w:val")) != "restart":
-                    text = text or above.get(column, "")
-                above[column] = text if merge is not None else ""
-                row += [text] + [""] * (int(span.get(qn("w:val"))) - 1 if span is not None else 0)
+                cell, text = (len(rows), len(row)), self._plain(tc)
+                above = rows[-1][len(row)] if rows and len(row) < len(rows[-1]) else None
+                if (merge is not None and merge.get(qn("w:val")) != "restart" and not text and above in elements
+                        and _first(elements[above], "tcPr", "vMerge") is not None):
+                    cell = above
+                else:
+                    texts[cell], elements[cell] = text, tc
+                row += [cell] * max(1, int(span.get(qn("w:val"))) if span is not None else 1)
             rows.append(row)
-        return rectangle(rows)
+        return rows, texts, elements
 
     def _table(self, element, parent) -> TableBlock | None:
-        rows = self._rows(element)
-        if not rows or not rows[0]:
+        cells, texts, elements = self._cells(element)
+        if not any(cells):
             return None
-        return TableBlock(rows, looks_titled(rows, is_number, self._emphasized(element, parent)))
 
-    def _emphasized(self, element, parent) -> bool:
-        """Whether Word repeats the first row as a header, or only that row is bold."""
-        trs = list(_inside(element, qn("w:tr")))[:2]
-        if _first(trs[0], "trPr", "tblHeader") is not None:
-            return True
-
-        def bold(tr) -> bool:
-            marks = [self._bold_italic(run, p, parent)[0] for p in tr.iter(qn("w:p"))
-                     for run in _inside(p, qn("w:r")) if run.text.strip()]
-            return bool(marks) and all(marks)
-        return len(trs) > 1 and bold(trs[0]) and not bold(trs[1])
+        def bold(cell) -> bool:
+            return all(self._bold_italic(run, p, parent)[0] for p in elements[cell].iter(qn("w:p"))
+                       for run in _inside(p, qn("w:r")) if run.text.strip())
+        repeated = takewhile(lambda tr: _first(tr, "trPr", "tblHeader") is not None, _rows(element))
+        widths = [column.get(qn("w:w")) or "" for column in element.iterfind(f"{qn('w:tblGrid')}/{qn('w:gridCol')}")]
+        thin = [i for i, width in enumerate(widths) if width.isdigit() and 0 < int(width) < _THIN]
+        return make_table(cells, texts, is_number, bold, marked=len(list(repeated)), thin_columns=thin)
 
     def margins(self, kind: str) -> Iterator[TextBlock]:
         """Each different header or footer once."""

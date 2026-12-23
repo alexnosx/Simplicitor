@@ -374,3 +374,55 @@ def test_file_names_and_values_cannot_inject_markup():
     words(s, 0, "<i>Ana</i>")
     s.look_at(0, 0)
     assert "&lt;i&gt;Ana&lt;/i&gt;" in guidance(s).html and "&lt;b&gt;x&amp;" in guidance(s).html
+
+
+def _month():
+    """Titles over two rows, as in a monthly timesheet."""
+    session = PickSession()
+    session.add_documents([PickDocument(Path("Pontaj.pdf"), (TableBlock(
+        (("Nume", "Zilele lunii", "", "", "Total"), ("Nume", "1", "2", "3", "Total"),
+         ("Exemplu Ana", "8", "CO", "8", "16"), ("Test Bogdan", "8", "8", "", "16")),
+        heads=2, wide=frozenset({(0, 2), (0, 3)})),), (".", ","))])
+    return session
+
+
+def _shown(session):
+    return [[c.name for c in session.sheet.columns],
+            *[[cell.text if cell else "" for cell in row.cells] for row in session.sheet.rows]]
+
+
+def test_titles_over_two_rows_never_become_a_row():
+    session = _month()
+    session.take_table(0)
+    assert _shown(session) == [["Nume", "1", "2", "3", "Total"], ["Exemplu Ana", "8", "CO", "8", "16"],
+                               ["Test Bogdan", "8", "8", "", "16"]]
+
+
+def test_a_title_over_several_columns_takes_and_gives_back_all_of_them():
+    session = _month()
+    session.toggle_column(0, 0)
+    session.pick_cells(0, 0, 1, 0, 3)
+    assert _shown(session)[:2] == [["Nume", "1", "2", "3"], ["Exemplu Ana", "8", "CO", "8"]]
+    session.pick_cells(0, 0, 1, 0, 3)
+    assert _shown(session)[0] == ["Nume"]
+    session.undo()  # One click is one step back.
+    session.toggle_column(0, 2)
+    assert _shown(session)[0] == ["Nume", "1", "3"]
+    session.pick_cells(0, 0, 1, 0, 3)  # Not all of them were taken, so the missing one comes along.
+    assert _shown(session)[0] == ["Nume", "1", "3", "2"]
+
+
+def test_flipping_the_titles_frees_all_of_their_rows():
+    session = _month()
+    session.flip_titles(0)
+    session.take_table(0)
+    assert [row[0] for row in _shown(session)[1:]] == ["Nume", "Nume", "Exemplu Ana", "Test Bogdan"]
+
+
+def test_a_value_beside_a_merged_label_gets_its_name():
+    session = PickSession()
+    session.add_documents([PickDocument(Path("Fisa.docx"), (TableBlock(
+        (("Nume și prenume:", "", "Exemplu Ana", ""), ("Funcția:", "Operator", "Ore:", "168")),
+        titled=False, wide=frozenset({(0, 1), (0, 3)})),), (".", ","))])
+    session.pick_cells(0, 0, 2, 0, 3)  # A click on a cell over two columns.
+    assert _shown(session) == [["Nume și prenume"], ["Exemplu Ana"]]
