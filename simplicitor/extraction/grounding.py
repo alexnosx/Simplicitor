@@ -11,10 +11,12 @@ from extraction.models import ColumnSpec, FieldProposal, FieldResult, SourceDocu
 _CURRENCY = "|".join(
     "AED ALL AUD BAM BGN BRL CAD CHF CNY CZK DKK EGP EUR GBP HKD HUF ILS INR ISK JPY KRW MDL MKD "
     "MXN NOK NZD PLN RON RSD SAR SEK SGD THB TRY UAH USD ZAR".split())
+_MONEY_SIGN = rf"(?:[£$€¥]|\b(?:{_CURRENCY}))"
 # A minus sign, or a word such as "milioane", beside a number makes it a different number.
 # This check only ever adds review marks. What it misses is handled as in 2.5.1, so keep it
 # short: code cannot judge every wording around a number (PRD, 2.6.0, accepted limit).
-_MINUS_BEFORE = re.compile(r"(?<![^\s(:])[-−]$")
+_MINUS_BEFORE = re.compile(
+    rf"(?:^|[\s(:]|{_MONEY_SIGN})[-−–](?:{_MONEY_SIGN}\s?)?$", re.IGNORECASE)
 _SCALE_AFTER = re.compile(
     r"\s*(mie|mii|mil|milion|milioane|mld|miliard|miliarde|sute|hundred|thousand|million|billion"
     r"|mn|bn)s?\b", re.IGNORECASE)

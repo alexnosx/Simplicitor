@@ -289,7 +289,9 @@ def test_ordinary_romanian_sentences_add_no_mark(value, source, label):
     ("5", "It is worth 5 million USD.", "Value"), ("USD 5", "It is worth USD 5 bn.", "Value"),
     ("5 EUR", "It is worth 5 EUR million.", "Value"), ("5", "It is worth 5\nmillion EUR", "Value"),
     ("45", "Rest de plată: -45 lei.", "Suma"), ("45", "Balance: \u221245.", "Amount"),
-    ("USD 45", "Balance: -USD 45.", "Amount"),
+    ("USD 45", "Balance: -USD 45.", "Amount"), ("45", "Credit: -$ 45.", "Amount"),
+    ("45", "Credit: -\u20ac45.", "Amount"), ("45", "Credit: \u20ac-45.", "Amount"), ("45", "Credit: EUR-45.", "Amount"),
+    ("45", "Credit: -usd 45.", "Amount"), ("45", "Sold: \u201345 lei.", "Suma"),
 ])
 def test_a_minus_or_a_word_like_million_beside_a_number_keeps_the_mark(value, source, label):
     result = _check(value, source, _number(label))
@@ -319,7 +321,7 @@ def test_a_named_scale_a_kept_sign_and_ordinary_wording_add_no_mark(value, sourc
     ("30", "Notice of 30 (thirty-five) days.", "Notice days", 30),
     ("7.850", "Salariu: 7.850 lei net.", "Salariu brut", 7850),
     ("2", "Preavizul este de 2 luni.", "Zile preaviz", 2),
-    ("20", "Between 10 and 20 days.", "Notice days", 20),
+    ("20", "Between 10 and 20 days.", "Notice days", 20), ("45", "Balance (45)", "Amount", 45),
 ])
 def test_the_meaning_of_other_words_is_an_accepted_limit(value, source, label, want):
     """The number is in the document. Whether it is the right one is for the user, as in 2.5.1."""
