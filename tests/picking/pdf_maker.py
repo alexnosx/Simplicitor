@@ -17,6 +17,11 @@ def line(x1, y1, x2, y2):
     return b"0.5 w %.2f %.2f m %.2f %.2f l S\n" % (x1, y1, x2, y2)
 
 
+def box(x1, y1, x2, y2, colour="1 1 0"):
+    """A filled box without an outline, such as a highlight or a shaded cell."""
+    return b"q %s rg %.2f %.2f %.2f %.2f re f Q\n" % (colour.encode(), x1, y1, x2 - x1, y2 - y1)
+
+
 def table(x, top, widths, rows, merged_down=(), merged_across=(), sides=True, height=ROW):
     """A ruled table, one piece of line per cell side.
 

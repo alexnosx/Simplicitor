@@ -6,13 +6,13 @@ letter inside a table belongs to one of its cells.
 """
 from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
-from itertools import pairwise
+from itertools import chain, pairwise
 from operator import itemgetter
 import re
 from typing import Callable, Iterable, Iterator, NamedTuple
 
 import pdfplumber
-from pdfplumber.utils import cluster_list, cluster_objects, extract_words
+from pdfplumber.utils import cluster_objects, extract_words
 
 from app.config.defaults import EXTRACTION_MAX_JOB_PAGES
 from picking.models import RAISED, PickError, TableBlock, TextBlock, is_point, join_lines, make_table
@@ -25,6 +25,8 @@ _NEAR = 3  # Lines this close are one line, and pieces of a line this close are 
 _THIN = 7  # A row or column thinner than this has no room for text.
 _GAP = 0.2  # Of the letter size: a wider gap parts two words, also in a file without spaces.
 _WIDE, _WIDE_IN_NUMBERS = 1.2, 0.5  # A gap this wide parts two columns: 5 and 150,00 are not 5150.
+_FREE = 0.35  # Of the line height: a free space this high parts two items of an invoice.
+_TOUCHING = 0.15  # Of the letter size: letters of one text follow each other this closely.
 _MOST_PLACES, _MOST_CROSSINGS = 20_000, 400_000  # Above these it is a drawing, not a table.
 # A font without a letter table comes out as "(cid:12)": selectable, but not readable.
 _CODES = re.compile(r"\(cid:\d+\)")
@@ -33,6 +35,12 @@ _CODES = re.compile(r"\(cid:\d+\)")
 def _readable(text: str) -> bool:
     codes = len(_CODES.findall(text))
     return codes <= 0.3 * max(1, len(_CODES.sub("", text).replace(" ", "")) + codes)
+
+
+class _Line(NamedTuple):
+    top: float
+    bottom: float
+    text: str
 
 
 # Letters
@@ -95,34 +103,46 @@ def _spaced(words: list[dict]) -> str:
     return text
 
 
-def _lines(letters: list[dict]) -> list[tuple[float, str]]:
-    """Letters written in any direction as lines of text, each with its top on the page."""
+def _lines(letters: list[dict]) -> list[_Line]:
+    """Letters written in any direction as lines of text, each with its place on the page."""
     found, ways = [], defaultdict(list)
     for letter in letters:
         ways[letter["turns"]].append(letter)
     for turns, own in sorted(ways.items()):
-        top = min(letter["top"] for letter in own)
+        place = min(letter["top"] for letter in own), max(letter["bottom"] for letter in own)
         if turns:
             boxes = [_turned(_SIDES(letter), turns) for letter in own]
             own = [dict(letter, x0=a, top=b, x1=c, bottom=d, size=d - b)
                    for letter, (a, b, c, d) in zip(own, boxes)]
         for line in cluster_objects(extract_words(_raised(own), x_tolerance_ratio=_GAP), itemgetter("top"), _NEAR):
-            found.append((top if turns else line[0]["top"], _spaced(line)))
+            top, bottom = place if turns else (line[0]["top"], max(word["bottom"] for word in line))
+            found.append(_Line(top, bottom, _spaced(line)))
     return found
 
 
 # Lines and tables
 
-def _strokes(page) -> Iterator[Box]:
-    """Every straight piece of a line, a box or a shape."""
-    for line in page.lines:
-        yield _SIDES(line)
-    for box in page.rects:
-        x0, top, x1, bottom = _SIDES(box)
-        yield from ((x0, top, x1, top), (x0, bottom, x1, bottom), (x0, top, x0, bottom), (x1, top, x1, bottom))
-    for shape in page.curves:
-        for (xa, ya), (xb, yb) in pairwise(shape["pts"]):
-            yield min(xa, xb), min(ya, yb), max(xa, xb), max(ya, yb)
+def _sides(box: Box) -> list[Box]:
+    x0, top, x1, bottom = box
+    return [(x0, top, x1, top), (x0, bottom, x1, bottom), (x0, top, x0, bottom), (x1, top, x1, bottom)]
+
+
+def _strokes(page) -> tuple[list[Box], list[Box]]:
+    """The straight pieces of all drawn lines, and the boxes that are only filled with a colour.
+
+    A highlight behind a word is such a box, and its edges are no lines of a table. A box as
+    thin as a line is a line.
+    """
+    drawn, filled = [_SIDES(line) for line in page.lines], []
+    for shape in page.rects + page.curves:
+        x0, top, x1, bottom = box = _SIDES(shape)
+        if not shape.get("stroke") and min(x1 - x0, bottom - top) > _NEAR:
+            filled.append(box)
+        elif shape in page.rects:
+            drawn += _sides(box)
+        else:
+            drawn += [(min(xa, xb), min(ya, yb), max(xa, xb), max(ya, yb)) for (xa, ya), (xb, yb) in pairwise(shape["pts"])]
+    return drawn, filled
 
 
 def _joined(pieces: Iterable[tuple[float, float]]) -> list[list[float]]:
@@ -182,10 +202,13 @@ def _wall(lines: Lines, position: float, start: float, end: float) -> bool:
     return any(a <= start + _NEAR and b >= end - _NEAR for a, b in lines[position])
 
 
-def _parts(strokes: Iterable[Box]) -> Iterator[tuple[Lines, Lines]]:
+def _upright(strokes: Iterable[Box]) -> list[tuple[float, float, float]]:
+    return _runs((a, top, bottom) for a, top, b, bottom in strokes if b - a <= 1 and bottom - top > b - a)
+
+
+def _parts(strokes: list[Box]) -> Iterator[tuple[Lines, Lines]]:
     """The upright and the level lines of each drawing on the page whose lines touch."""
-    strokes = list(strokes)
-    upright = _runs((a, top, bottom) for a, top, b, bottom in strokes if b - a <= 1 and bottom - top > b - a)
+    upright = _upright(strokes)
     level = _runs((top, a, b) for a, top, b, bottom in strokes if bottom - top <= 1 and b - a > bottom - top)
     if len(upright) * len(level) > _MOST_CROSSINGS:
         return
@@ -234,39 +257,103 @@ def _grid(upright: Lines, level: Lines, has_text: Callable[[Box], bool]) -> _Gri
     return _Grid(xs, ys, [cells[r * width:(r + 1) * width] for r in range(height)])
 
 
-def _fill(grid: _Grid, letters: list[dict]) -> dict[int, list[dict]]:
-    """Give every letter to the cell it stands in."""
-    inside = defaultdict(list)
+def _strings(letters: list[dict]) -> Iterator[list[dict]]:
+    """Letters as the program wrote them, one text after another."""
+    text: list[dict] = []
     for letter in letters:
+        if text:
+            last, size = text[-1], max(1, letter["size"])
+            level = not letter["turns"] and not last["turns"] and (
+                abs(letter["middle"][1] - last["middle"][1]) < 0.3 * size)
+            if not level or abs(letter["x0"] - last["x1"]) > _TOUCHING * size or letter["text"] == last["text"] == " ":
+                yield text
+                text = []
+        text.append(letter)
+    if text:
+        yield text
+
+
+def _fill(grid: _Grid, letters: list[dict]) -> dict[int, list[dict]]:
+    """Give every letter to the cell it stands in. A text wider than its cell stays whole."""
+    def column(x: float) -> int:
+        return bisect_right(grid.xs, x, 1, len(grid.xs) - 1) - 1
+
+    def cell(letter: dict) -> int:
         x, y = letter["middle"]
-        row, column = (bisect_right(lines, at, 1, len(lines) - 1) - 1 for lines, at in ((grid.ys, y), (grid.xs, x)))
-        inside[grid.cells[row][column]].append(letter)
+        return grid.cells[bisect_right(grid.ys, y, 1, len(grid.ys) - 1) - 1][column(x)]
+    inside, strings = defaultdict(list), list(_strings(letters))
+    begun = {cell(string[0]) for string in strings}
+    for string in strings:
+        first, last = string[0], string[-1]
+        home = cell(first)
+        if home == cell(last):
+            inside[home] += string
+            continue
+        words: list[list[dict]] = [[]]
+        for letter in string:
+            words[-1].append(letter)
+            if letter["text"] == " ":
+                words.append([])
+        words = [word for word in words if word]
+        if any(cell(word[0]) != cell(word[-1 - (word[-1]["text"] == " " and len(word) > 1)]) for word in words):
+            # A line runs through a word. The text belongs where it is fixed: on the left, on the right or in the middle.
+            size = 1.5 * first["size"]
+            if first["x0"] - grid.xs[column(first["middle"][0])] > size:
+                middle = dict(first, middle=((first["x0"] + last["x1"]) / 2, first["middle"][1]))
+                home = cell(last) if grid.xs[column(last["middle"][0]) + 1] - last["x1"] <= size else cell(middle)
+            inside[home] += string
+            continue
+        before = ""
+        for word in words:  # A line runs between two words: more of the same text, or the next column?
+            here, text = cell(word[0]), "".join(letter["text"] for letter in word).strip()
+            if here != home and (here in begun or is_number(before) or is_number(text)):
+                home = here
+            inside[home] += word
+            before = text
     return inside
 
 
-def _unruled(grid: _Grid, lines: dict[int, list[tuple[float, str]]]) -> list[float]:
+def _cuts(grid: _Grid, lines: dict[int, list[_Line]]) -> list[float]:
     """Heights between rows that have no line between them, as in most invoices.
 
-    Two columns with a number on each of three lines at the same heights are rows. Fewer lines
-    can be one cell with two numbers in it.
+    They are parted only when it is certain: a free space runs between the items, or every
+    column has a line at each of the same heights. When lines part several rows that hold more
+    than one number in a cell, they are all the rows there are.
     """
-    heights = []
+    found = []
     for r, row in enumerate(grid.cells):
-        around = {cell for other in (grid.cells[r - 1:r] + grid.cells[r + 1:r + 2]) for cell in other}
-        numbers = [lines[cell] for cell in dict.fromkeys(row) if len(lines.get(cell, ())) > 1
-                   and all(is_number(text) for _, text in lines[cell])]
-        rows = cluster_list([top for column in numbers for top, _ in column], _NEAR)
-        if around.isdisjoint(row) and sum(len(row) > 1 for row in rows) > 2:
-            heights += [min(row) - 1 for row in rows[1:]]
-    return heights
+        around = {cell for other in (grid.cells[max(0, r - 1):r] + grid.cells[r + 1:r + 2]) for cell in other}
+        columns = [lines[cell] for cell in dict.fromkeys(row) if lines.get(cell)]
+        numbers = [column for column in columns if len(column) > 1 and all(is_number(line.text) for line in column)]
+        if around.isdisjoint(row) and len(numbers) > 1:
+            found.append((columns, numbers))
+    if len(found) != 1:
+        return []
+    (columns, numbers), items = found[0], []
+    for line in sorted(chain(*columns)):
+        if items and line.top - max(other.bottom for other in items[-1]) < _FREE * (line.bottom - line.top):
+            items[-1].append(line)
+        else:
+            items.append([line])
+    held = [sum(any(line in item for line in column) for column in numbers) for item in items]
+    counts = any(column[0].text.isdigit() and column[1].text == str(int(column[0].text) + 1) for column in numbers)
+    parted = (sum(n > 1 for n in held) > (1 if counts or len(numbers) > 2 else 2)
+              and all(sum(line in item for line in column) < 2 for column in numbers for item in items))
+    if not parted:
+        items = [list(row) for row in zip(*columns)]
+        if len(items) < 3 or len(set(map(len, columns))) > 1 or any(
+                max(item).top - min(item).top > _NEAR for item in items):
+            return []
+    return [(max(line.bottom for line in above) + min(line.top for line in below)) / 2
+            for above, below in pairwise(items)]
 
 
-def _table(upright: Lines, level: Lines, grid: _Grid, letters: list[dict]) -> TableBlock:
+def _table(upright: Lines, level: Lines, grid: _Grid, letters: list[dict], before: TableBlock | None) -> TableBlock:
     inside = _fill(grid, letters)
     lines = {cell: _lines(own) for cell, own in inside.items()}
-    heights = _unruled(grid, lines)
-    if heights:
-        for height in heights:
+    cuts = _cuts(grid, lines)
+    if cuts:
+        for height in cuts:
             level[height].append((grid.xs[0], grid.xs[-1]))
         grid = _grid(upright, level, lambda side: False) or grid
         inside = _fill(grid, letters)
@@ -274,30 +361,49 @@ def _table(upright: Lines, level: Lines, grid: _Grid, letters: list[dict]) -> Ta
 
     def bold(cell: int) -> bool:
         return all("bold" in letter["fontname"].lower() for letter in inside[cell] if letter["text"].strip())
-    texts = {cell: [text for _, text in own] for cell, own in lines.items()}
+    texts = {cell: [line.text for line in own] for cell, own in lines.items()}
     return make_table(grid.cells, {cell: join_lines(own, list(map(is_point, own))) for cell, own in texts.items()},
                       bold,
                       thin_rows=[i for i, (a, b) in enumerate(pairwise(grid.ys)) if b - a < _THIN],
-                      thin_columns=[i for i, (a, b) in enumerate(pairwise(grid.xs)) if b - a < _THIN])
+                      thin_columns=[i for i, (a, b) in enumerate(pairwise(grid.xs)) if b - a < _THIN], before=before)
 
 
 # Pages
 
-def _has_fields(page) -> bool:
-    """Whether the page has form fields. Their contents are kept apart from the page."""
+def _added(page) -> list[str]:
+    """Notes for what is kept apart from the page: form fields, and what someone put on top of it."""
     try:
-        kinds = [(str(a["data"].get("Subtype")), str(a["data"].get("FT"))) for a in page.annots]
+        kinds = [(str(a["data"].get("Subtype")), str(a["data"].get("FT")), a["width"] * a["height"]) for a in page.annots]
     except Exception:  # A damaged field must not keep the page from opening.
-        return False
-    return any("Widget" in kind and "Sig" not in field for kind, field in kinds)
+        return []
+    fields = any("Widget" in kind and "Sig" not in field for kind, field, _ in kinds)
+    on_top = any(re.search("FreeText|Stamp|Ink|/'Text'", kind) or "Sig" in field and size for kind, field, size in kinds)
+    return ["What is filled in the form fields is not shown."] * fields + [
+        "Stamps, signatures and text added on top of a page are not shown."] * on_top
 
 
-def _page(page) -> tuple[list[TextBlock | TableBlock], bool, list[str]]:
-    """The page's blocks from top to bottom, whether it had readable text, and what is not shown."""
-    letters = [(_turns(letter), letter) for letter in _once(page.chars)]
+class _Page(NamedTuple):
+    """What a page shows, what it does not, and how its last table can go on on the next page."""
+    blocks: list[TextBlock | TableBlock]
+    readable: bool
+    notes: list[str]
+    table: TableBlock | None = None  # The table with the titles.
+    columns: tuple[float, ...] = ()
+    words: frozenset[str] = frozenset()
+
+
+def _plain(line: str) -> str:
+    return re.sub(r"\d+", "#", line)
+
+
+def _page(page, last: _Page) -> _Page:
+    """The page's blocks from top to bottom."""
+    x0, top, x1, bottom = page.cropbox
+    letters = [(_turns(letter), letter) for letter in _once(page.chars)
+               if x0 <= (letter["x0"] + letter["x1"]) / 2 <= x1 and top <= (letter["top"] + letter["bottom"]) / 2 <= bottom]
     text = "".join(letter["text"] for turns, letter in letters if turns is not None)
     if not text.strip() or not _readable(text):
-        return [], False, []
+        return _Page([], False, [])
     slanted = any(turns is None and letter["text"].strip() for turns, letter in letters)
     # Most of the text tells which way up the page is. Its lines turn with it.
     ways = Counter(turns for turns, letter in letters if turns is not None and letter["text"].strip())
@@ -308,47 +414,81 @@ def _page(page) -> tuple[list[TextBlock | TableBlock], bool, list[str]]:
             x0, top, x1, bottom = _turned(_SIDES(letter), main)
             free.append(dict(letter, x0=x0, top=top, x1=x1, bottom=bottom, upright=True, turns=(turns - main) % 4,
                              size=bottom - top, middle=((x0 + x1) / 2, (top + bottom) / 2)))
+    words = _lines(free)
 
-    def within(box: Box) -> list[dict]:
-        x0, top, x1, bottom = box
-        return [n for n in free if x0 <= n["middle"][0] <= x1 and top <= n["middle"][1] <= bottom]
+    def within(letter: dict, box: Box) -> bool:
+        return box[0] <= letter["middle"][0] <= box[2] and box[1] <= letter["middle"][1] <= box[3]
 
     def has_text(box: Box) -> bool:
-        return any(letter["text"].strip() for letter in within(box))
-    found = []
-    drawn = [(part, _grid(*part, has_text)) for part in _parts(_turned(s, main) for s in _strokes(page))]
-    # A table inside a cell of another one comes first and keeps its text.
-    for part, grid in sorted((d for d in drawn if d[1] is not None), key=lambda d: d[1].size):
-        if not has_text(grid.box):
-            continue
-        own = within(grid.box)
-        table = _table(*part, grid, own)
-        if len(table.rows) > 1 and table.width > 1:
-            found.append((grid.ys[0], table))
-            taken = set(map(id, own))
-            free = [letter for letter in free if id(letter) not in taken]
-    found += [(top, TextBlock(line)) for top, line in _lines(free)]
+        return any(letter["text"].strip() and within(letter, box) for letter in free)
+
+    def of_table(box: Box) -> Iterator[dict]:
+        """The letters in a table, with the rest of a text that runs out of its last column."""
+        for string in _strings(free):
+            begins = within(string[0], box)
+            yield from (letter for letter in string if begins or within(letter, box))
+
+    def goes_on(grid: _Grid) -> bool:
+        """The same columns as the last table of the page before, and nothing new above them."""
+        return (len(grid.xs) == len(last.columns) and all(abs(a - b) <= _NEAR for a, b in zip(grid.xs, last.columns))
+                and all(_plain(line.text) in last.words for line in words if line.bottom <= grid.ys[0] + _NEAR))
+    found: list[tuple[_Grid, TableBlock, TableBlock | None]] = []
+
+    def add_tables(strokes: list[Box], sure: bool) -> None:
+        nonlocal free
+        drawings = [(part, grid) for part in _parts(strokes) if (grid := _grid(*part, has_text)) is not None]
+        # A table inside a cell of another one comes first and keeps its text.
+        for part, grid in sorted(drawings, key=lambda drawing: drawing[1].size):
+            if not has_text(grid.box):
+                continue
+            own = list(of_table(grid.box))
+            before = last.table if goes_on(grid) else None
+            table = _table(*part, grid, own, before)
+            full = sum(sum(map(bool, row)) > 1 for row in table.rows)  # Rows with more than one text.
+            if len(table.rows) > 1 and table.width > 1 and (sure or full > 1):
+                found.append((grid, table, before))
+                taken = set(map(id, own))
+                free = [letter for letter in free if id(letter) not in taken]
+    drawn, filled = ([_turned(box, main) for box in kind] for kind in _strokes(page))
+    columns = [x for x, _, _ in _upright(drawn)]
+    # A shaded row or cell ends on the lines of its table. A highlight does not.
+    shaded = [box for box in filled if all(any(abs(x - line) <= _NEAR for line in columns) for x in (box[0], box[2]))]
+    add_tables(drawn + [side for box in shaded for side in _sides(box)], sure=True)
+
+    def outside(box: Box) -> bool:
+        x, y = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+        return not any(x0 <= x <= x1 and top <= y <= bottom for (x0, top, x1, bottom) in (g.box for g, *_ in found))
+    coloured = [box for box in filled if outside(box)]
+    if coloured:  # Some tables have coloured cells and no lines.
+        add_tables([*filter(outside, drawn), *(side for box in coloured for side in _sides(box))], sure=False)
+    shown = [(grid.ys[0], table) for grid, table, _ in found] + [
+        (line.top, TextBlock(line.text)) for line in _lines(free)]
     notes = [note for note, there in (
         ("Pictures are not shown.", any(i["width"] > 10 and i["height"] > 10 for i in page.images)),
-        ("What is filled in the form fields is not shown.", _has_fields(page)),
-        ("Slanted text, such as a watermark, is not shown.", slanted)) if there]
-    return [block for _, block in sorted(found, key=itemgetter(0))], True, notes
+        ("Slanted text, such as a watermark, is not shown.", slanted),
+        ("Some letters cannot be read. They show as codes, such as (cid:40).", "(cid:" in text)) if there]
+    page_end = _Page([block for _, block in sorted(shown, key=itemgetter(0))], True, notes + _added(page))
+    if not found:
+        return page_end
+    grid, table, before = max(found, key=lambda item: item[0].ys[-1])
+    return page_end._replace(table=table if table.titled or before is None else before, columns=tuple(grid.xs),
+                             words=frozenset(_plain(line.text) for line in words))
 
 
 def read_pdf(path) -> tuple[tuple[TextBlock | TableBlock, ...], tuple[str, ...]]:
     """Every page with text, a "Page 2" line between pages, and what is left out."""
-    blocks, notes, empty = [], [], []
+    blocks, notes, empty, last = [], [], [], _Page([], False, [])
     try:
         with pdfplumber.open(path) as pdf:
             if len(pdf.pages) > EXTRACTION_MAX_JOB_PAGES:
                 raise PickError(f"This file has more than {EXTRACTION_MAX_JOB_PAGES} pages.")
             for number, page in enumerate(pdf.pages, 1):
-                shown, readable, left_out = _page(page)
+                last = _page(page, last)
                 if number > 1:
                     blocks.append(TextBlock("", label=f"Page {number}"))
-                blocks += shown
-                notes += left_out
-                if not readable:
+                blocks += last.blocks
+                notes += last.notes
+                if not last.readable:
                     empty.append(number)
                 page.close()
             total = len(pdf.pages)

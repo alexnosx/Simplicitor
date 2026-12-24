@@ -8,7 +8,7 @@ import re
 from typing import Iterable, Sequence
 
 from app.config.defaults import PICK_COLORS
-from picking.models import PickDocument, TableBlock, TextBlock, is_point, join_lines
+from picking.models import PickDocument, TableBlock, TextBlock, is_point, join_lines, same_titles
 from picking.values import MONEY, Value, is_number, read_value
 
 _UNDO_STEPS = 50
@@ -75,12 +75,6 @@ class Tints:
     cells: dict[tuple[int, int, int], int]
     cell_words: dict[tuple[int, int, int], list[tuple[int, int, int]]]
     titles: dict[tuple[int, int], int]
-
-
-def _same(titles: Sequence[str], others: Sequence[str]) -> bool:
-    """Whether two tables have the same titles; spaces, line breaks and capitals do not count."""
-    return len(titles) == len(others) and all(
-        "".join(a.split()).casefold() == "".join(b.split()).casefold() for a, b in zip(titles, others))
 
 
 def suggest_name(before: str) -> str:
@@ -205,7 +199,7 @@ class PickSession:
         if sheet.kind != "table" or not any(sheet.titles):
             return []
         return [(d, b) for d, document in enumerate(self.documents) for b, table in enumerate(document.blocks)
-                if isinstance(table, TableBlock) and table.titled and _same(table.titles, sheet.titles)
+                if isinstance(table, TableBlock) and table.titled and same_titles(table.titles, sheet.titles)
                 and not any(part[:2] == (d, b) for part in sheet.parts)]
 
     def add_same_tables(self) -> None:
@@ -407,7 +401,7 @@ class PickSession:
         sheet = self.sheet
         if sheet.kind == "table" and part not in sheet.parts:
             whole = part == self._whole(self.current, block)
-            if whole and table.titled and _same(table.titles, sheet.titles):
+            if whole and table.titled and same_titles(table.titles, sheet.titles):
                 self._add_rows(part)
             else:
                 sheet = None

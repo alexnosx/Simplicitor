@@ -97,15 +97,22 @@ def join_lines(lines: Sequence[str], points: Sequence[bool]) -> str:
     return text
 
 
+def same_titles(titles: Sequence[str], others: Sequence[str]) -> bool:
+    """Whether two tables have the same titles; spaces, line breaks and capitals do not count."""
+    return len(titles) == len(others) and all(
+        "".join(a.split()).casefold() == "".join(b.split()).casefold() for a, b in zip(titles, others))
+
+
 def make_table(cells: Sequence[Sequence], texts: Mapping, is_bold: Callable, marked: int = 0,
                thin_rows: Collection[int] = (), thin_columns: Collection[int] = (),
-               goes_on: bool = False) -> TableBlock:
+               before: TableBlock | None = None) -> TableBlock:
     """A table from the cell that covers each place; None stands where a row has no cell.
 
     A cell that reaches down is repeated on each row, so that every row is complete. A cell that
     reaches across keeps its text in its first column. texts and is_bold are asked by cell.
-    marked is how many rows the file itself calls titles. goes_on: the table began on the page
-    before, so its first row is a title only when it stands out.
+    marked is how many rows the file itself calls titles. before is the table that goes on here
+    from the page before. Its titles can be repeated; else the first row is one only when it
+    stands out.
     """
     width = max(map(len, cells))
     cells = _without_needless([[*row, *[None] * (width - len(row))] for row in cells], texts, thin_columns)
@@ -116,6 +123,9 @@ def make_table(cells: Sequence[Sequence], texts: Mapping, is_bold: Callable, mar
     rows = tuple(tuple("" if (r, c) in wide else texts.get(cell, "") for c, cell in enumerate(row))
                  for r, row in enumerate(cells))
     table = TableBlock(rows, False, 1, wide)
+    if before is not None and 0 < before.title_rows < len(rows) and all(
+            map(same_titles, rows, before.rows[:before.title_rows])):
+        return replace(table, titled=True, heads=before.title_rows)
 
     def bold(row: int) -> bool:
         marks = [is_bold(cell) for cell in dict.fromkeys(cells[row]) if texts.get(cell)]
@@ -154,7 +164,7 @@ def make_table(cells: Sequence[Sequence], texts: Mapping, is_bold: Callable, mar
             found.append(replace(table, heads=start + 1))
             continue
         titles = replace(table, titled=True, heads=end)
-        titled = proven or not goes_on and looks_titled((titles.titles, *rows[end:]), start in (over, 0))
+        titled = proven or before is None and looks_titled((titles.titles, *rows[end:]), start in (over, 0))
         found.append(replace(titles, titled=titled and sum(map(bool, titles.titles)) > 1))
     return next((option for option in found if option.titled), found[0] if found else table)
 

@@ -12,7 +12,7 @@ from picking import reading
 from picking.models import PickError, TableBlock, TextBlock
 from picking.reading import read_document, read_documents
 from picking.values import read_value
-from tests.picking.pdf_maker import line, table, text, timesheet, write_pdf
+from tests.picking.pdf_maker import box, line, table, text, timesheet, write_pdf
 
 ruled = table  # Where a test has a table of its own.
 
@@ -633,6 +633,113 @@ def test_the_points_of_a_list_in_a_pdf_cell_keep_their_own_lines(tmp_path):
     assert [row[1] for row in found.rows[1:]] == [
         "- Analiza stocurilor din depozit\n- Planul de livrari\n- Instruire",
         "De facut:\n1. Raport lunar\n2. Comenzi", "Program luni - vineri"]
+
+
+PEOPLE = [["Nr.", "Nume", "Functia", "Ore"], ["1", "Exemplu Ana", "Operator", "168"], ["2", "Test Bogdan", "Sofer", "152"],
+          ["3", "Model Dan", "Contabil", "176"]]
+
+
+@pytest.mark.parametrize("boxes", [
+    box(104, 718, 153, 731), box(104, 704, 226, 732), box(104, 718, 140, 731, "1 1 1"),  # words, a whole cell, white
+    box(60, 732, 460, 760, ".85 .9 .95") + box(60, 676, 460, 704, ".85 .9 .95"),  # shaded rows
+    b"".join(box(x + 5, y, x + w - 5, y + 14, ".9 .9 .9") for x, w in ((60, 40), (100, 130), (230, 130), (360, 100))
+             for y in (704, 718)),  # a cell shaded in pieces, one for each line of text
+])
+def test_a_highlight_does_not_change_the_table(tmp_path, boxes):
+    content = boxes + table(60, 760, [40, 130, 130, 100], PEOPLE)
+    found, = _tables(read_document(write_pdf(tmp_path / "mark.pdf", [content])))
+    assert found.rows == tuple(map(tuple, PEOPLE)) and found.titled
+
+
+def test_a_table_of_coloured_cells_is_a_table_and_a_marked_paragraph_is_not(tmp_path):
+    content = b"".join(box(60 + 100 * c, 700 - 24 * r, 158 + 100 * c, 722 - 24 * r, ".9 .9 .95") + text(66 + 100 * c, 708 - 24 * r, v)
+                       for r, row in enumerate([["Nume", "Ore"], ["Ana", "168"], ["Dan", "152"]]) for c, v in enumerate(row))
+    for i, (words, end) in enumerate((("Termenul de plata este de 30 de zile", 230), ("de la primirea facturii,", 170), ("conform anexei", 125))):
+        content += box(60, 500 - 12 * i, end, 512 - 12 * i) + text(60, 503 - 12 * i, words)
+    result = read_document(write_pdf(tmp_path / "colour.pdf", [content + line(60, 400, 300, 400)]))
+    assert [t.rows for t in _tables(result)] == [(("Nume", "Ore"), ("Ana", "168"), ("Dan", "152"))]
+    assert _texts(result) == ["Termenul de plata este de 30 de zile", "de la primirea facturii,", "conform anexei"]
+
+
+def _invoice(tmp_path, items, place, gap=8, pitch=11):
+    """Items without lines between them; numbers at the top, the middle or the bottom of their item."""
+    widths, titles = [40, 200, 70, 90], ["Nr.", "Denumire", "Cantitate", "Valoare"]
+    content, y = table(60, 760, widths, [titles]), 728
+    for number, words, count, value in items:
+        height = pitch * (len(words) - 1)
+        for i, part in enumerate(words):
+            content += text(104, y - 9 - pitch * i, part)
+        at = y - 9 - {"top": 0, "middle": height / 2, "bottom": height}[place]
+        for x, cell in ((64, number), (304, count), (374, value)):
+            content += text(x, at, cell) if cell else b""
+        y -= height + 9 + gap
+    bottom = y - 10
+    for x in (60, 100, 300, 370, 460):
+        content += line(x, 732, x, bottom)
+    content += table(60, bottom, widths, [["", "Total", "", "9.400,00"]])
+    found, = _tables(read_document(write_pdf(tmp_path / "factura.pdf", [content])))
+    return found.rows[1:-1]
+
+
+ITEMS = [("1", ["Servicii de mentenanta", "pentru centrala termica"], "1", "850,00"), ("2", ["Inlocuire vana"], "2", "640,00"),
+         ("3", ["Deplasare la sediu,", "dus si intors,", "cu masina firmei"], "1", "150,00"), ("4", ["Garnituri"], "10", "45,00")]
+
+
+@pytest.mark.parametrize("place", ["top", "middle", "bottom"])
+def test_each_text_stays_beside_its_own_numbers(tmp_path, place):
+    assert _invoice(tmp_path, ITEMS, place) == tuple((n, " ".join(words), c, v) for n, words, c, v in ITEMS)
+
+
+def test_two_items_and_a_heading_between_items(tmp_path):
+    two = [("1", ["Laptop"], "3", "4.500,00"), ("2", ["Mouse"], "125", "45,00")]
+    assert _invoice(tmp_path, two, "top") == (("1", "Laptop", "3", "4.500,00"), ("2", "Mouse", "125", "45,00"))
+    parts = [("1", ["Ciment"], "10", "320,00"), ("", ["Manopera:"], "", ""), ("2", ["Zidarie"], "8", "360,00"), ("3", ["Var"], "1", "9,00")]
+    assert _invoice(tmp_path, parts, "top") == tuple((n, words[0], c, v) for n, words, c, v in parts)
+
+
+def test_items_printed_tightly_stay_whole_when_nothing_parts_them(tmp_path):
+    """The second line can belong to the item above or below. Then nothing is cut, and nothing lands wrong."""
+    items = [("1", ["Servicii", "de montaj"], "1", "850,00"), ("2", ["Vana"], "2", "640,00"), ("3", ["Teava"], "3", "90,00")]
+    assert _invoice(tmp_path, items, "top", gap=2) == (("1\n2\n3", "Servicii de montaj Vana Teava", "1\n2\n3", "850,00\n640,00\n90,00"),)
+    even = [(str(i), [f"Articol {i}"], str(i), f"{i},50") for i in range(1, 5)]
+    assert _invoice(tmp_path, even, "top", gap=2) == tuple((n, words[0], c, v) for n, words, c, v in even)
+
+
+def test_lines_between_people_win_over_three_lines_in_each_day(tmp_path):
+    rows = [["Nume", "Luni", "Marti"], ["Exemplu\nAna-Maria", "8:00\n16:30\n8", "8:00\n16:30\n8"],
+            ["Test Bogdan", "9:00\n17:30\n8", "CO"], ["Model\nCristina-\nAlexandra", "8:00\n12:00\n4", "8:00\n16:30\n8"]]
+    found, = _tables(read_document(write_pdf(tmp_path / "zile.pdf", [table(60, 760, [120, 80, 80], rows, height=45)])))
+    assert [row[0] for row in found.rows] == ["Nume", "Exemplu Ana-Maria", "Test Bogdan", "Model Cristina- Alexandra"]
+
+
+def test_text_wider_than_its_cell_stays_in_it(tmp_path):
+    rows = [["Nr.", "Nume", "Functia", "Ore", "Observatii"], ["1", "Exemplu Alexandru-Constantin", "", "168", ""],
+            ["2", "Test Bogdan", "Lucreaza in tura de noapte", "", "CO"], ["3", "Model Cristina-Alexandrina", "Contabil", "176", ""],
+            ["4", "Fictiv Dan", "Sofer", "152", "Pleaca din firma la sfarsitul lunii"]]
+    result = read_document(write_pdf(tmp_path / "lat.pdf", [table(60, 760, [30, 90, 70, 40, 90], rows)]))
+    assert _tables(result)[0].rows == tuple(map(tuple, rows)) and not _texts(result)
+
+
+def test_a_centred_text_wider_than_its_cell_and_numbers_side_by_side(tmp_path):
+    rows = [["A", "B", "C", "D"], ["", "", "", "1"], ["2", "3", "4", "5"]]
+    content = table(60, 760, [60, 60, 60, 60], rows) + text(108, 721, "Total general luna")  # Its middle is in B.
+    content += text(60 + 4, 640, "8 9 10")
+    found, = _tables(read_document(write_pdf(tmp_path / "centru.pdf", [content])))
+    assert found.rows[1] == ("", "Total general luna", "", "1") and found.rows[2] == ("2", "3", "4", "5")
+
+
+def test_a_table_that_goes_on_has_no_titles_of_its_own(tmp_path):
+    """The second page begins with a person, also in a table with words only."""
+    people = [[f"Exemplu Ana{i}", "Operator", "Iasi"] for i in range(12)]
+    widths, titles = [150, 100, 100], ["Nume", "Functia", "Orasul"]
+    head, foot = text(60, 800, "EXEMPLU SRL, pagina 1"), text(60, 40, "Intocmit: Test Ioana")
+    pages = [head + table(60, 760, widths, [titles, *people[:6]]) + foot, head + table(60, 760, widths, people[6:]) + foot]
+    first, second = _tables(read_document(write_pdf(tmp_path / "lista.pdf", pages)))
+    assert first.titles == tuple(titles) and not second.titled and len(first.rows[1:] + second.rows) == 12
+    pages[1] = head + text(60, 780, "Alta lista") + table(60, 760, widths, [["Firma", "Domeniul", "Judetul"], *people[6:]])
+    assert _tables(read_document(write_pdf(tmp_path / "alta.pdf", pages)))[1].titled
+    pages[1] = head + table(60, 760, widths, [titles, *people[6:]])
+    assert _tables(read_document(write_pdf(tmp_path / "titluri.pdf", pages)))[1].titles == tuple(titles)
 
 
 def test_what_a_pdf_page_shows_apart_from_its_text_is_named(tmp_path):
