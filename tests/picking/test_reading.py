@@ -919,6 +919,16 @@ def test_several_totals_do_not_keep_the_items_in_one_row(tmp_path, totals):
     assert found[:4] == tuple((n, " ".join(words), c, v) for n, words, c, v in ITEMS) and len(found) == 3 + len(totals)
 
 
+def test_a_row_between_two_merged_rows_stays(tmp_path):
+    """It shares its first text with the row above and the others with the row below, so it says something of its own."""
+    rows = [["Sectia", "Nume", "Ore"], ["A", "Ana", "168"], ["", "Dan", "152"], ["B", "", ""], ["C", "Ion", "160"]]
+    content = table(60, 760, [60, 90, 60], rows, merged_down=[(2, 0), (3, 1), (3, 2)])
+    found, = _tables(read_document(write_pdf(tmp_path / "trepte.pdf", [content])))
+    assert found.rows[1:] == (("A", "Ana", "168"), ("A", "Dan", "152"), ("B", "Dan", "152"), ("C", "Ion", "160"))
+    two = table(60, 760, [60, 90, 60], [["A", "Ana", "168"], ["", "", ""]], merged_down=[(1, 1), (1, 2)])
+    assert len(_tables(read_document(write_pdf(tmp_path / "doua.pdf", [two])))[0].rows) == 2
+
+
 @pytest.mark.parametrize("days", ["", "8"])
 def test_a_line_through_the_days_off_does_not_double_a_person(tmp_path, days):
     rows = [["Nr.", "Nume", "1", "2", "3", "4", "Total"], ["1", "Exemplu Ana", "8", "8", "8", "8", "32"],

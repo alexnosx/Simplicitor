@@ -536,9 +536,10 @@ def _table(upright: Lines, level: Lines, grid: _Grid, letters: list[dict], gone:
     texts = {cell: [line.text for line in own] for cell, own in lines.items()}
     left, _, right, _ = grid.box
     struck = [letter["middle"][1] for letter in gone if left < letter["middle"][0] < right]
-    # A line drawn through the days off cuts a person in two rows with the same name and total.
-    halves = {i + d for i, (a, b) in enumerate(pairwise(grid.cells)) for d in (0, 1)
-              if len({cell for cell, below in zip(a, b) if cell == below and texts.get(cell)}) > 1}
+    # A line drawn through the days off cuts a person in two rows. One of them only repeats the other.
+    said = [{cell for cell in row if texts.get(cell)} for row in grid.cells]
+    halves = {i + d for i, pair in enumerate(pairwise(said)) for d in (0, 1)
+              if len(said) > 2 and len(pair[d]) > 1 and pair[d] <= pair[1 - d]}
     return make_table(grid.cells, {cell: join_lines(own, list(map(is_point, own))) for cell, own in texts.items()},
                       bold,
                       thin_rows=[i for i, (a, b) in enumerate(pairwise(grid.ys))
