@@ -1,5 +1,6 @@
 """What a file looks like on the pick screen: text and tables, in document order."""
 from dataclasses import dataclass, replace
+from itertools import pairwise
 from pathlib import Path
 import re
 from typing import Callable, Collection, Mapping, Sequence
@@ -164,12 +165,21 @@ def make_table(cells: Sequence[Sequence], texts: Mapping, is_bold: Callable, mar
         spans = [table.span(row, c) for c, text in enumerate(rows[row]) if text]
         return _informs(rows[row]) or bool(spans) and not has_label(row) and all(
             len({*cells[row + 1][first:last + 1]} - {None}) > 1 for first, last in spans)
+
+    def names_columns(row: int) -> bool:
+        """Whether a row can be the titles: its words stand nowhere below them, and its numbers count on, like days or years."""
+        numbers = [text.strip() for text in rows[row] if is_number(text)]
+        return all(n.isdigit() for n in numbers) and all(int(b) == int(a) + 1 for a, b in pairwise(numbers)) and (
+            len(numbers) != 1 or 1990 <= int(numbers[0]) <= 2100) and not any(
+            text and text == other[c] and not is_number(text) for other in rows[row + 1:] for c, text in enumerate(rows[row]))
     marked, last = marked if marked < len(rows) else 0, min(4, len(rows) - 1)
     # Rows such as the name of the table or "Month: September" can stand above the titles.
     over = next((r for r in range(last) if not is_above(r)), last)
     labels = next((r for r in range(over, last) if not (is_above(r) or has_label(r))), last)
-    strong = next((r for r in range(last) if all(rows[r])), None)  # The first row with a text in every column.
-    if strong is None or not bold(strong) or bold(strong + 1):
+    # Below other rows, the first bold row with a text in every column. A total or a person can be bold as well.
+    strong = next((r for r in range(last) if all(rows[r])), None)
+    if strong is None or not bold(strong) or bold(strong + 1) or not names_columns(strong) or any(
+            bold(r) and sum(map(bool, rows[r])) > 1 and not (is_above(r) or has_label(r)) for r in range(strong)):
         strong = over
     found = []
     for start in dict.fromkeys((strong, over, labels, 0)):

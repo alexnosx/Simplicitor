@@ -145,14 +145,32 @@ def _strokes(page) -> tuple[list[Box], list[Box]]:
     """The straight pieces of all drawn lines, and the boxes that are only filled with a colour.
 
     A highlight behind a word is such a box, and its edges are no lines of a table. A box as
-    thin as a line is a line.
+    thin as a line is a line, and so is a thicker one without any text, such as a thick border.
     """
-    drawn, filled = [_SIDES(line) for line in page.lines], []
+    drawn, filled = [], []
+
+    def add(x0: float, top: float, x1: float, bottom: float) -> None:
+        """A thick line or a filled box."""
+        thin, long = sorted((x1 - x0, bottom - top))
+        if thin <= 8 and long > 10 * thin and not any(
+                x0 <= (c["x0"] + c["x1"]) / 2 <= x1 and top <= (c["top"] + c["bottom"]) / 2 <= bottom for c in page.chars):
+            x, y = (x0 + x1) / 2, (top + bottom) / 2
+            drawn.append((x0, y, x1, y) if x1 - x0 > bottom - top else (x, top, x, bottom))
+        else:
+            filled.append((x0, top, x1, bottom))
+    for shape in page.lines:
+        x0, top, x1, bottom = _SIDES(shape)
+        half = (shape.get("linewidth") or 0) / 2
+        if 2 * half > _NEAR and min(x1 - x0, bottom - top) <= 1:
+            level = x1 - x0 > bottom - top
+            add(x0 - half * (not level), top - half * level, x1 + half * (not level), bottom + half * level)
+        else:
+            drawn.append((x0, top, x1, bottom))
     for shapes, straight in ((page.rects, True), (page.curves, False)):
         for shape in shapes:
             x0, top, x1, bottom = box = _SIDES(shape)
             if not shape.get("stroke") and min(x1 - x0, bottom - top) > _NEAR:
-                filled.append(box)
+                add(*box)
             elif straight:
                 drawn += _sides(box)
             else:
@@ -165,9 +183,10 @@ def _struck(letters: list[dict], drawn: list[Box]) -> tuple[set[int], set[int]]:
     """The letters that are struck through, by id, and the lines that do it, by their place in drawn.
 
     Such a line runs through letters, from the first to the last of them. A line of a table or a
-    drawing goes on where no letters stand, and a name typed over the line of a form goes on
-    where the line has ended.
+    drawing goes on where no letters stand, a name typed over the line of a form goes on where the
+    line has ended, and the side of a box meets other lines at both ends.
     """
+    walls = [box for box in drawn if box[2] - box[0] <= 1]
     level, struck, lines = defaultdict(list), set(), set()
     for i, (x0, top, x1, bottom) in enumerate(drawn):
         if bottom - top <= 1 and x1 - x0 > bottom - top:
@@ -190,7 +209,9 @@ def _struck(letters: list[dict], drawn: list[Box]) -> tuple[set[int], set[int]]:
             sides = ((left - start, left - max((n["x1"] for n in near[:inside[0]] if n["text"].strip()), default=left - size)),
                      (end - right, min((n["x0"] for n in near[inside[-1] + 1:] if n["text"].strip()), default=right + size) - right))
             if all(abs(rest) <= 0.06 * size if gap < _TOUCHING * size else -0.15 * size <= rest <= 0.7 * size
-                   for rest, gap in sides) and all(b["x0"] - a["x1"] <= 1.5 * size for a, b in pairwise(under)):
+                   for rest, gap in sides) and all(b["x0"] - a["x1"] <= 1.5 * size for a, b in pairwise(under)) and not all(
+                    any(abs(x - side) <= 1 and a <= y + 1 and b >= y - 1 and b - a > _NEAR for x, a, _, b in walls)
+                    for side in (start, end)):
                 struck |= set(map(id, under))
                 lines |= {i for x0, x1, i in pieces if start <= x0 and x1 <= end}
     return struck, lines
@@ -452,12 +473,17 @@ def _fill(grid: _Grid, letters: list[dict]) -> dict[int, list[dict]]:
     return inside
 
 
+def _counts(texts: list[str]) -> bool:
+    return all(text.isdigit() for text in texts) and all(int(b) == int(a) + 1 for a, b in pairwise(texts))
+
+
 def _cuts(grid: _Grid, lines: dict[int, list[_Line]]) -> list[float]:
     """Heights between rows that have no line between them, as in most invoices.
 
     They are parted only when it is certain: a free space runs between the items, or every
     column has a line at each of the same heights. When lines part several rows that hold more
-    than one number in a cell, they are all the rows there are.
+    than one number in a cell, they are all the rows there are, unless the first column counts
+    the items, 1, 2, 3, as above the totals of an invoice.
     """
     found = []
     for r, row in enumerate(grid.cells):
@@ -466,6 +492,9 @@ def _cuts(grid: _Grid, lines: dict[int, list[_Line]]) -> list[float]:
         numbers = [column for column in columns if len(column) > 1 and all(is_number(line.text) for line in column)]
         if around.isdisjoint(row) and len(numbers) > 1:
             found.append((columns, numbers))
+    if len(found) > 1:
+        found = [(columns, numbers) for columns, numbers in found if len(columns[0]) > 1 and _counts([
+            line.text.strip(" .)") for line in columns[0]])]
     if len(found) != 1:
         return []
     (columns, numbers), items = found[0], []
@@ -505,10 +534,13 @@ def _table(upright: Lines, level: Lines, grid: _Grid, letters: list[dict], befor
     texts = {cell: [line.text for line in own] for cell, own in lines.items()}
     left, _, right, _ = grid.box
     struck = [letter["middle"][1] for letter in gone if left < letter["middle"][0] < right]
+    # A line drawn through the days off cuts a person in two rows with the same name and total.
+    halves = {i + d for i, (a, b) in enumerate(pairwise(grid.cells)) for d in (0, 1)
+              if len({cell for cell, below in zip(a, b) if cell == below and texts.get(cell)}) > 1}
     return make_table(grid.cells, {cell: join_lines(own, list(map(is_point, own))) for cell, own in texts.items()},
                       bold,
                       thin_rows=[i for i, (a, b) in enumerate(pairwise(grid.ys))
-                                 if b - a < _THIN or any(a < y < b for y in struck)],
+                                 if b - a < _THIN or i in halves or any(a < y < b for y in struck)],
                       thin_columns=[i for i, (a, b) in enumerate(pairwise(grid.xs)) if b - a < _THIN], before=before)
 
 
@@ -547,9 +579,21 @@ def _plain(line: str) -> str:
     return "" if re.fullmatch(r"\W*(?:(?:page|pagina|pag|p)\b\.?)?\W*#(?:\s*(?:/|of|din)\s*#)?\W*", line, re.IGNORECASE) else line
 
 
+def _seen(page) -> Box:
+    """What a viewer shows of the page. The library turns the page, but not this part of it."""
+    turn = (page.rotation or 0) % 360
+    if not turn:
+        return page.cropbox
+    x0, y0, x1, y1 = page.page_obj.cropbox  # As stored: from the lower left corner, before it is turned.
+    left, low, right, high = page.page_obj.mediabox
+    a, b, c, d, wide, tall = x0 - left, y0 - low, x1 - left, y1 - low, right - left, high - low
+    box = {90: (b, a, d, c), 180: (wide - c, b, wide - a, d), 270: (tall - d, wide - c, tall - b, wide - a)}[turn]
+    return box[0] + page.mediabox[0], box[1] + page.mediabox[1], box[2] + page.mediabox[0], box[3] + page.mediabox[1]
+
+
 def _page(page, last: _Page, start: int = 0) -> _Page:
     """The page's blocks from top to bottom. start is the number of the first one in the file."""
-    seen = page.cropbox  # What a viewer shows of the page.
+    seen = _seen(page)
     letters = [(_turns(letter), letter) for letter in page.chars
                if seen[0] <= (letter["x0"] + letter["x1"]) / 2 <= seen[2]
                and seen[1] <= (letter["top"] + letter["bottom"]) / 2 <= seen[3]]

@@ -529,6 +529,38 @@ def test_information_above_a_table_of_words(tmp_path):
     assert second.titles == ("Nume", "Functia", "Locul: orasul") and second.title_rows == 1
 
 
+BUDGET = [["", "Ianuarie", "Februarie"], ["Venituri totale", "120.000", "135.000"], ["din vanzari", "90.000", "100.000"],
+          ["din servicii", "30.000", "35.000"]]
+
+
+@pytest.mark.parametrize("rows,bold", [
+    (BUDGET, (0, 1)), (BUDGET, (1,)),
+    ([["Nr.", "Nume", "", "Ore"], ["1", "Exemplu Ana", "Director", "168"], ["2", "Test Bogdan", "Sofer", "152"], ["3", "Model Dan", "Contabil", "176"]], (0, 1)),
+    ([["Nume", "", "Ore"], ["Exemplu Ana", "Director", "168"], ["Test Bogdan", "Sofer", "152"], ["Model Dan", "Contabil", "176"]], (1,)),
+    ([["Produs", "", "Pret"], ["Ciment", "nou", "32,50"], ["Nisip", "", "80,00"], ["Var", "", "45,90"]], (0, 1)),
+    ([["Nume", "", "Orasul"], ["Exemplu Ana", "Director", "Iasi"], ["Test Bogdan", "Sofer", "Iasi"], ["Model Dan", "Sofer", "Cluj"]], (1,)),
+])
+def test_a_bold_line_below_the_titles_stays_a_row(tmp_path, rows, bold):
+    """A total, the manager or an offer in bold. The titles above have an empty place."""
+    document = Document()
+    drawn = _table(document, rows)
+    for row in bold:
+        for cell in drawn.rows[row].cells:
+            for run in cell.paragraphs[0].runs:
+                run.bold = True
+    found, = _tables(read_document(_save(document, tmp_path)))
+    assert found.titled and found.title_rows == 1 and found.titles == tuple(rows[0])
+
+
+def test_a_bold_person_in_a_table_without_titles_stays_a_row(tmp_path):
+    document = Document()
+    rows = [["1", "Exemplu Ana", "", "168"], ["2", "Test Bogdan", "", "152"], ["3", "Model Dan", "Contabil", "176"], ["4", "Fictiv Irina", "Sofer", "160"]]
+    for cell in _table(document, rows).rows[2].cells:
+        cell.paragraphs[0].runs[0].bold = True
+    found, = _tables(read_document(_save(document, tmp_path)))
+    assert not found.titled
+
+
 def test_a_title_row_with_an_empty_corner_stays_the_title_row(tmp_path):
     document = Document()
     _table(document, [["", "Ianuarie", "Februarie"], ["Ana", "100", "200"], ["Dan", "110", "210"]])
@@ -747,6 +779,23 @@ def test_struck_text_in_a_pdf_is_left_out(tmp_path):
     assert _texts(result) == ["Oferta noua", "Total 5 lei", "Cota 4850"] and result.notes == (STRUCK,)
 
 
+@pytest.mark.parametrize("thick", [2, 4.5, 6])
+def test_a_thick_line_below_the_titles_is_a_line(tmp_path, thick):
+    """Word prints thick borders as filled boxes. A highlight looks the same, but has text in it."""
+    rows = [["Nr.", "Nume", "Ore"], ["1", "Exemplu Ana", "168"], ["2", "Test Bogdan", "152"]]
+    content = table(60, 760, [40, 110, 60], rows, merged_down=[(1, 0), (1, 1), (1, 2)], sides=False)
+    for x1, y1, x2, y2 in ((60, 732, 270, 732), (60, 676, 60, 760), (270, 676, 270, 760)):
+        content += box(x1 - thick / 2, y1 - thick / 2, x2 + thick / 2, y2 + thick / 2, "0 0 0")
+    assert _tables(read_document(write_pdf(tmp_path / "gros.pdf", [content])))[0].rows == tuple(map(tuple, rows))
+
+
+def test_a_marker_and_a_cross_in_a_box_strike_nothing(tmp_path):
+    marker = b"q 1 1 0 RG 12 w 60 703 m %.2f 703 l S Q\n" % (60 + width("Exemplu Ana")) + text(60, 700, "Exemplu Ana lucreaza")
+    cross = b"0.7 w 60 660 8 8 re S\n" + text(61, 657.5, "X") + text(80, 657.5, "Da")
+    result = read_document(write_pdf(tmp_path / "marcat.pdf", [marker + cross]))
+    assert _texts(result) == ["Exemplu Ana lucreaza", "X\tDa"] and result.notes == ()
+
+
 def test_a_name_typed_over_the_line_of_a_form_stays(tmp_path):
     """The text goes on beyond the line. A strike ends exactly where its letters end, also inside a word."""
     content = text(60, 520, "Exemplu Ana-Maria Popescu") + line(63.5, 522.7, 150, 522.7)
@@ -825,7 +874,7 @@ def test_a_table_of_coloured_cells_is_a_table_and_a_marked_paragraph_is_not(tmp_
     assert _texts(result) == ["Termenul de plata este de 30 de zile", "de la primirea facturii,", "conform anexei"]
 
 
-def _invoice(tmp_path, items, place, gap=8, pitch=11):
+def _invoice(tmp_path, items, place, gap=8, pitch=11, totals=(("", "Total", "", "9.400,00"),)):
     """Items without lines between them; numbers at the top, the middle or the bottom of their item."""
     widths, titles = [40, 200, 70, 90], ["Nr.", "Denumire", "Cantitate", "Valoare"]
     content, y = table(60, 760, widths, [titles]), 728
@@ -840,7 +889,7 @@ def _invoice(tmp_path, items, place, gap=8, pitch=11):
     bottom = y - 10
     for x in (60, 100, 300, 370, 460):
         content += line(x, 732, x, bottom)
-    content += table(60, bottom, widths, [["", "Total", "", "9.400,00"]])
+    content += table(60, bottom, widths, totals, height=42)
     found, = _tables(read_document(write_pdf(tmp_path / "factura.pdf", [content])))
     return found.rows[1:-1]
 
@@ -859,6 +908,23 @@ def test_two_items_and_a_heading_between_items(tmp_path):
     assert _invoice(tmp_path, two, "top") == (("1", "Laptop", "3", "4.500,00"), ("2", "Mouse", "125", "45,00"))
     parts = [("1", ["Ciment"], "10", "320,00"), ("", ["Manopera:"], "", ""), ("2", ["Zidarie"], "8", "360,00"), ("3", ["Var"], "1", "9,00")]
     assert _invoice(tmp_path, parts, "top") == tuple((n, words[0], c, v) for n, words, c, v in parts)
+
+
+@pytest.mark.parametrize("totals", [
+    [["", "Subtotal\nReducere\nTotal", "14\n0\n14", "1.685,00\n-85,00\n1.600,00"]],
+    [["", "Total\nTotal de plata", "14\n14", "1.685,00\n2.005,15"]],
+    [["", "Total", "14", "1.685,00"], ["", "TVA 19%\nTVA 9%", "12\n2", "1.600,00\n85,00"]]])
+def test_several_totals_do_not_keep_the_items_in_one_row(tmp_path, totals):
+    found = _invoice(tmp_path, ITEMS, "top", totals=totals)
+    assert found[:4] == tuple((n, " ".join(words), c, v) for n, words, c, v in ITEMS) and len(found) == 3 + len(totals)
+
+
+@pytest.mark.parametrize("days", ["", "8"])
+def test_a_line_through_the_days_off_does_not_double_a_person(tmp_path, days):
+    rows = [["Nr.", "Nume", "1", "2", "3", "4", "Total"], ["1", "Exemplu Ana", "8", "8", "8", "8", "32"],
+            ["2", "Test Bogdan", "8", days, days, "8", "16"], ["3", "Model Dan", "8", "8", "8", "8", "32"]]
+    content = table(60, 760, [30, 110, 30, 30, 30, 30, 50], rows) + line(231, 760 - 2.5 * 28, 289, 760 - 2.5 * 28)
+    assert _tables(read_document(write_pdf(tmp_path / "linie.pdf", [content])))[0].rows == tuple(map(tuple, rows))
 
 
 def test_items_printed_tightly_stay_whole_when_nothing_parts_them(tmp_path):
@@ -1205,13 +1271,21 @@ def test_a_header_that_is_switched_off_is_not_shown(tmp_path):
     assert _texts(read_document(_save(document, tmp_path))) == ["Antet curent", "Antet vechi", "Antet par", "Text"]
 
 
-def test_text_outside_the_visible_part_of_a_page_is_left_out(tmp_path):
+@pytest.mark.parametrize("origin", [(0, 0), (100, -50)])
+@pytest.mark.parametrize("turn", [0, 90, 180, 270])
+def test_text_outside_the_visible_part_of_a_page_is_left_out(tmp_path, turn, origin):
     from pypdf.generic import RectangleObject
+    x, y = origin
 
     def crop(writer):
-        writer.pages[0].cropbox = RectangleObject((40, 400, 555, 600))
-    content = text(60, 800, "Salariul vechi 5.000 lei") + text(60, 500, "Salariul de baza 7.850 lei")
-    assert _texts(read_document(write_pdf(tmp_path / "crop.pdf", [content], change=crop))) == ["Salariul de baza 7.850 lei"]
+        page = writer.pages[0]
+        page.mediabox = RectangleObject((x, y, x + 595, y + 842))
+        page.cropbox = RectangleObject((x + 40, y + 480, x + 400, y + 640))
+        page.rotate(turn)
+    content = b"".join(text(x + 60, y + at, words) for at, words in (
+        (800, "Salariul vechi 5.000 lei"), (600, "Salariul de baza 7.850 lei"), (500, "Exemplu Ana"), (300, "Ascuns")))
+    result = read_document(write_pdf(tmp_path / "crop.pdf", [content], change=crop))
+    assert _texts(result) == ["Salariul de baza 7.850 lei", "Exemplu Ana"]
 
 
 def test_ticks_and_check_boxes_in_word_are_named(tmp_path):
