@@ -4,7 +4,7 @@ The library gives the letters and the lines of a page. The tables are put togeth
 search leaves out rows without a word when two lines differ by a rounding error. Here every
 letter inside a table belongs to one of its cells.
 """
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
 from itertools import pairwise
 from operator import itemgetter
@@ -15,7 +15,7 @@ import pdfplumber
 from pdfplumber.utils import cluster_list, cluster_objects, extract_words
 
 from app.config.defaults import EXTRACTION_MAX_JOB_PAGES
-from picking.models import PickError, TableBlock, TextBlock, is_point, join_lines, make_table
+from picking.models import RAISED, PickError, TableBlock, TextBlock, is_point, join_lines, make_table
 from picking.values import is_number
 
 Box = tuple[float, float, float, float]  # x0, top, x1, bottom, in points
@@ -68,6 +68,23 @@ def _once(letters: Iterable[dict]) -> Iterator[dict]:
         yield letter
 
 
+def _raised(letters: list[dict]) -> list[dict]:
+    """Letters with small digits above the end of a word as the signs for raised digits."""
+    by_end = sorted(letters, key=itemgetter("x1"))
+    ends, raised = [letter["x1"] for letter in by_end], {}
+    largest = max(letter["size"] for letter in letters)
+    for digit in sorted(letters, key=itemgetter("x0")):
+        size = digit["size"]
+        if size > 0.8 * largest or digit["text"] not in "0123456789":
+            continue
+        near = by_end[bisect_left(ends, digit["x0"] - size / 2):bisect_right(ends, digit["x0"] + size / 2)]
+        if any(size <= 0.8 * n["size"] and n["top"] - size / 2 <= digit["top"] and n["text"].strip()
+               and digit["bottom"] < n["bottom"] - 0.15 * n["size"] and digit["bottom"] > n["top"]
+               or id(n) in raised and abs(n["top"] - digit["top"]) < size / 4 for n in near if n is not digit):
+            raised[id(digit)] = dict(digit, text=digit["text"].translate(RAISED))
+    return [raised.get(id(letter), letter) for letter in letters] if raised else letters
+
+
 def _spaced(words: list[dict]) -> str:
     """The words of one line, with a tab where the page leaves a wide gap."""
     text = words[0]["text"]
@@ -89,7 +106,7 @@ def _lines(letters: list[dict]) -> list[tuple[float, str]]:
             boxes = [_turned(_SIDES(letter), turns) for letter in own]
             own = [dict(letter, x0=a, top=b, x1=c, bottom=d, size=d - b)
                    for letter, (a, b, c, d) in zip(own, boxes)]
-        for line in cluster_objects(extract_words(own, x_tolerance_ratio=_GAP), itemgetter("top"), _NEAR):
+        for line in cluster_objects(extract_words(_raised(own), x_tolerance_ratio=_GAP), itemgetter("top"), _NEAR):
             found.append((top if turns else line[0]["top"], _spaced(line)))
     return found
 

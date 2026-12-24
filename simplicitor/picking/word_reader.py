@@ -13,7 +13,7 @@ from docx.text.paragraph import Paragraph
 from docx.text.run import Run
 
 from editing.reading_view import Span, effective, heading_level, is_list_item, run_defaults
-from picking.models import PickError, TableBlock, TextBlock, make_table
+from picking.models import LOWERED, RAISED, PickError, TableBlock, TextBlock, make_table
 
 _MC = "{http://schemas.openxmlformats.org/markup-compatibility/2006}"
 _A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
@@ -60,6 +60,23 @@ def _first(element, *tags: str):
     for tag in tags:
         element = element.find(qn("w:" + tag)) if element is not None else None
     return element
+
+
+def _on(run, tag: str) -> bool:
+    """Whether a property of the run itself is switched on."""
+    found = _first(run, "rPr", tag)
+    return found is not None and found.get(qn("w:val")) not in ("0", "false", "off")
+
+
+def _text(run) -> str:
+    """The text of a run as a reader takes it: no hidden text, and raised digits stay apart."""
+    if _on(run, "vanish"):
+        return ""
+    place, text = _first(run, "rPr", "vertAlign"), run.text
+    if place is not None and place.get(qn("w:val")) != "baseline":
+        text = text.translate(RAISED if place.get(qn("w:val")) == "superscript" else LOWERED)
+    # An old price struck through before the new one must not grow together with it.
+    return text + "\t" if text and (_on(run, "strike") or _on(run, "dstrike")) else text
 
 
 def _rows(table) -> Iterator:
@@ -120,8 +137,8 @@ class _Reader:
         return found[0], found[1]
 
     def _paragraph(self, element, parent, label: str) -> Iterator[TextBlock | TableBlock]:
-        spans = tuple(Span(run.text, *self._bold_italic(run, element, parent))
-                      for run in _inside(element, qn("w:r")) if run.text)
+        spans = tuple(Span(text, *self._bold_italic(run, element, parent))
+                      for run in _inside(element, qn("w:r")) if (text := _text(run)))
         text = "".join(span.text for span in spans)
         if text.strip():
             heading, listed = self._style(element, parent)
@@ -133,7 +150,7 @@ class _Reader:
         """The text of a cell, a header or a note; a nested table gives one line per row."""
         for child in container:
             if child.tag == qn("w:p"):
-                text = "".join(run.text for run in _inside(child, qn("w:r")))
+                text = "".join(map(_text, _inside(child, qn("w:r"))))
                 if text.strip():
                     yield text
                 for box in _boxes(child):

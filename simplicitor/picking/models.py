@@ -75,6 +75,11 @@ class PickDocument:
         return self.path.name
 
 
+# 168 with a raised mark 1 must not read 1681.
+RAISED, LOWERED = (str.maketrans("0123456789", signs) for signs in (
+    "\u2070\u00b9\u00b2\u00b3\u2074\u2075\u2076\u2077\u2078\u2079", "".join(chr(0x2080 + i) for i in range(10))))
+
+
 def is_point(line: str) -> bool:
     """Whether a line begins like a point of a list."""
     return _POINT.match(line) is not None

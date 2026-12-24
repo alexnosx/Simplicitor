@@ -14,6 +14,8 @@ from picking.reading import read_document, read_documents
 from picking.values import read_value
 from tests.picking.pdf_maker import line, table, text, timesheet, write_pdf
 
+ruled = table  # Where a test has a table of its own.
+
 W = nsdecls("w")
 WPS = ('xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" '
        'xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" '
@@ -493,6 +495,45 @@ def test_two_numbers_apart_never_become_one(tmp_path):
     found = [row[1] for row in _tables(result)[0].rows[1:]]
     assert found == ["2\n150,50", "5\t150,00", "12 345,50"] and _texts(result) == ["Gresie 3\t150,00"]
     assert [read_value(cell, result.separators).kind for cell in found] == ["text", "text", "number"]
+
+
+def test_a_raised_mark_does_not_join_its_number(tmp_path):
+    document = Document()
+    table = _table(document, [["Nume", "Ore"], ["Ana", "168"], ["Dan", "49"], ["Total", "120 m"]])
+    for row, mark in ((1, "1"), (2, "99"), (3, "2")):
+        table.cell(row, 1).paragraphs[0].add_run(mark).font.superscript = True
+    formula = document.add_paragraph("CO")
+    formula.add_run("2").font.subscript = True
+    word = read_document(_save(document, tmp_path))
+    assert [row[1] for row in _tables(word)[0].rows] == ["Ore", "168\u00b9", "49\u2079\u2079", "120 m\u00b2"]
+    assert _texts(word) == ["CO\u2082"]
+    rows = [["Nume", "Ore"], ["Ana", ""], ["Dan", "152"], ["Total", ""]]
+    path = write_pdf(tmp_path / "mark.pdf", [
+        ruled(60, 760, [110, 90], rows) + text(174, 720, "168", size=11) + text(192.4, 724, "12", size=7)
+        + text(174, 664, "234,50", size=11) + text(207.8, 667.6, "1", size=7) + text(60, 600, "Litera mica 2026", size=7)
+        + text(60, 580, "Pret 100 lei", size=11)])
+    pdf = read_document(path)
+    assert [row[1] for row in _tables(pdf)[0].rows] == ["Ore", "168\u00b9\u00b2", "152", "234,50\u00b9"]
+    assert _texts(pdf) == ["Litera mica 2026", "Pret 100 lei"]
+    assert [read_value(row[1], pdf.separators).kind for row in _tables(pdf)[0].rows[1:]] == ["text", "number", "text"]
+
+
+def test_hidden_and_struck_text_in_word(tmp_path):
+    document = Document()
+    price = document.add_paragraph("Preț: ")
+    price.add_run("450").font.strike = True
+    price.add_run("390 lei")
+    table = _table(document, [["Produs", "Preț"], ["Masă", ""], ["Scaun", "85 lei"]])
+    cell = table.cell(1, 1).paragraphs[0]
+    cell.add_run("450").font.strike = True
+    cell.add_run(" 390 lei")
+    secret = document.add_paragraph("Salariu: ")
+    secret.add_run("5000").font.hidden = True
+    secret.add_run("7850")
+    result = read_document(_save(document, tmp_path))
+    assert _texts(result)[1] == "Salariu: 7850"
+    assert read_value(_tables(result)[0].rows[1][1], result.separators).kind == "text"
+    assert read_value(_texts(result)[0][6:], result.separators).kind == "text"
 
 
 def test_a_table_open_on_its_sides_keeps_its_outer_columns(tmp_path):
