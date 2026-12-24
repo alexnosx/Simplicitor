@@ -610,8 +610,16 @@ class PickPage(QAbstractScrollArea):
         elif not outside:
             self._scroll_timer.stop()
 
+    def _nearest_cell(self, port: QPoint) -> QPoint:
+        """The point, or the nearest one inside the table where the drag began."""
+        block, across, down = self._lines[self._press.line][0], self.horizontalScrollBar(), self.verticalScrollBar()
+        lefts, last = self._columns[block], self._line_of(block, len(self._block(block).rows) - 1)
+        x = min(max(port.x() + across.value(), lefts[0] + 1), lefts[-1] - 1)
+        y = min(max(port.y() + down.value(), self._tops[self._line_of(block, 0)] + 1), self._tops[last + 1] - 2)
+        return QPoint(x - across.value(), y - down.value())
+
     def _extend(self) -> None:
-        hit = self._hit(self._mouse)
+        hit = self._hit(self._nearest_cell(self._mouse) if self._press.zone == "cell" else self._mouse)
         if hit is not None and hit.zone in ("text", "cell") and hit != self._drag:
             self._drag = hit
             self.viewport().update()

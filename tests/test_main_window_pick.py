@@ -145,6 +145,30 @@ def test_closing_while_reading_cancels_it(window, qtbot, word, monkeypatch):
     assert window._pick_thread is None
 
 
+@pytest.mark.parametrize("leave", [True, False])
+def test_closing_while_a_second_file_is_read_asks_about_the_picks(window, qtbot, word, monkeypatch, leave):
+    _open(window, qtbot, word)
+    _pick(window)
+    release, real, asked = Event(), pick_worker.read_documents, []
+
+    def slow(*args, **kwargs):
+        release.wait(10)
+        return real(*args, **kwargs)
+    monkeypatch.setattr(pick_worker, "read_documents", slow)
+    answer = QDialog.DialogCode.Accepted if leave else QDialog.DialogCode.Rejected
+    monkeypatch.setattr(QDialog, "exec", lambda dialog: asked.append(dialog.windowTitle()) or answer)
+    window._pick_page.add_files((word,))
+    window.show()
+    window.close()
+    release.set()
+    _idle(window, qtbot)
+    assert asked == ["Leave without saving"]
+    if leave:
+        qtbot.waitUntil(lambda: not window.isVisible(), timeout=10000)
+    else:
+        assert window.isVisible() and window._pick_page._session.cell(0, 0).text == "Exemplu Ana"
+
+
 def test_closing_while_saving_finishes_the_file(window, qtbot, word, tmp_path, monkeypatch):
     _open(window, qtbot, word)
     _pick(window)

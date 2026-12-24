@@ -178,6 +178,18 @@ def test_a_title_over_several_columns_has_its_tick_when_all_are_taken(merged):
     assert plus not in row()
 
 
+@pytest.mark.parametrize("below,right", [(6, 0), (30, 0), (200, 0), (0, 400), (30, 400)])
+def test_a_drag_that_ends_beside_the_table_takes_the_cells_it_passed(page, below, right):
+    end = page.cell_point(2, 3, 2)
+    drag(page, page.cell_point(2, 1, 1), QPoint(end.x() + right, end.y() + (14 + below if below else 0)))
+    assert page.log == [("cells", 2, 1, 1, 3, 3 if right else 2)]
+
+
+def test_a_drag_that_ends_above_the_table_reaches_its_first_row(page):
+    drag(page, page.cell_point(2, 3, 2), QPoint(page.cell_point(2, 3, 1).x(), 3))
+    assert page.log == [("cells", 2, 0, 1, 3, 2)]
+
+
 def test_a_double_click_on_a_cell_takes_it_once(page):
     port, point = page.viewport(), page.cell_point(2, 2, 1)
     QTest.mousePress(port, LEFT, pos=point)

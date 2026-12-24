@@ -417,7 +417,7 @@ class PickScreen(QWidget):
     def _show_hint(self) -> None:
         step = guidance(self._session)
         self._hint.setText(step.html)
-        self._hint_btn.setText(step.label)
+        self._hint_btn.setText(step.label.replace("&", "&&"))
         self._hint_btn.setVisible(bool(step.action))
 
     @staticmethod

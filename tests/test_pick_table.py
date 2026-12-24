@@ -58,7 +58,7 @@ def test_a_taken_table(table, session):
     assert text(table, 1, 2, Qt.ItemDataRole.TextAlignmentRole) & Qt.AlignmentFlag.AlignRight
     assert not text(table, 1, 1, Qt.ItemDataRole.TextAlignmentRole) & Qt.AlignmentFlag.AlignRight
     assert "lands here" not in [text(table, r, c) for r in range(12) for c in range(4)]
-    assert text(table, 1, 1, Qt.ItemDataRole.ToolTipRole) == "In the document: Exemplu Ana-Maria"
+    assert "In the document: Exemplu Ana-Maria" in text(table, 1, 1, Qt.ItemDataRole.ToolTipRole)
 
 
 def test_the_green_cell_moves_with_the_picks(table, session):
@@ -75,7 +75,20 @@ def test_the_document_text_is_in_the_tooltip(table, session):
     session.open_document(1)
     session.pick_words(Source(1, 1, 9, 18))
     table.show_sheet(session)
-    assert text(table, 1, 0) == "7850" and text(table, 1, 0, Qt.ItemDataRole.ToolTipRole) == "In the document: 7.850 lei"
+    assert text(table, 1, 0) == "7850" and "In the document: 7.850 lei" in text(table, 1, 0, Qt.ItemDataRole.ToolTipRole)
+
+
+def test_html_in_a_document_is_shown_and_never_carried_out(qtbot):
+    """Qt loads the picture that such a text names, also from another computer."""
+    code = '<img src="file://server/share/x.png">'
+    session = PickSession()
+    session.add_documents([PickDocument(Path("a.docx"), (TableBlock(((code, "Ore"), (code, "168"))),), (".", ","))])
+    session.take_table(0)
+    table = PickTable()
+    qtbot.addWidget(table)
+    table.show_sheet(session)
+    tips = [text(table, 1, 0, Qt.ItemDataRole.ToolTipRole), *(e.toolTip() for e in table.findChildren(QLineEdit))]
+    assert len(tips) >= 2 and all("<img" not in tip for tip in tips) and all("&lt;img" in tip for tip in tips[:2])
 
 
 def test_clicks_and_crosses(table, session, qtbot):

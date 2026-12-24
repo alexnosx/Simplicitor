@@ -1,4 +1,6 @@
 """The picked table on the right, drawn like a worksheet. It shows the session and changes nothing."""
+from html import escape
+
 from openpyxl.utils import get_column_letter
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, QRect, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
@@ -16,6 +18,11 @@ LANDS_HERE = "lands here"
 _MIN_ROWS, _MIN_COLUMNS, _ROW, _NARROW, _TITLE_ROOM, _WIDE = 12, 4, 28, 104, 166, 230
 _LANDED, _GREEN, _TITLE, _GRID = "#BFE6CF", "#F0FAF4", "#F7FAFD", "#DDE3EA"
 _FLASH_MS = 900
+
+
+def _tip(text: str) -> str:
+    """A tooltip with text from a document. Qt would carry out HTML in it, and load the files it names."""
+    return f"<qt>{escape(text)}</qt>"
 
 
 class _SheetModel(QAbstractTableModel):
@@ -67,7 +74,7 @@ class _SheetModel(QAbstractTableModel):
                 return cell.value.shown.replace("\n", " ")
             return LANDS_HERE if index.row() and self.is_target(index) else None
         if role == Qt.ItemDataRole.ToolTipRole and cell is not None:
-            return f"In the document: {' '.join(cell.text.split())[:300]}"
+            return _tip(f"In the document: {' '.join(cell.text.split())[:300]}")
         if role == Qt.ItemDataRole.TextAlignmentRole:
             right = cell is not None and cell.value.kind != "text"
             return int(Qt.AlignmentFlag.AlignVCenter
@@ -197,7 +204,7 @@ class _Title(QWidget):
         edit = QLineEdit(name)
         edit.setPlaceholderText("Name this column")
         edit.setAccessibleName("Column name")
-        edit.setToolTip(name)
+        edit.setToolTip(_tip(name) if name else "")
         edit.setCursorPosition(0)
         edit.textEdited.connect(self.renamed)
         cross = QPushButton("\u2715")

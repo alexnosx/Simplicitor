@@ -1082,7 +1082,8 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event: QCloseEvent) -> None:
         """Cooperate with workers; never destroy a live thread or delete an open job."""
-        if (not self._closing and self._pick_thread is None
+        saving = self._pick_worker is not None and self._pick_worker.action == "save"
+        if (not self._closing and not saving
                 and self._modes.currentWidget() is self._pick_page and not self._pick_page.confirm_discard()):
             event.ignore()
             return

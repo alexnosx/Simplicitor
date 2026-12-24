@@ -5,6 +5,10 @@ from pathlib import Path
 
 from app.config.defaults import LOG_FILE_PREFIX, LOG_BACKUP_COUNT
 
+# Only these write details. A library can put document text into its own: pdfminer logs every
+# word of a PDF, which also makes reading ten times slower.
+_OWN = ("app", "editing", "extraction", "picking", "templates_engine")
+
 
 def setup_logging(log_dir: str) -> None:
     """Configure application-wide logging with daily file rotation.
@@ -35,15 +39,13 @@ def setup_logging(log_dir: str) -> None:
     file_handler.setFormatter(formatter)
 
     root = logging.getLogger()
-    root.setLevel(logging.DEBUG)
+    root.setLevel(logging.WARNING)
     root.addHandler(file_handler)
+    for name in _OWN:
+        logging.getLogger(name).setLevel(logging.DEBUG)
 
     # Console handler: warnings and above only (keeps dev output clean)
     console = logging.StreamHandler()
     console.setLevel(logging.WARNING)
     console.setFormatter(formatter)
     root.addHandler(console)
-
-    # Suppress noisy third-party HTTP debug logs from the requests/urllib3 stack
-    logging.getLogger("urllib3").setLevel(logging.WARNING)
-    logging.getLogger("requests").setLevel(logging.WARNING)
