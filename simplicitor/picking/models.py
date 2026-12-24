@@ -221,24 +221,31 @@ def _begins_anew(titles: Sequence[str], below: Sequence[tuple[str, ...]], before
 
     Costs must not land under income. But a person, a total or the name of a group at the top of a
     page is no title: their words stand among the values too, or in other places than the titles
-    before, or their numbers are amounts.
+    before, or their numbers are amounts, or they read like the names below them.
     """
     titles, theirs = [text.strip() for text in titles], [text.strip() for text in before.titles]
     if len(titles) != len(theirs):
         return False
     columns = [[row[c].strip() for row in (*below, *before.rows[before.title_rows:]) if row[c].strip()] for c in range(len(titles))]
     numbers = {c: text for c, text in enumerate(titles) if is_number(text)}
-    if any(bool(text) != bool(theirs[c]) and any(theirs) or not text and not any(theirs) or text in columns[c] and c not in numbers
-           for c, text in enumerate(titles)):
+    in_places = all(titles) if not any(theirs) else all(
+        (bool(mine), is_number(mine)) == (bool(other), is_number(other)) for mine, other in zip(titles, theirs))
+    days = [*numbers.values()]
+    are_days = all(text == theirs[c] for c, text in numbers.items()) or _counts_on(days) and (len(days) > 2 or int(days[0]) >= 1990)
+    if not in_places or not are_days or any(text in columns[c] for c, text in enumerate(titles) if text and c not in numbers):
         return False
-    if any(text != theirs[c] for c, text in numbers.items()) and not (len(numbers) > 1 and _counts_on([*numbers.values()])):
+    if proven:
+        return True
+
+    def like_a_name(text: str) -> bool:
+        return " " in text and all(word[0].isupper() for word in text.split())
+    if len(titles) < 3 or any(like_a_name(text) and 2 * sum(map(like_a_name, own)) > len(own) for text, own in zip(titles, columns)):
         return False
     counted = [c for c, own in enumerate(columns) if 2 * sum(map(is_number, own)) > len(own)]
-    if proven or not counted:
-        # Words over words: where jobs or towns repeat, a word that is none of them can be a title.
-        return proven or apart and any(len(own) > 3 and 2 * len(set(own)) <= len(own) for own in columns)
+    if not counted:  # Words over words: where jobs or towns repeat, a word that is none of them can be a title.
+        return apart and any(len(own) > 3 and 2 * len(set(own)) <= len(own) for own in columns)
     words = [titles[c] for c in counted if titles[c] and c not in numbers]
-    return len(titles) > 2 and all(word[0].isupper() and not (word.isupper() and len(word) < 4) for word in words)
+    return all(word[0].isupper() and not (word.isupper() and len(word) < 4) for word in words)
 
 
 def _informs(row: Sequence[str]) -> bool:

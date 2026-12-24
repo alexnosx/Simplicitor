@@ -1204,10 +1204,26 @@ def test_another_table_at_the_top_of_a_page_is_not_joined(tmp_path, first, secon
 @pytest.mark.parametrize("row,strong", [
     (["Fictiv Irina", "Operator", "CO"], ()), (["Fictiv Irina", "Operator", "concediu"], ()), (["Fictiv Irina", "Director", "CIC"], ()),
     (["Fictiv Irina", "Operator", "Concediu medical"], ()), (["Fictiv Irina", "Director", "160"], (1,)), (["Total depozit", "", "488"], (1,)),
-    (["Sectia 2", "", ""], (1,)), (["Fictiv Irina", "Operator", "CO"], (1,))])
+    (["Sectia 2", "", ""], (1,)), (["Fictiv Irina", "Operator", "CO"], (1,)), (["Fictiv Irina", "Director", "Concediu"], ())])
 def test_a_first_row_of_the_same_table_is_never_a_title(tmp_path, row, strong):
     result = _two_pages(tmp_path, [["Nume", "Functia", "Ore"], *PEOPLE_ROWS], [row, *PEOPLE_ROWS], strong)
     assert _goes_on(result) == [None, 0] and _tables(result)[1].rows[0] == tuple(row)
+
+
+@pytest.mark.parametrize("number,days", [("9", "10"), ("2", "3")])
+def test_numbers_that_count_on_by_chance_are_no_titles(tmp_path, number, days):
+    """Person 9 with 10 days."""
+    for titles in (["Nr.", "Nume", "Zile"], ["1", "Nume", "3"]):
+        result = _two_pages(tmp_path, [titles, ["7", "Ana", "21"], ["8", "Dan", "20"]],
+                            [[number, "Irina", days], ["10", "Vlad", "21"], ["11", "Paul", "18"]], (0,))
+        assert _goes_on(result) == [None, 0]
+
+
+def test_two_columns_of_words_below_another_header_stay_rows(tmp_path):
+    people = [[f"Exemplu Ana{i}", "Operator"] for i in range(8)]
+    result = _two_pages(tmp_path, [["Nume", "Functia"], *people[:4]], [["Test Bogdan", "Jurist"], *people[4:]],
+                        above=text(60, 800, "Anexa la dosar"), widths=(150, 90))
+    assert not _tables(result)[1].titled
 
 
 def test_a_table_goes_on_beside_a_ruled_footer_or_a_continuation_line(tmp_path):
