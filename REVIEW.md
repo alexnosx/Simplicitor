@@ -7,9 +7,9 @@
 4. Commit and push only this file, after each part you finish. Have no other unpushed commits. If the push is refused, pull and try again. Never force.
 5. Do not change the code. No client data in this file.
 
-Version to review: `ac82bf8143841e1f12f415570111840644b13567`, compared with `2e64f0c` on main.
+Version to review: `05cb6c4e4441ce4f7147fead4fd1ad89b6e1e95c`, compared with `2e64f0c` on main.
 
-Roles from 2026-12-23, on Alex's word: Claude is the builder, Codex the reviewer.
+Roles, on Alex's word: Claude is the builder. For this review he assigned a fresh Opus reviewer on 2026-12-24, instead of Codex. The builder starts it, and it sees the code and this file, not the builder's conversation.
 
 Built: **Create new > Pull information into Excel** opens a screen with the document on the left and the Excel table on the right. The user selects column titles, cells or words, and they land in the table. No AI, no Ollama. New package `simplicitor/picking` (no Qt), three widgets `app/widgets/pick_*.py`, one worker. The AI way cannot be reached any more; its code stays until Alex has tried the new screen, and leaves in a separate change.
 
