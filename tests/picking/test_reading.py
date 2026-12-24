@@ -290,7 +290,7 @@ def test_footnotes_are_shown(tmp_path):
     document.add_paragraph("Text cu notă")
     xml = (f'<w:footnotes {W}><w:footnote w:type="separator" w:id="-1"><w:p/></w:footnote><w:footnote w:id="1"><w:p>'
            '<w:r><w:t>Nota de subsol</w:t></w:r></w:p></w:footnote></w:footnotes>')
-    part = Part(PackURI("/word/footnotes.xml"),
+    part = Part(PackURI("/word/footnotes2.xml"),  # The name is free; the link says what it is.
                 "application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml",
                 xml.encode("utf-8"), document.part.package)
     document.part.relate_to(part, RELATIONSHIP_TYPE.FOOTNOTES)
@@ -759,6 +759,60 @@ def test_what_a_pdf_page_shows_apart_from_its_text_is_named(tmp_path):
     content = text(60, 780, "Cerere de concediu") + b"q 100 0 0 50 60 600 cm /Im1 Do Q\n"
     result = read_document(write_pdf(tmp_path / "form.pdf", [content], change=add))
     assert result.notes == ("Pictures are not shown.", "What is filled in the form fields is not shown.")
+
+
+@pytest.mark.parametrize("kind,more", [("/FreeText", {}), ("/Stamp", {}), ("/Widget", {"/FT": NameObject("/Sig")})])
+def test_what_someone_put_on_top_of_a_pdf_is_named(tmp_path, kind, more):
+    def add(writer):
+        writer.pages[0][NameObject("/Annots")] = ArrayObject([writer._add_object(DictionaryObject({
+            NameObject("/Type"): NameObject("/Annot"), NameObject("/Subtype"): NameObject(kind),
+            NameObject("/Contents"): TextStringObject("Exemplu Ana"),
+            NameObject("/Rect"): ArrayObject(map(NumberObject, (100, 700, 300, 720))),
+            **{NameObject(key): value for key, value in more.items()}}))])
+    result = read_document(write_pdf(tmp_path / "top.pdf", [text(60, 780, "Cerere de concediu")], change=add))
+    assert result.notes == ("Stamps, signatures and text added on top of a page are not shown.",)
+
+
+def test_pictures_and_ticks_in_a_footer_comments_and_automatic_numbers_are_named(tmp_path):
+    from docx.opc.constants import RELATIONSHIP_TYPE
+    from docx.opc.packuri import PackURI
+    from docx.opc.part import Part
+    document = Document()
+    document.sections[0].footer.paragraphs[0]._p.append(parse_xml(
+        f'<w:r {W} xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><w:drawing><a:blip/></w:drawing>'
+        '<w:sym w:font="Wingdings" w:char="F0FE"/><w:t>Conform cu originalul</w:t></w:r>'))
+    table = _table(document, [["Nr. crt.", "Produs"], ["", "Masa"]])
+    table.cell(1, 0).paragraphs[0]._p.get_or_add_pPr().append(parse_xml(
+        f'<w:numPr {W}><w:ilvl w:val="0"/><w:numId w:val="2"/></w:numPr>'))
+    comments = Part(PackURI("/word/comments7.xml"), "application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml",
+                    f'<w:comments {W}><w:comment w:id="0" w:author="a"><w:p/></w:comment></w:comments>'.encode(), document.part.package)
+    document.part.relate_to(comments, RELATIONSHIP_TYPE.COMMENTS)
+    assert read_document(_save(document, tmp_path)).notes == (
+        "Pictures are not shown.", "Some symbols, such as ticks, are not shown.", "Comments are not shown.",
+        "Automatic numbers in table cells are not shown.")
+
+
+def test_a_header_that_is_switched_off_is_not_shown(tmp_path):
+    document = Document()
+    section = document.sections[0]
+    section.first_page_header.paragraphs[0].text = "Antet vechi"
+    section.even_page_header.paragraphs[0].text = "Antet par"
+    section.header.paragraphs[0].text = "Antet curent"
+    document.add_paragraph("Text")
+    section.different_first_page_header_footer = False
+    assert _texts(read_document(_save(document, tmp_path))) == ["Antet curent", "Text"]
+    section.different_first_page_header_footer = True
+    document.settings.odd_and_even_pages_header_footer = True
+    assert _texts(read_document(_save(document, tmp_path))) == ["Antet curent", "Antet vechi", "Antet par", "Text"]
+
+
+def test_text_outside_the_visible_part_of_a_page_is_left_out(tmp_path):
+    from pypdf.generic import RectangleObject
+
+    def crop(writer):
+        writer.pages[0].cropbox = RectangleObject((40, 400, 555, 600))
+    content = text(60, 800, "Salariul vechi 5.000 lei") + text(60, 500, "Salariul de baza 7.850 lei")
+    assert _texts(read_document(write_pdf(tmp_path / "crop.pdf", [content], change=crop))) == ["Salariul de baza 7.850 lei"]
 
 
 def test_ticks_and_check_boxes_in_word_are_named(tmp_path):

@@ -97,6 +97,7 @@ class _Reader:
         self._defaults = run_defaults(document)
         self._styles: dict[str | None, tuple[int, bool]] = {}
         self._emphasis: dict[tuple, bool] = {}
+        self.stories = [document.element.body]  # Everything that was read: body, headers, footers, notes.
 
     def blocks(self, container, parent, label: str = "") -> Iterator[TextBlock | TableBlock]:
         for child in container:
@@ -201,26 +202,47 @@ class _Reader:
         return make_table(cells, texts, bold, marked=len(list(repeated)), thin_columns=thin)
 
     def margins(self, kind: str) -> Iterator[TextBlock]:
-        """Each different header or footer once."""
-        seen = set()
+        """Each different header or footer once, without those that are switched off."""
+        seen, even = set(), self._document.settings.odd_and_even_pages_header_footer
         for section in self._document.sections:
-            for variant in (kind, "first_page_" + kind, "even_page_" + kind):
+            for variant, on in ((kind, True), ("first_page_" + kind, section.different_first_page_header_footer),
+                                ("even_page_" + kind, even)):
                 part = getattr(section, variant)
-                if part.is_linked_to_previous or part.part.partname in seen:
+                if not on or part.is_linked_to_previous or part.part.partname in seen:
                     continue
                 seen.add(part.part.partname)
+                self.stories.append(part._element)
                 text = self._plain(part._element)
                 if text:
                     yield TextBlock(text, label=kind.capitalize())
 
     def notes(self) -> Iterator[TextBlock]:
-        for part in self._document.part.package.parts:
-            for name, label in (("footnote", "Footnote"), ("endnote", "Endnote")):
-                if str(part.partname) == f"/word/{name}s.xml":
-                    for note in parse_xml(part.blob).iter(qn("w:" + name)):
-                        text = self._plain(note)
-                        if text and note.get(qn("w:type")) in (None, "normal"):
-                            yield TextBlock(text, label=label)
+        for name, label in (("footnote", "Footnote"), ("endnote", "Endnote")):
+            for part in self._parts(name + "s"):
+                story = parse_xml(part.blob)
+                self.stories.append(story)
+                for note in story.iter(qn("w:" + name)):
+                    text = self._plain(note)
+                    if text and note.get(qn("w:type")) in (None, "normal"):
+                        yield TextBlock(text, label=label)
+
+    def _parts(self, kind: str) -> Iterator:
+        """Parts by what the file says they are. Their names can differ."""
+        for link in self._document.part.rels.values():
+            if not link.is_external and link.reltype.endswith("/" + kind):
+                yield link.target_part
+
+    def missing(self) -> Iterator[str]:
+        """What stands in the file and is not shown."""
+        for tag, note in _NOT_SHOWN:
+            if any(next(story.iter(tag), None) is not None for story in self.stories):
+                yield note
+        if any(next(parse_xml(part.blob).iter(qn("w:comment")), None) is not None for part in self._parts("comments")):
+            yield "Comments are not shown."
+        for number in self.stories[0].iterfind(f".//{qn('w:tc')}/{qn('w:p')}/{qn('w:pPr')}/{qn('w:numPr')}"):
+            if not any(text.text for text in number.getparent().getparent().iter(qn("w:t"))):
+                yield "Automatic numbers in table cells are not shown."
+                break
 
 
 def read_word(path) -> tuple[tuple[TextBlock | TableBlock, ...], tuple[str, ...]]:
@@ -231,10 +253,8 @@ def read_word(path) -> tuple[tuple[TextBlock | TableBlock, ...], tuple[str, ...]
         raise PickError("This file cannot be opened. Check that it is a Word file (.docx) "
                         "without a password.") from None
     reader = _Reader(document)
-    body = document.element.body
-    blocks = (*reader.margins("header"), *reader.blocks(body, document), *reader.notes(),
+    blocks = (*reader.margins("header"), *reader.blocks(document.element.body, document), *reader.notes(),
               *reader.margins("footer"))
-    missing = tuple(dict.fromkeys(note for tag, note in _NOT_SHOWN if next(body.iter(tag), None) is not None))
     if not blocks:
         raise PickError("There is no text in this file.")
-    return blocks, missing
+    return blocks, tuple(dict.fromkeys(reader.missing()))

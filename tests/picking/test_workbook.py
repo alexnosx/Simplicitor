@@ -57,6 +57,8 @@ def test_sheets_are_named_cleanly_and_empty_ones_left_out(tmp_path):
     book = _save(tmp_path, _sheet(long, ["A"], ["1"]), Sheet("Sheet 2"), _sheet(long, ["A"], ["2"]),
                  _sheet("a/b:c*?[d]", ["A"], ["3"]), _sheet("'", ["A"], ["4"]))
     assert book.sheetnames == [long[:31], long[:27] + " (2)", "a b c d", "Sheet"]
+    assert _save(tmp_path, _sheet("Situatia lucrarilor santier 'A' din Cluj", ["A"], ["1"])).sheetnames == [
+        "Situatia lucrarilor santier 'A"]
 
 
 def test_lines_and_long_or_strange_text(tmp_path):

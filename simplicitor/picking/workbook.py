@@ -33,7 +33,7 @@ def column_name(sheet: Sheet, column: int) -> str:
 def _sheet_name(wanted: str, used: set[str]) -> str:
     """Excel allows 31 characters, no []:*?/\\ and no name twice."""
     clean = " ".join(re.sub(r"[\[\]:*?/\\]", " ", ILLEGAL_CHARACTERS_RE.sub("", wanted)).split()).strip("'") or "Sheet"
-    name, number = clean[:_MAX_NAME].rstrip(), 2
+    name, number = clean[:_MAX_NAME].rstrip(" '"), 2  # Excel refuses an apostrophe at the end.
     while name.casefold() in used:
         ending = f" ({number})"
         name, number = clean[:_MAX_NAME - len(ending)].rstrip() + ending, number + 1
