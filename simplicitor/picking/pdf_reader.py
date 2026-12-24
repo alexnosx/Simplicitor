@@ -162,7 +162,8 @@ def _struck(letters: list[dict], drawn: list[Box]) -> tuple[set[int], set[int]]:
     """The letters that are struck through, by id, and the lines that do it, by their place in drawn.
 
     Such a line runs through letters, from the first to the last of them. A line of a table or a
-    drawing goes on where no letters stand.
+    drawing goes on where no letters stand, and a name typed over the line of a form goes on
+    where the line has ended.
     """
     level, struck, lines = defaultdict(list), set(), set()
     for i, (x0, top, x1, bottom) in enumerate(drawn):
@@ -177,12 +178,16 @@ def _struck(letters: list[dict], drawn: list[Box]) -> tuple[set[int], set[int]]:
         if not near:
             continue
         for start, end in _joined((x0, x1) for x0, x1, _ in pieces):
-            under = [letter for letter in near if start < letter["middle"][0] < end]
+            inside = [i for i, letter in enumerate(near) if start < letter["middle"][0] < end]
+            under = [near[i] for i in inside]
             if not any(letter["text"].strip() for letter in under):
                 continue
-            size, ends = under[0]["size"], (under[0]["x0"] - start, end - under[-1]["x1"])
-            if all(-0.15 * size <= rest <= 0.7 * size for rest in ends) and all(
-                    b["x0"] - a["x1"] <= 1.5 * size for a, b in pairwise(under)):
+            size, left, right = under[0]["size"], under[0]["x0"], under[-1]["x1"]
+            # How far the line goes on beside its letters, and where the next letter stands.
+            sides = ((left - start, left - max((n["x1"] for n in near[:inside[0]] if n["text"].strip()), default=left - size)),
+                     (end - right, min((n["x0"] for n in near[inside[-1] + 1:] if n["text"].strip()), default=right + size) - right))
+            if all(abs(rest) <= 0.06 * size if gap < _TOUCHING * size else -0.15 * size <= rest <= 0.7 * size
+                   for rest, gap in sides) and all(b["x0"] - a["x1"] <= 1.5 * size for a, b in pairwise(under)):
                 struck |= set(map(id, under))
                 lines |= {i for x0, x1, i in pieces if start <= x0 and x1 <= end}
     return struck, lines

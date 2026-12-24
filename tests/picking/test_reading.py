@@ -600,13 +600,13 @@ def test_a_watermark_stays_out_of_the_values(tmp_path):
     assert result.notes == ("Slanted text, such as a watermark, is not shown.",) and expected.notes == ()
 
 
-@pytest.mark.parametrize("marked", [True, False])
-def test_a_wide_page_turned_sideways_reads_like_an_upright_one(tmp_path, marked):
+@pytest.mark.parametrize("angle,marked", [(90, True), (90, False), (270, False)])
+def test_a_wide_page_turned_sideways_reads_like_an_upright_one(tmp_path, angle, marked):
     """Turning leaves tiny rounding differences in long lines. They once cost most of the rows."""
     rows = [["Nr.", "Nume", "Ore", "Zile", "Total"], *[[str(i), f"Exemplu Ana{i}", "8", "CO", str(150 + i)] for i in range(1, 11)]]
     edges = [157.16, 217.56, 398.16, 493.66, 589.16, 684.73]
     top, bottom = 519.28, 519.28 - 28 * len(rows)
-    old = text(160, 540, "Varianta veche") + line(160, 542.3, 220, 542.3)  # Struck through.
+    old = text(160, 540, "Varianta veche") + line(158, 542.3, 222, 542.3)  # Struck through.
     content = text(160, 560, "Pontaj pentru luna septembrie") + old + b"".join(
         line(edges[0], top - 28 * r, edges[-1], top - 28 * r) for r in range(len(rows) + 1)) + b"".join(
         line(x, top, x, bottom) for x in edges) + b"".join(
@@ -614,7 +614,7 @@ def test_a_wide_page_turned_sideways_reads_like_an_upright_one(tmp_path, marked)
 
     def turn(writer):
         page = writer.pages[0]
-        page.rotate(90)
+        page.rotate(angle)
         page.transfer_rotation_to_content()
         if marked:  # The file says that viewers must turn the page back.
             page.rotate(270)
@@ -745,6 +745,14 @@ def test_struck_text_in_a_pdf_is_left_out(tmp_path):
     assert [row for row in _tables(result)[0].rows[1:]] == [
         ("Masa", "390 lei", "3"), ("Scaun", "79 lei", "12"), ("Dulap", "1.250 lei", "1"), ("Raft", "99 lei", "2")]
     assert _texts(result) == ["Oferta noua", "Total 5 lei", "Cota 4850"] and result.notes == (STRUCK,)
+
+
+def test_a_name_typed_over_the_line_of_a_form_stays(tmp_path):
+    """The text goes on beyond the line. A strike ends exactly where its letters end, also inside a word."""
+    content = text(60, 520, "Exemplu Ana-Maria Popescu") + line(63.5, 522.7, 150, 522.7)
+    content += text(60, 500, "Termen 2025 zile") + line(103.5, 502.3, 108.5, 502.3)
+    result = read_document(write_pdf(tmp_path / "formular.pdf", [content]))
+    assert _texts(result) == ["Exemplu Ana-Maria Popescu", "Termen 20\t5 zile"]  # Text, never the number 205.
 
 
 def test_a_table_open_on_its_sides_keeps_its_outer_columns(tmp_path):
