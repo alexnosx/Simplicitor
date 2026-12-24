@@ -90,3 +90,5 @@ A value becomes a number, a percentage or a date only when that is certain. Othe
 - When the end of a page cuts a tall row in two, as Word does, the rest is a row of its own on the next page. A note names those pages.
 - A page of a table with nothing but its total, or the name of a group, shows it as text, and the table ends there.
 - Text that someone struck out later with a PDF viewer shows like any other text. A note says so.
+- In a PDF table that is open at the sides, a row merged over the whole width shows as a line of text between two tables.
+- Two PDF tables on following pages can look like one when both hold only words, their titles are not bold and their columns are equally wide.

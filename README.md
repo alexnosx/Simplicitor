@@ -16,7 +16,7 @@ The review set is the [document architecture](docs/superpowers/specs/2026-10-08-
 
 ## Screenshot
 
-![Simplicitor Create workspace](docs/screenshot.png)
+![Pull information into Excel: the document on the left, the Excel table on the right](docs/screenshot.png)
 
 ## Install and run
 

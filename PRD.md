@@ -66,9 +66,9 @@ Decided by Alex on 2026-12-23, after the AI extraction failed on his own files: 
 4. A table inside a cell of another Word table shows as its own table under the outer one. Before, it was text inside that cell.
 5. The next value goes to the row last worked on, also when one file holds several people. Before, and in the mockup, it could go to the first row of that file.
 
-This replaces the Pull steps in [2.5.0 UI](#250-ui), one record per file, and the extraction parts of [help for smaller models](#260-help-for-smaller-models). That code is still in the application, out of reach, until Alex has tried the new screen on his own files. Then a separate change removes it with its model checks.
+This replaces the Pull steps in [2.5.0 UI](#250-ui), one record per file, and the extraction parts of [help for smaller models](#260-help-for-smaller-models). That code is still in the application, out of reach. Alex has now tried the new screen on his own files, so a separate change after 2.6.0 removes it with its model checks.
 
-**Accepted limits.** The user selects in every file. The view shows text and tables, not pictures or the printed page. A PDF table without lines between its columns is shown as text. Scanned PDFs are refused.
+**Accepted limits.** The user selects in every file. The view shows text and tables, not pictures or the printed page. A PDF table without lines between its columns is shown as text. Scanned PDFs are refused. The [design](docs/superpowers/specs/2026-12-23-pick-from-document-design.md#limits) has the full list.
 
 ## 2.6.0 Help for smaller models
 

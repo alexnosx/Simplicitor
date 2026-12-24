@@ -812,7 +812,6 @@ LICENSE
 LICENSE_NOTICE.md
 PRD.md
 README.md
-REVIEW.md
 SECURITY.md
 build.bat
 build.py
@@ -2061,6 +2060,7 @@ requirements.txt
 - def test_each_text_stays_beside_its_own_numbers(tmp_path, place)
 - def test_two_items_and_a_heading_between_items(tmp_path)
 - def test_several_totals_do_not_keep_the_items_in_one_row(tmp_path, totals)
+- def test_a_row_between_two_merged_rows_stays(tmp_path): It shares its first text with the row above and the others with the row below, so it says something of its own.
 - def test_a_line_through_the_days_off_does_not_double_a_person(tmp_path, days)
 - def test_items_printed_tightly_stay_whole_when_nothing_parts_them(tmp_path): The second line can belong to the item above or below. Then nothing is cut, and nothing lands wrong.
 - def test_lines_between_people_win_over_three_lines_in_each_day(tmp_path)
@@ -3293,7 +3293,6 @@ requirements.txt
 - LICENSE_NOTICE.md: md, 11 lines
 - PRD.md: md, 212 lines
 - README.md: md, 139 lines
-- REVIEW.md: md, 203 lines
 - SECURITY.md: md, 15 lines
 - assets/icons/simplicitor.ico: ico (binary)
 - assets/icons/simplicitor_128.png: png (binary)
@@ -3305,7 +3304,7 @@ requirements.txt
 - assets/icons/simplicitor_512.png: png (binary)
 - assets/icons/simplicitor_64.png: png (binary)
 - build.bat: bat, 10 lines
-- docs/PROJECT_STATUS.md: md, 173 lines
+- docs/PROJECT_STATUS.md: md, 175 lines
 - docs/Simplicitor_BugFixes_and_Features.md: md, 81 lines
 - docs/Simplicitor_Implementation_Guide.md: md, 347 lines
 - docs/Simplicitor_PRD_v1.2.docx: docx (binary)
@@ -3414,7 +3413,7 @@ requirements.txt
 - docs/superpowers/specs/2026-10-08-document-architecture-design.md: md, 178 lines
 - docs/superpowers/specs/2026-10-08-document-workspace-ui-design.md: md, 99 lines
 - docs/superpowers/specs/2026-10-13-edit-for-word-design.md: md, 327 lines
-- docs/superpowers/specs/2026-12-23-pick-from-document-design.md: md, 92 lines
+- docs/superpowers/specs/2026-12-23-pick-from-document-design.md: md, 94 lines
 - packaging/simplicitor.wxs: wxs, 56 lines
 - pytest.ini: ini, 3 lines
 - requirements-build.txt: txt, 8 lines
