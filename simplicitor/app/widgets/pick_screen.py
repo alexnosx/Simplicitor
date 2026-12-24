@@ -272,7 +272,8 @@ class PickScreen(QWidget):
         bar.setElideMode(Qt.TextElideMode.ElideMiddle)
         bar.setStyleSheet(
             f"QTabBar::tab {{ background: transparent; color: {MUTED_TEXT_COLOR}; border: none; "
-            f"border-bottom: 3px solid transparent; padding: 6px 14px 6px 10px; max-width: 220px; min-width: {least}px; }}"
+            "border-bottom: 3px solid transparent; padding: 6px 14px 6px 10px; "
+            f"max-width: 220px; min-width: {least}px; }}"
             f"QTabBar::tab:selected {{ color: {SUCCESS_COLOR}; border-bottom: 3px solid {SUCCESS_COLOR}; "
             "font-weight: 600; }"
             f"QTabBar::tab:hover:!selected {{ background: {INFO_BANNER_BG_COLOR}; }}"

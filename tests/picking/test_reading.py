@@ -183,6 +183,8 @@ def _numbers(tmp_path, cells, words="Situația plăților"):
     (["7,5", "12.300", "1.1"], [7.5, 12300, None]),
     (["4.250,00", "4,250.00", "7.850", "1,000", "7,5", "7.5"], [4250, 4250, None, None, 7.5, 7.5]),
     (["1250,000", "1.250.000", "0,125"], [1250, 1250000, .125]),
+    (["1,000", "32,50", "7,850 lei"], [1, 32.5, None]),  # The other half of a contract can be English.
+    (["7,850 lei", "0,05%", "4.250,00"], [7.85, .0005, 4250]),
 ])
 def test_numbers_in_a_romanian_file(tmp_path, cells, numbers):
     """What proves the decimal sign decides. A single sign before three digits proves nothing."""
@@ -195,6 +197,8 @@ def test_numbers_in_a_romanian_file(tmp_path, cells, numbers):
     ("Situatie cheltuieli", ["1.325", "12.400"], [None, None]),
     ("Payroll in lei", ["7,850 lei", "12,400"], [7850, 12400]),
     ("Payroll", ["7,850", "7.850", "7.5"], [7850, None, 7.5]),
+    ("Weights, see sections 10,12 and 14", ["3.125", "7,850"], [None, 7850]),
+    ("Interest is 0,05% per day", ["7.850"], [7850]),
 ])
 def test_numbers_in_files_without_romanian_letters(tmp_path, words, cells, numbers):
     assert _numbers(tmp_path, cells, words) == numbers
@@ -297,6 +301,14 @@ def test_footnotes_are_shown(tmp_path):
     result = read_document(_save(document, tmp_path))
     assert _texts(result) == ["Text cu notă", "Nota de subsol"]
     assert result.blocks[-1].label == "Footnote"
+
+
+def test_a_page_full_of_small_shapes_is_read_quickly(tmp_path):
+    import time
+    shapes = b"".join(box(60 + i % 80 * 6, 100 + i // 80 * 6, 64 + i % 80 * 6, 104 + i // 80 * 6) for i in range(6000))
+    path = write_pdf(tmp_path / "shapes.pdf", [shapes + text(60, 800, "Un plan cu multe forme mici")])
+    started = time.perf_counter()
+    assert _texts(read_document(path)) == ["Un plan cu multe forme mici"] and time.perf_counter() - started < 6
 
 
 def test_a_long_word_file_is_read_quickly(tmp_path):

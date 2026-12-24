@@ -15,15 +15,20 @@ SUFFIXES = {".docx": read_word, ".pdf": read_pdf}
 _LETTERS, _LEI = re.compile(r"[ăâîșțşţ]", re.IGNORECASE), re.compile(r"\b(?:lei|ron)\b", re.IGNORECASE)
 _BEFORE, _END = r"(?<![\d.,])", r"(?!\d|[.,]\d)"
 _PAID = rf" ?(?:%|{MONEY}(?!\w))"
-# What proves a decimal comma: 4.250,00 or 32,50. And a decimal point: 4,250.00, 32.50 lei or 145.90.
-# 12.05 alone can be a date, an hour or a section.
-_COMMA = re.compile(rf"{_BEFORE}(?:\d{{1,3}}(?:\.\d{{3}})+,\d{{1,2}}|\d+,\d{{2}}){_END}|{_BEFORE}\d+,\d{_PAID}")
-_POINT = re.compile(rf"{_BEFORE}(?:\d{{1,3}}(?:,\d{{3}})+\.\d{{1,2}}|\d{{3,}}\.\d{{2}}){_END}"
-                    rf"|{_BEFORE}\d+\.\d{{1,2}}{_PAID}|{MONEY} ?\d+\.\d{{1,2}}{_END}")
-_COMMA_CELL = re.compile(r"-?\d+,\d{1,2}(?: ?[^\W\d]{1,4}\.?)?")  # 7,5 or 7,5 kg
-_POINT_CELL = re.compile(r"-?\d+\.\d{1,2}(?: ?[^\W\d]{1,4}\.?)?")
 _ENGLISH = re.compile(rf"{_BEFORE}\d{{1,3}},\d{{3}}{_END}")
-_COMMA_PARTS = re.compile(rf"{_BEFORE}\d{{1,3}}(?:(?:,\d{{3}})+\.\d{{1,2}}|(?:,\d{{3}}){{2,}}){_END}")
+
+
+def _proofs(thousands: str, decimal: str) -> tuple[re.Pattern, re.Pattern, re.Pattern]:
+    """Numbers that prove both signs, such as 4.250,00; or the decimal sign, such as 32,50 lei or
+    1250,00; or the decimal sign when they fill a table cell, such as 7,5 or 7,5 kg."""
+    t, d = re.escape(thousands), re.escape(decimal)
+    return (re.compile(rf"{_BEFORE}\d{{1,3}}(?:(?:{t}\d{{3}})+{d}\d{{1,2}}|(?:{t}\d{{3}}){{2,}}){_END}"),
+            re.compile(rf"{_BEFORE}\d{{3,}}{d}\d{{2}}{_END}|{_BEFORE}\d+{d}\d{{1,2}}{_PAID}"
+                       rf"|{MONEY} ?\d+{d}\d{{1,2}}{_END}"),
+            re.compile(rf"-?\d+{d}\d{{1,2}}(?: ?[^\W\d]{{1,4}}\.?)?"))
+
+
+_COMMA, _POINT = _proofs(".", ","), _proofs(",", ".")
 
 
 def number_style(blocks: Iterable[TextBlock | TableBlock]) -> Separators:
@@ -35,14 +40,16 @@ def number_style(blocks: Iterable[TextBlock | TableBlock]) -> Separators:
     blocks = tuple(blocks)
     cells = [cell.strip() for block in blocks if isinstance(block, TableBlock) for row in block.rows for cell in row]
     texts = [block.text for block in blocks if isinstance(block, TextBlock)] + cells
-    comma = any(map(_COMMA.search, texts)) or any(map(_COMMA_CELL.fullmatch, cells))
-    point = any(map(_POINT.search, texts))
+    # 12.05 in a cell can also be a date, an hour or a section, so only 7,5 proves something there.
+    comma, point = (2 if any(map(both.search, texts)) else 1 if any(map(one.search, texts)) else 0
+                    for both, one, _ in (_COMMA, _POINT))
+    comma = comma or int(any(map(_COMMA[2].fullmatch, cells)))
     if comma or point:
-        return Separators("", "") if comma and point else Separators(".", ",", True) if comma else (
-            Separators(",", ".", any(map(_COMMA_PARTS.search, texts))))
+        return Separators("", "") if comma and point else (
+            Separators(".", ",", comma) if comma else Separators(",", ".", point))
     romanian = any(map(_LETTERS.search, texts)) or (
         any(map(_LEI.search, texts)) and not any(map(_ENGLISH.search, texts)))
-    if any(map(_POINT_CELL.fullmatch, cells)):
+    if any(map(_POINT[2].fullmatch, cells)):
         return Separators("" if romanian else ",", ".")
     return Separators(".", ",") if romanian else Separators(",", ".")
 

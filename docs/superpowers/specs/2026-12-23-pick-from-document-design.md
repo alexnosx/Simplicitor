@@ -53,8 +53,8 @@ The AI way makes one row per file. A timesheet with 12 people gives the first pe
 
 A value becomes a number, a percentage or a date only when that is certain. Otherwise it stays text, exactly as in the document. **Builder's call**, following the rule of 2.5.1.
 
-- Numbers: `7850`, `7.850,00`, `7,850.00`, with a sign and with a currency sign, code or `lei`. The style comes from the file. A Romanian file counts as written with a decimal point when its table cells hold numbers like `7.5` and none like `7,5`.
-- Text: a single separator before exactly three digits that could mean either, leading zeros, 10 or more digits without separators (phone, personal and account numbers), more than 15 significant digits.
+- Numbers: `7850`, `7.850,00`, `7,850.00`, with a sign and with a currency sign, code or `lei`. The shape decides first: `4.250,00` and `1.250.000` mean the same in every file. Then the file's own numbers decide: `32,50` proves a decimal comma, `32.50 lei` or `145.90` a decimal point. Only without such numbers does its language count: a Romanian file writes `7.850` for 7850.
+- Text: `7.850` in a file that also writes `32.50 lei` or `7.5`, because it has two meanings there; leading zeros; 10 or more digits without separators (phone, personal and account numbers); more than 15 significant digits; two numbers that stand apart, on two lines or with a wide gap; dates before March 1900, which Excel cannot hold.
 - Percentages: `15%` is 15% in Excel.
 - Dates: English and Romanian month names, ISO, `01.03.2026`. With `/` or `-` only when the day and month cannot be swapped, or the file uses Romanian numbers.
 - Text that starts with `=`, `+` or `@` never becomes a formula.
@@ -62,10 +62,13 @@ A value becomes a number, a percentage or a date only when that is certain. Othe
 ## Reading
 
 - Word: content controls, tracked insertions and text boxes are shown. Deleted text is not.
-- Merged cells: a value merged down is repeated on each row, so every row is complete. A value merged across stays in its first column. A border moved by a hair in one row does not make a new column.
-- The first row holds titles when the file marks or bolds it, or when a word stands above a column of numbers. Text above text counts from three columns on, because two columns are often a form with labels on the left. A first row with numbers like those below it, or with labels such as "Name:", is data.
-- Titles fill as many rows as their merged cells do: "Days" over 1 to 30 is one title block, and the columns are named 1 to 30. A line over the whole table, such as its name, stands above the titles.
-- PDF tables are put together from the lines on the page, so that every letter inside a table is in one of its cells. The library's own search is not used: on a wide page turned sideways it lost most rows without a word. Pages turned in any direction, vertical titles, tables open at the sides, and rows without lines between them, as in most invoices, read like any other. Letters printed twice at the same place count once. Slanted text, such as a watermark, is left out and named in a note.
+- Merged cells: a value merged down is repeated on each row, so every row is complete. A value merged across stays in its first column. A border moved by hand in one row does not make a new column.
+- The first row holds titles when the file marks or bolds it, or when a word stands above a column of numbers. Text above text counts from three columns on, because two columns are often a form with labels on the left. A first row with numbers like those below it, or with labels such as "Name:", is data. So is one with a code such as `CO` that also stands among the hours below, or one that counts on, 13 above 14.
+- Titles fill as many rows as their merged cells do: "Days" over 1 to 30 is one title block, and the columns are named 1 to 30. The name of the table and rows such as "Month: September" stand above the titles.
+- A PDF table that goes on on the next page has no titles of its own there, unless it repeats them.
+- PDF tables are put together from the drawn lines on the page, so that every letter inside a table is in one of its cells. The library's own search is not used: on a wide page turned sideways it lost most rows without a word. The edges of a highlight are no lines. A text wider than its cell stays whole in its cell. Pages turned in any direction, vertical titles and tables open at the sides read like any other.
+- Rows without lines between them, as in most invoices, are parted where a free space runs between the items. Where that is not clear, they stay one row, so that no text lands beside the wrong number.
+- Text printed twice at the same place counts once. Raised digits show as raised, `168¹`, and never join a number. Slanted text, such as a watermark, and what someone added on top of a PDF are left out and named in a note. Hidden text is left out.
 - Limits stay as they are: 50 MiB per file, 300 PDF pages. A PDF without text is refused with a plain message.
 
 ## What happens to the AI way
@@ -78,4 +81,5 @@ A value becomes a number, a percentage or a date only when that is certain. Othe
 - The view shows text and tables, not the page as Word prints it.
 - A PDF table without lines between its columns is shown as text, not as a table.
 - Automatic numbers of lists show as dots.
-- Ticks drawn as symbols, check boxes and filled-in form fields are named in a note, not shown.
+- Ticks drawn as symbols, check boxes, comments and filled-in form fields are named in a note, not shown.
+- In a PDF, a word broken inside a very narrow cell keeps a space at the break.

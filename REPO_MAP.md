@@ -777,6 +777,7 @@ tests/
     test_generators.py
     test_legacy_edit_disabled.py
     test_llm_response_parser.py
+    test_logging_setup.py
     test_main_window_edit.py
     test_main_window_extraction.py
     test_main_window_modes.py
@@ -1098,6 +1099,7 @@ requirements.txt
 
 ### simplicitor/app/widgets/pick_table.py
 
+- def _tip(text: str) -> str: A tooltip with text from a document. Qt would carry out HTML in it, and load the files it names.
 - class _SheetModel(QAbstractTableModel): Row 0 holds the titles; sheet row r is model row r + 1.
 - class _Delegate(QStyledItemDelegate): The green cell where the next pick lands, and the blue one being checked.
 - class _RowNumbers(QHeaderView): Row numbers that turn into a cross under the mouse, for rows that hold something.
@@ -1406,37 +1408,48 @@ requirements.txt
 - class TableBlock: A table with equally long rows.
 - class PickDocument: One file, read once. separators are its thousands and decimal signs.
 - def is_point(line: str) -> bool: Whether a line begins like a point of a list.
-- def join_lines(lines: Sequence[str], points: Sequence[bool]) -> str: One text from its lines. A wrapped line goes on after a space; the points of a list keep
-- def make_table(cells: Sequence[Sequence], texts: Mapping, is_number: Callable[[str], bool], is_bold: Callable, marked: int=0, thin_rows: Collection[int]=(), thin_columns: Collection[int]=()) -> TableBlock: A table from the cell that covers each place; None stands where a row has no cell.
+- def join_lines(lines: Sequence[str], points: Sequence[bool]) -> str: One text from its lines. A wrapped line goes on after a space. The points of a list keep
+- def same_titles(titles: Sequence[str], others: Sequence[str]) -> bool: Whether two tables have the same titles; spaces, line breaks and capitals do not count.
+- def make_table(cells: Sequence[Sequence], texts: Mapping, is_bold: Callable, marked: int=0, thin_rows: Collection[int]=(), thin_columns: Collection[int]=(), before: TableBlock | None=None) -> TableBlock: A table from the cell that covers each place; None stands where a row has no cell.
 - def _turn(cells: list[list]) -> list[list]
-- def _without_thin(cells: list[list], texts: Mapping, thin: Collection[int]) -> list[list]: Drop columns too thin to hold text, unless a text stands only there.
-- def looks_titled(rows: tuple[tuple[str, ...], ...], is_number, emphasized: bool) -> bool: Whether the first row names the columns.
+- def _without_thin(cells: list[list], texts: Mapping, thin: Collection[int], needless: bool=False) -> list[list]: Drop columns too thin to hold text, unless a text stands only there. With needless, drop
+- def _without_needless(cells: list[list], texts: Mapping, thin: Collection[int]) -> list[list]: The columns that the rows need. A border moved by hand in one row makes a column in which
+- def looks_titled(rows: tuple[tuple[str, ...], ...], words_count: bool=True) -> bool: Whether the first row names the columns, when nothing in the file says so.
 
 ### simplicitor/picking/pdf_reader.py
 
 - def _readable(text: str) -> bool
+- class _Line(NamedTuple)
 - def _turns(letter: dict) -> int | None: How many quarter turns to the left a letter is written with; None when it is slanted.
 - def _turned(box: Box, turns: int) -> Box: The box after turning the page to the right by quarter turns.
-- def _once(letters: Iterable[dict]) -> Iterator[dict]: Letters without a second print at the same place: some programs make bold that way.
-- def _lines(letters: list[dict]) -> list[tuple[float, str]]: Letters written in any direction as lines of text, each with its top on the page.
-- def _strokes(page) -> Iterator[Box]: Every straight piece of a line, a box or a shape.
+- def _once(letters: list[dict]) -> list[dict]: Letters without their second print at the same place: some programs make bold that way.
+- def _raised(letters: list[dict]) -> list[dict]: Letters with small digits above the end of a word as the signs for raised digits.
+- def _spaced(words: list[dict]) -> str: The words of one line, with a tab where the page leaves a wide gap.
+- def _lines(letters: list[dict]) -> list[_Line]: Letters written in any direction as lines of text, each with its place on the page.
+- def _sides(box: Box) -> list[Box]
+- def _strokes(page) -> tuple[list[Box], list[Box]]: The straight pieces of all drawn lines, and the boxes that are only filled with a colour.
 - def _joined(pieces: Iterable[tuple[float, float]]) -> list[list[float]]
 - def _runs(pieces: Iterable[tuple[float, float, float]]) -> list[tuple[float, float, float]]: Parallel pieces (position, start, end) as whole lines. Dots, dashes and double lines are joined.
 - def _groups(count: int, pairs: Iterable[tuple[int, int]]) -> list[int]: For each of count things, the first thing it hangs together with.
 - class _Grid(NamedTuple): A ruled table: its column lines, its row lines and the cell that covers each place.
 - def _wall(lines: Lines, position: float, start: float, end: float) -> bool: Whether a line runs along the whole side of a cell.
-- def _parts(strokes: Iterable[Box]) -> Iterator[tuple[Lines, Lines]]: The upright and the level lines of each drawing on the page whose lines touch.
+- def _upright(strokes: Iterable[Box]) -> list[tuple[float, float, float]]
+- def _parts(strokes: list[Box]) -> Iterator[tuple[Lines, Lines]]: The upright and the level lines of each drawing on the page whose lines touch.
 - def _grid(upright: Lines, level: Lines, has_text: Callable[[Box], bool]) -> _Grid | None: The table that these lines make, if they make one.
-- def _fill(grid: _Grid, letters: list[dict]) -> dict[int, list[dict]]: Give every letter to the cell it stands in.
-- def _unruled(grid: _Grid, lines: dict[int, list[tuple[float, str]]]) -> list[float]: Heights between rows that have no line between them, as in most invoices.
-- def _table(upright: Lines, level: Lines, grid: _Grid, letters: list[dict]) -> TableBlock
-- def _has_fields(page) -> bool: Whether the page has form fields. Their contents are kept apart from the page.
-- def _page(page) -> tuple[list[TextBlock | TableBlock], bool, list[str]]: The page's blocks from top to bottom, whether it had readable text, and what is not shown.
+- def _strings(letters: list[dict]) -> Iterator[list[dict]]: Letters as the program wrote them, one text after another.
+- def _fill(grid: _Grid, letters: list[dict]) -> dict[int, list[dict]]: Give every letter to the cell it stands in. A text wider than its cell stays whole.
+- def _cuts(grid: _Grid, lines: dict[int, list[_Line]]) -> list[float]: Heights between rows that have no line between them, as in most invoices.
+- def _table(upright: Lines, level: Lines, grid: _Grid, letters: list[dict], before: TableBlock | None) -> TableBlock
+- def _added(page) -> list[str]: Notes for what is kept apart from the page: form fields, and what someone put on top of it.
+- class _Page(NamedTuple): What a page shows, what it does not, and how its last table can go on on the next page.
+- def _plain(line: str) -> str
+- def _page(page, last: _Page) -> _Page: The page's blocks from top to bottom.
 - def read_pdf(path) -> tuple[tuple[TextBlock | TableBlock, ...], tuple[str, ...]]: Every page with text, a "Page 2" line between pages, and what is left out.
 
 ### simplicitor/picking/reading.py
 
-- def number_style(blocks: Iterable[TextBlock | TableBlock]) -> tuple[str, str]: The file's thousands and decimal signs. A Romanian file writes 7.850 for 7850.
+- def _proofs(thousands: str, decimal: str) -> tuple[re.Pattern, re.Pattern, re.Pattern]: Numbers that prove both signs, such as 4.250,00; or the decimal sign, such as 32,50 lei or
+- def number_style(blocks: Iterable[TextBlock | TableBlock]) -> Separators: The file's thousands and decimal signs. Its own numbers decide, and only without them its language.
 - def read_document(path: Path) -> PickDocument: Read one Word file or PDF. Raises PickError with a message for the user.
 - def read_documents(paths: Sequence[Path], cancelled: Callable[[], bool]=lambda: False, progress: Callable[[int, int], None]=lambda done, total: None) -> tuple[tuple[PickDocument, ...], tuple[str, ...]]: All files that open, and one sentence for each that does not.
 
@@ -1448,15 +1461,19 @@ requirements.txt
 - class Row: place is the document, block and table row it was taken from, for a table sheet.
 - class Sheet: kind: empty, table (rows of a document table) or facts (one row per file).
 - class Tints: Colours to show in one document: words, whole cells, words in cells, taken titles.
+- def _name(title: str) -> str
 - def suggest_name(before: str) -> str: A column name from the words before the pick: "Salariat: " gives "Salariat".
 - class PickSession: The state behind the pick screen, without any widget.
 
 ### simplicitor/picking/values.py
 
+- class Separators(NamedTuple): A file's thousands and decimal signs; an empty sign is not known.
 - class Value: kind is text, number, percent or date. shown is what the table on screen displays.
-- def _number(text: str, separators: tuple[str, str]) -> tuple[int | Decimal, str] | None
+- def _parts(text: str, style: Separators, money: bool) -> tuple[str, str, str] | None: The whole digits, the decimal sign and the decimals, when the text can only be one number.
+- def _number(text: str, style: Separators) -> tuple[int | Decimal, str] | None
 - def _date(text: str, romanian: bool) -> date | None
-- def read_value(text: str, separators: tuple[str, str]) -> Value: separators are the file's thousands and decimal signs, as in 7.850,00.
+- def _any_date(text: str, romanian: bool) -> date | None
+- def read_value(text: str, separators: tuple) -> Value: separators are the file's Separators, or only its thousands and decimal signs.
 - def is_number(text: str) -> bool: Whether a table cell holds a number, date or code rather than words.
 
 ### simplicitor/picking/word_reader.py
@@ -1464,6 +1481,8 @@ requirements.txt
 - def _inside(element, wanted: str) -> Iterator: The nearest wanted elements below element, through visible wrappers only.
 - def _boxes(element) -> Iterator: Text boxes anchored in a paragraph. A box is stored twice: Choice and Fallback.
 - def _first(element, *tags: str): The first child along a path of w: tags, or None.
+- def _on(run, tag: str) -> bool: Whether a property of the run itself is switched on.
+- def _text(run) -> str: The text of a run as a reader takes it: no hidden text, and raised digits stay apart.
 - def _rows(table) -> Iterator: The rows of a table without those that are marked as deleted.
 - def _style_id(element, properties: str, style: str) -> str | None
 - class _Reader: Styles are looked up once each: python-docx searches the whole style list every time.
@@ -1943,6 +1962,7 @@ requirements.txt
 
 - def text(x, y, value, angle=0, size=9)
 - def line(x1, y1, x2, y2)
+- def box(x1, y1, x2, y2, colour='1 1 0'): A filled box without an outline, such as a highlight or a shaded cell.
 - def table(x, top, widths, rows, merged_down=(), merged_across=(), sides=True, height=ROW): A ruled table, one piece of line per cell side.
 - def write_pdf(path, pages, password=None, change=lambda writer: None, size=(595, 842)): One content stream per page, with Helvetica. change can edit the finished pages.
 - def timesheet(path, people=12, per_page=4): The same table on every page, with a wrapped name in each row.
@@ -1961,8 +1981,10 @@ requirements.txt
 - def test_short_rows_are_padded_and_a_nested_table_stays_in_its_cell(tmp_path)
 - def test_the_first_row_holds_titles_only_when_it_looks_like_it(tmp_path, rows, bold, marked, titled)
 - def test_a_picture_is_named_in_a_note(tmp_path)
-- def test_the_number_style_comes_from_the_file(tmp_path)
-- def test_romanian_words_do_not_overrule_a_decimal_point(tmp_path, cells, separators): Excel with English settings prints 7.5 hours into a Romanian timesheet.
+- def _numbers(tmp_path, cells, words='Situația plăților'): The values of a column in a file; None for what stays text.
+- def test_numbers_in_a_romanian_file(tmp_path, cells, numbers): What proves the decimal sign decides. A single sign before three digits proves nothing.
+- def test_numbers_in_files_without_romanian_letters(tmp_path, words, cells, numbers)
+- def test_numbers_in_the_text_prove_the_style_too(tmp_path)
 - def test_a_pdf_timesheet_gives_every_person_on_every_page(tmp_path)
 - def test_a_pdf_cell_merged_down_repeats(tmp_path)
 - def test_a_frame_around_text_is_not_a_table(tmp_path)
@@ -1972,6 +1994,7 @@ requirements.txt
 - def test_files_outside_the_limits_are_refused(tmp_path, monkeypatch, name, size, words)
 - def test_reading_never_changes_the_file(tmp_path)
 - def test_footnotes_are_shown(tmp_path)
+- def test_a_page_full_of_small_shapes_is_read_quickly(tmp_path)
 - def test_a_long_word_file_is_read_quickly(tmp_path): python-docx searches every style for every paragraph; a long file once took a minute.
 - def _merged(tmp_path, kind, rows, down=(), across=()): The same table as a Word file or a PDF. down and across: (first row, first column, last row or column).
 - def test_titles_fill_as_many_rows_as_their_merged_cells(tmp_path, kind)
@@ -1984,16 +2007,41 @@ requirements.txt
 - def test_a_word_grid_can_list_more_columns_than_the_rows_use(tmp_path)
 - def test_people_in_wide_cells_never_become_titles(tmp_path): The lower part of a table can have a finer grid than the upper part.
 - def test_a_long_group_of_rows_offers_its_first_row_as_titles(tmp_path)
+- def test_a_person_with_a_code_among_hours_is_no_title(tmp_path, rows): The second page of a timesheet begins with a person. CO above hours is no title.
+- def _information(tmp_path, above, bold=False): Titles and people below rows such as "Luna: septembrie 2026"; above holds (columns, text).
+- def test_rows_with_information_above_the_titles(tmp_path, above, bold)
+- def test_a_title_row_with_an_empty_corner_stays_the_title_row(tmp_path)
+- def test_a_border_moved_by_hand_does_not_split_a_column(tmp_path, shift): Word adds a grid line for the moved border. Every row still has its three cells.
 - def test_vertical_text_reads_in_its_own_direction(tmp_path)
 - def test_letters_printed_twice_count_once(tmp_path)
+- def test_a_letter_on_the_same_letter_by_chance_is_no_second_print(tmp_path): The hidden end of a long name runs under the next cell.
+- def test_letters_printed_twice_one_by_one_count_once(tmp_path)
 - def test_a_watermark_stays_out_of_the_values(tmp_path)
 - def test_a_wide_page_turned_sideways_reads_like_an_upright_one(tmp_path, marked): Turning leaves tiny rounding differences in long lines. They once cost most of the rows.
+- def test_two_numbers_apart_never_become_one(tmp_path): Under each other in a cell, or wide apart without a line between them.
+- def test_a_raised_mark_does_not_join_its_number(tmp_path)
+- def test_hidden_and_struck_text_in_word(tmp_path)
 - def test_a_table_open_on_its_sides_keeps_its_outer_columns(tmp_path)
 - def test_a_line_to_write_on_does_not_split_a_cell(tmp_path)
 - def test_rows_without_lines_between_them_are_rows(tmp_path): The usual invoice has lines between its columns only.
 - def test_two_numbers_in_a_cell_stay_in_it(tmp_path)
 - def test_the_points_of_a_list_in_a_pdf_cell_keep_their_own_lines(tmp_path)
+- def test_a_highlight_does_not_change_the_table(tmp_path, boxes)
+- def test_a_table_of_coloured_cells_is_a_table_and_a_marked_paragraph_is_not(tmp_path)
+- def _invoice(tmp_path, items, place, gap=8, pitch=11): Items without lines between them; numbers at the top, the middle or the bottom of their item.
+- def test_each_text_stays_beside_its_own_numbers(tmp_path, place)
+- def test_two_items_and_a_heading_between_items(tmp_path)
+- def test_items_printed_tightly_stay_whole_when_nothing_parts_them(tmp_path): The second line can belong to the item above or below. Then nothing is cut, and nothing lands wrong.
+- def test_lines_between_people_win_over_three_lines_in_each_day(tmp_path)
+- def test_text_wider_than_its_cell_stays_in_it(tmp_path)
+- def test_a_centred_text_wider_than_its_cell_and_numbers_side_by_side(tmp_path, cut)
+- def test_a_line_printed_as_one_text_over_several_columns_is_parted_at_its_numbers(tmp_path)
+- def test_a_table_that_goes_on_has_no_titles_of_its_own(tmp_path): The second page begins with a person, also in a table with words only.
 - def test_what_a_pdf_page_shows_apart_from_its_text_is_named(tmp_path)
+- def test_what_someone_put_on_top_of_a_pdf_is_named(tmp_path, kind, more)
+- def test_pictures_and_ticks_in_a_footer_comments_and_automatic_numbers_are_named(tmp_path)
+- def test_a_header_that_is_switched_off_is_not_shown(tmp_path)
+- def test_text_outside_the_visible_part_of_a_page_is_left_out(tmp_path)
 - def test_ticks_and_check_boxes_in_word_are_named(tmp_path)
 
 ### tests/picking/test_session.py
@@ -2045,10 +2093,19 @@ requirements.txt
 - def test_flipping_the_titles_frees_all_of_their_rows()
 - def test_a_value_beside_a_merged_label_gets_its_name()
 - def test_the_points_of_a_list_keep_their_own_lines()
+- def test_titles_are_the_same_with_other_spaces_and_capitals(other)
+- def _people(titled=True)
+- def test_the_titles_link_corrects_a_table_that_was_taken()
+- def test_the_titles_link_can_find_titles_after_all()
+- def test_a_new_name_is_a_step_of_its_own()
+- def test_a_file_added_later_stays_after_undo()
 
 ### tests/picking/test_values.py
 
 - def test_numbers(text, style, data, shown)
+- def test_numbers_that_the_file_or_their_shape_makes_certain(text, style, data, shown)
+- def test_numbers_that_stand_apart_are_not_one(text)
+- def test_dates_that_excel_cannot_hold_stay_text(text)
 - def test_percentages(text, style, data, shown)
 - def test_dates(text, style, shown)
 - def test_a_slash_date_is_read_only_when_it_has_one_meaning()
@@ -2696,6 +2753,12 @@ requirements.txt
 - class TestConvenienceFunctions
 - class TestThinkingModelOutput: Regression tests for Qwen3/DeepSeek-R1 thinking model output.
 
+### tests/test_logging_setup.py
+
+- def log(tmp_path): The app's own log settings, put back as they were afterwards.
+- def test_the_text_of_a_pdf_never_reaches_the_log(qapp, tmp_path, log)
+- def test_libraries_only_warn_and_the_app_writes_details(log)
+
 ### tests/test_main_window_edit.py
 
 - def window(qtbot, qapp, isolated_profile, tmp_path)
@@ -2760,12 +2823,14 @@ requirements.txt
 - def _pick(window)
 - def test_the_card_opens_the_screen_without_ollama(window, qtbot, word)
 - def test_the_footer_says_that_no_ai_is_used(window)
+- def test_the_advice_about_ai_models_is_not_shown_here(window)
 - def test_going_back_keeps_write_as_it_was(window)
 - def test_leaving_with_picks_asks_first(window, qtbot, word, monkeypatch, leave)
 - def test_saving_runs_in_the_background(window, qtbot, word, tmp_path, monkeypatch)
 - def _held(monkeypatch, name, result=None, error=None): Hold a worker step until the test lets it go.
 - def test_reading_can_be_cancelled(window, qtbot, word, monkeypatch)
 - def test_closing_while_reading_cancels_it(window, qtbot, word, monkeypatch)
+- def test_closing_while_a_second_file_is_read_asks_about_the_picks(window, qtbot, word, monkeypatch, leave)
 - def test_closing_while_saving_finishes_the_file(window, qtbot, word, tmp_path, monkeypatch)
 - def test_a_failed_save_keeps_the_window_open(window, qtbot, word, tmp_path, monkeypatch)
 - def test_closing_with_picks_asks_once(window, qtbot, word, monkeypatch)
@@ -2889,6 +2954,8 @@ requirements.txt
 - def _colours(view, point, right=40): The colours around a point of the view.
 - def test_a_picked_cell_over_several_columns_is_tinted_to_its_end(merged)
 - def test_a_title_over_several_columns_has_its_tick_when_all_are_taken(merged)
+- def test_a_drag_that_ends_beside_the_table_takes_the_cells_it_passed(page, below, right)
+- def test_a_drag_that_ends_above_the_table_reaches_its_first_row(page)
 - def test_a_double_click_on_a_cell_takes_it_once(page)
 - def test_words_inside_a_cell(page)
 - def test_the_button_and_the_link_above_a_table(page)
@@ -2923,6 +2990,10 @@ requirements.txt
 - def test_after_saving_the_table_is_still_there(screen, tmp_path, monkeypatch)
 - def test_leaving_asks_only_when_something_would_be_lost(screen, tmp_path, monkeypatch)
 - def test_while_busy_nothing_can_be_changed(screen, tmp_path)
+- def test_a_new_name_can_be_undone_with_the_button(screen, tmp_path, qtbot)
+- def test_saving_leaves_no_message_behind(screen, tmp_path, monkeypatch)
+- def test_cancel_answers_at_once_also_beside_open_files(screen, tmp_path)
+- def test_the_names_of_many_files_stay_readable(screen, tmp_path)
 - def test_undo_by_keyboard_leaves_a_name_being_typed_alone(screen, tmp_path, qtbot)
 - def test_notes_and_hint_are_shown_as_text(screen, tmp_path)
 - def test_everything_fits_at_the_smallest_window(screen, tmp_path)
@@ -2937,6 +3008,7 @@ requirements.txt
 - def test_a_taken_table(table, session)
 - def test_the_green_cell_moves_with_the_picks(table, session)
 - def test_the_document_text_is_in_the_tooltip(table, session)
+- def test_html_in_a_document_is_shown_and_never_carried_out(qtbot): Qt loads the picture that such a text names, also from another computer.
 - def test_clicks_and_crosses(table, session, qtbot)
 - def test_a_title_can_be_typed_over(table, session, qtbot)
 - def test_a_replaced_title_does_nothing_any_more(table, session)
@@ -3139,9 +3211,9 @@ requirements.txt
 - HANDOFF.md: md, 18 lines
 - LICENSE: text, 21 lines
 - LICENSE_NOTICE.md: md, 11 lines
-- PRD.md: md, 202 lines
+- PRD.md: md, 204 lines
 - README.md: md, 139 lines
-- REVIEW.md: md, 40 lines
+- REVIEW.md: md, 128 lines
 - SECURITY.md: md, 15 lines
 - assets/icons/simplicitor.ico: ico (binary)
 - assets/icons/simplicitor_128.png: png (binary)
@@ -3262,7 +3334,7 @@ requirements.txt
 - docs/superpowers/specs/2026-10-08-document-architecture-design.md: md, 178 lines
 - docs/superpowers/specs/2026-10-08-document-workspace-ui-design.md: md, 99 lines
 - docs/superpowers/specs/2026-10-13-edit-for-word-design.md: md, 327 lines
-- docs/superpowers/specs/2026-12-23-pick-from-document-design.md: md, 79 lines
+- docs/superpowers/specs/2026-12-23-pick-from-document-design.md: md, 85 lines
 - packaging/simplicitor.wxs: wxs, 56 lines
 - pytest.ini: ini, 3 lines
 - requirements-build.txt: txt, 8 lines

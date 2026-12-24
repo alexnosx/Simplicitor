@@ -25,11 +25,14 @@ _PLAIN = re.compile(r"(\d+)(?:([.,])(\d+))?")
 
 
 class Separators(NamedTuple):
-    """A file's thousands and decimal signs; an empty sign is not known. sure: numbers in the
-    file prove them, not only its language."""
+    """A file's thousands and decimal signs; an empty sign is not known.
+
+    proof: 0 when only the file's language speaks for them, 1 when a number such as 32,50 proves
+    the decimal sign, 2 when one such as 4.250,00 proves both.
+    """
     thousands: str
     decimal: str
-    sure: bool = False
+    proof: int = 0
 
 
 @dataclass(frozen=True)
@@ -50,8 +53,10 @@ def _parts(text: str, style: Separators, money: bool) -> tuple[str, str, str] | 
             return (whole, sign, decimals) if style.decimal in (sign, "") or whole == "0" else None
         if sign == style.thousands:  # 7.850 where the point parts thousands
             return whole + decimals, "", ""
-        # 1,250 is one and a quarter only where the comma surely is the decimal sign, as in 32,50.
-        return (whole, sign, decimals) if style.sure and sign == style.decimal else None
+        # 1,250 is one and a quarter beside 32,50. But 1.250 beside 32.50, and 1,250 lei, can be
+        # a thousand all the same, unless the other sign parts the thousands.
+        needed = 1 if sign == "," and not money else 2
+        return (whole, sign, decimals) if sign == style.decimal and style.proof >= needed else None
     match = _GROUPED.fullmatch(text)
     if match is None or match[4] == match[2]:
         return None

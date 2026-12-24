@@ -143,14 +143,16 @@ def _strokes(page) -> tuple[list[Box], list[Box]]:
     thin as a line is a line.
     """
     drawn, filled = [_SIDES(line) for line in page.lines], []
-    for shape in page.rects + page.curves:
-        x0, top, x1, bottom = box = _SIDES(shape)
-        if not shape.get("stroke") and min(x1 - x0, bottom - top) > _NEAR:
-            filled.append(box)
-        elif shape in page.rects:
-            drawn += _sides(box)
-        else:
-            drawn += [(min(xa, xb), min(ya, yb), max(xa, xb), max(ya, yb)) for (xa, ya), (xb, yb) in pairwise(shape["pts"])]
+    for shapes, straight in ((page.rects, True), (page.curves, False)):
+        for shape in shapes:
+            x0, top, x1, bottom = box = _SIDES(shape)
+            if not shape.get("stroke") and min(x1 - x0, bottom - top) > _NEAR:
+                filled.append(box)
+            elif straight:
+                drawn += _sides(box)
+            else:
+                drawn += [(min(xa, xb), min(ya, yb), max(xa, xb), max(ya, yb))
+                          for (xa, ya), (xb, yb) in pairwise(shape["pts"])]
     return drawn, filled
 
 
@@ -391,11 +393,13 @@ def _table(upright: Lines, level: Lines, grid: _Grid, letters: list[dict], befor
 def _added(page) -> list[str]:
     """Notes for what is kept apart from the page: form fields, and what someone put on top of it."""
     try:
-        kinds = [(str(a["data"].get("Subtype")), str(a["data"].get("FT")), a["width"] * a["height"]) for a in page.annots]
+        kinds = [(str(a["data"].get("Subtype")), str(a["data"].get("FT")), a["width"] * a["height"])
+                 for a in page.annots]
     except Exception:  # A damaged field must not keep the page from opening.
         return []
     fields = any("Widget" in kind and "Sig" not in field for kind, field, _ in kinds)
-    on_top = any(re.search("FreeText|Stamp|Ink|/'Text'", kind) or "Sig" in field and size for kind, field, size in kinds)
+    on_top = any(re.search("FreeText|Stamp|Ink|/'Text'", kind) or "Sig" in field and size
+                 for kind, field, size in kinds)
     return ["What is filled in the form fields is not shown."] * fields + [
         "Stamps, signatures and text added on top of a page are not shown."] * on_top
 
@@ -416,9 +420,10 @@ def _plain(line: str) -> str:
 
 def _page(page, last: _Page) -> _Page:
     """The page's blocks from top to bottom."""
-    x0, top, x1, bottom = page.cropbox
+    seen = page.cropbox  # What a viewer shows of the page.
     letters = [(_turns(letter), letter) for letter in _once(page.chars)
-               if x0 <= (letter["x0"] + letter["x1"]) / 2 <= x1 and top <= (letter["top"] + letter["bottom"]) / 2 <= bottom]
+               if seen[0] <= (letter["x0"] + letter["x1"]) / 2 <= seen[2]
+               and seen[1] <= (letter["top"] + letter["bottom"]) / 2 <= seen[3]]
     text = "".join(letter["text"] for turns, letter in letters if turns is not None)
     if not text.strip() or not _readable(text):
         return _Page([], False, [])

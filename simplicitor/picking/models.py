@@ -9,7 +9,8 @@ from picking.values import is_number
 
 
 # "- text", "\u2022 text", "2) text" or "a. text": how the points of a list begin.
-_POINT = re.compile(r"\s*(?:[-\u2013\u2014]\s*[^\W\d]|[\u2022\u25aa\u25cf\u25e6\u00b7*]\s*\S|(?:\d{1,2}|[a-z])[.)]\s+\S)")
+_POINT = re.compile(r"\s*(?:[-\u2013\u2014]\s*[^\W\d]|[\u2022\u25aa\u25cf\u25e6\u00b7*]\s*\S"
+                    r"|(?:\d{1,2}|[a-z])[.)]\s+\S)")
 
 
 class PickError(ValueError):
