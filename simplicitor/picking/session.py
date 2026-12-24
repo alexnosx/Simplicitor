@@ -1,7 +1,7 @@
 """What has been picked so far: the sheets, the cell the next pick lands in, and undo.
 
 Two rules keep the table honest. Looking at a value never changes where the next pick lands,
-and opening a file always continues that file's own row.
+and opening a file always continues that file's own row, the one last worked on.
 """
 from dataclasses import dataclass, field, replace
 import re
@@ -41,10 +41,14 @@ class Column:
 
 @dataclass
 class Row:
-    """place is the document, block and table row it was taken from, for a table sheet."""
+    """place is the document, block and table row it was taken from, for a table sheet.
+
+    Else worked counts up with each pick: the row with the highest number got the last one.
+    """
     document: int
     cells: list[Cell | None] = field(default_factory=list)
     place: tuple[int, int, int] | None = None
+    worked: int = 0
 
 
 @dataclass
@@ -64,7 +68,7 @@ class Sheet:
 
     def copy(self) -> "Sheet":
         return replace(self, columns=[replace(c) for c in self.columns],
-                       rows=[Row(r.document, list(r.cells), r.place) for r in self.rows],
+                       rows=[Row(r.document, list(r.cells), r.place, r.worked) for r in self.rows],
                        taken=list(self.taken), parts=list(self.parts))
 
 
@@ -379,8 +383,14 @@ class PickSession:
             return 0, 0
         if sheet.kind == "table":
             return None
-        row = next((r for r, found in enumerate(sheet.rows) if found.document == document), None)
+        row = self._row_of(sheet, document)
         return (len(sheet.rows), 0) if row is None else self._next_in_row(sheet, row, -1)
+
+    @staticmethod
+    def _row_of(sheet: Sheet, document: int) -> int | None:
+        """The row of this file, or the one last worked on when the file has several, one for each person."""
+        own = [r for r, found in enumerate(sheet.rows) if found.document == document]
+        return max(own, key=lambda r: sheet.rows[r].worked, default=None)
 
     @staticmethod
     def _next_in_row(sheet: Sheet, row: int, column: int) -> tuple[int, int] | None:
@@ -403,8 +413,7 @@ class PickSession:
         if self.target is None:
             self.target = self._free_cell(sheet, self.current)
         if self.target is None:  # The file's row is full, so this is one more fact.
-            self.target = (next(r for r, found in enumerate(sheet.rows) if found.document == self.current),
-                           len(sheet.columns))
+            self.target = self._row_of(sheet, self.current), len(sheet.columns)
         row, column = self.target
         if sheet.kind == "empty":
             sheet.kind = "facts"
@@ -417,6 +426,7 @@ class PickSession:
         cells = sheet.rows[row].cells
         cells.extend([None] * (column + 1 - len(cells)))
         cells[column] = cell
+        sheet.rows[row].worked = 1 + max(found.worked for found in sheet.rows)
         self.landed = (row, column, row, column)
         self.target = self._next_in_row(sheet, row, column) if sheet.kind == "facts" else None
 

@@ -177,6 +177,31 @@ def test_a_second_person_from_the_same_file_gets_a_row(session):
     assert row(session, 1)[0] == "Ploiești" and session.target == (1, 1)
 
 
+def test_one_more_value_goes_to_the_person_worked_on_last(session):
+    """One file holds two people. What comes after the second one's row is complete is about the second one."""
+    session.open_document(1)
+    words(session, 1, "Exemplu Ana-Maria")
+    words(session, 2, "Operator depozit")
+    session.aim_at(1, 0)
+    words(session, 1, "Ploiești")
+    words(session, 2, "432111")
+    words(session, 4, "21")
+    assert row(session, 0) == ["Exemplu Ana-Maria", "Operator depozit"] and row(session, 1) == ["Ploiești", "432111", "21"]
+    session.open_document(2)
+    words(session, 1, "Test Bogdan")
+    session.open_document(1)  # Back in the first file, the work goes on where it was.
+    words(session, 3, "7.850")
+    assert row(session, 1) == ["Ploiești", "432111", "21", "7850"]
+    session.undo()
+    words(session, 3, "7.850")
+    assert row(session, 1)[-1] == "7850"
+    session.aim_at(0, 2)  # Back to the first person, by hand.
+    words(session, 4, "21")
+    session.open_document(2)
+    session.open_document(1)
+    assert session.target == (0, 3)
+
+
 def test_an_extra_fact_adds_a_column(session):
     test_the_second_file_fills_the_same_columns(session)
     words(session, 4, "21")
