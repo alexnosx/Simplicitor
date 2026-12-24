@@ -7,7 +7,7 @@
 4. Commit and push only this file, after each part you finish. Have no other unpushed commits. If the push is refused, pull and try again. Never force.
 5. Do not change the code. No client data in this file.
 
-Version to review: `aef2bd6f519d53b364b3d045b757170436468af4`, compared with `2e64f0c` on main.
+Version to review: `ac82bf8143841e1f12f415570111840644b13567`, compared with `2e64f0c` on main.
 
 Roles from 2026-12-23, on Alex's word: Claude is the builder, Codex the reviewer.
 
@@ -19,8 +19,11 @@ Decided by Alex on 2026-12-23: he rejected the AI extraction after trying it on 
 
 Accepted limits, from the design: the user selects in every file; the page is not drawn as Word prints it; a PDF table without lines between its columns is text; automatic numbers of lists show as dots; ticks drawn as symbols, check boxes and form fields are named in a note. In a PDF table that is open at the sides, a row merged over the whole width shows as a line of text between two tables.
 
+Alex's first try, 2026-12-24, with a PDF of his own: picking and saving worked. In Excel, long texts ran over the cells beside them. Fixed in `ac82bf8`, with lists that keep their lines and hours like 7.5 as numbers.
+
 Tested, on Windows, Python 3.12 and PySide6 6.11.2, with invented files only:
-- Full suite on a fresh clone: 1,926 of 1,926 passed.
+- Full suite on a fresh clone: 1,937 of 1,937 passed.
+- In real Excel: long texts wrap, the rows grow with them, and short capitals stay on one line. PDFs printed by Word and Excel read right, with lists in cells, vertical titles and a two-row header.
 - Every word of 65 test documents is on the screen, compared with the raw file.
 - Random picks: 54,000 steps, about 950 saved Excel files reopened and compared, no mismatch. Random mouse and keys on the real screen: 8,100 events, no error.
 - Random ruled PDF tables with merged cells, six line styles, pages turned in all directions: about 14,500 compared with the known truth, 1,350 of them with the final reader. Only the open-sided case above differs.
