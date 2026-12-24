@@ -63,17 +63,26 @@ def _turned(box: Box, turns: int) -> Box:
     return box
 
 
-def _once(letters: Iterable[dict]) -> Iterator[dict]:
-    """Letters without a second print at the same place: some programs make bold that way."""
-    seen = defaultdict(list)
-    for letter in letters:
+def _once(letters: list[dict]) -> list[dict]:
+    """Letters without their second print at the same place: some programs make bold that way.
+
+    One letter can also lie on the same letter by chance, where the hidden end of a long text
+    runs under the next cell. So a second print is one whose neighbours are printed twice too.
+    """
+    seen, twins = defaultdict(list), []
+    for i, letter in enumerate(letters):
         x, y, reach = letter["x0"], letter["top"], 0.1 * max(1, letter["size"])
         name, unit = (letter["text"], round(letter["size"], 1)), 2 * reach
         near = {(name, (x + dx) // unit, (y + dy) // unit) for dx in (-reach, reach) for dy in (-reach, reach)}
-        if any(abs(x - a) <= reach and abs(y - b) <= reach for place in near for a, b in seen.get(place, ())):
-            continue
-        seen[name, x // unit, y // unit].append((x, y))
-        yield letter
+        twins.append(max((j for place in near for a, b, j in seen.get(place, ())
+                          if abs(x - a) <= reach and abs(y - b) <= reach), default=None))
+        seen[name, x // unit, y // unit].append((x, y, i))
+
+    def second(i: int) -> bool:
+        twin = twins[i]
+        return twin is not None and (i - twin == 1 or twins[i - 1] == twin - 1 and twin > 0
+                                     or i + 1 < len(twins) and twins[i + 1] == twin + 1)
+    return [letter for i, letter in enumerate(letters) if not second(i)]
 
 
 def _raised(letters: list[dict]) -> list[dict]:
@@ -281,35 +290,44 @@ def _fill(grid: _Grid, letters: list[dict]) -> dict[int, list[dict]]:
     def cell(letter: dict) -> int:
         x, y = letter["middle"]
         return grid.cells[bisect_right(grid.ys, y, 1, len(grid.ys) - 1) - 1][column(x)]
-    inside, strings = defaultdict(list), list(_strings(letters))
-    begun = {cell(string[0]) for string in strings}
+    inside, strings, begun = defaultdict(list), list(_strings(letters)), defaultdict(list)
     for string in strings:
+        begun[cell(string[0])].append(string)
+
+    def runs_on(last: list[dict], word: list[dict]) -> bool:
+        """Whether a table line between two words runs through one text, not between two columns."""
+        if any(is_number("".join(letter["text"] for letter in part).strip()) for part in (last, word)):
+            return False
+        # Where another text begins, the rest of this one is hidden behind it.
+        others = [other[0]["x0"] for other in begun[cell(word[0])]]
+        return not others or min(others) < word[-1]["x1"]
+
+    def home(string: list[dict]) -> int:
+        """The cell of a wide text: it is fixed on the left, on the right or in the middle."""
         first, last = string[0], string[-1]
-        home = cell(first)
-        if home == cell(last):
-            inside[home] += string
+        near = 1.5 * first["size"]
+        if first["x0"] - grid.xs[column(first["middle"][0])] <= near:
+            return cell(first)
+        if grid.xs[column(last["middle"][0]) + 1] - last["x1"] <= near:
+            return cell(last)
+        return cell(dict(first, middle=((first["x0"] + last["x1"]) / 2, first["middle"][1])))
+    for string in strings:
+        if cell(string[0]) == cell(string[-1]):
+            inside[cell(string[0])] += string
             continue
         words: list[list[dict]] = [[]]
         for letter in string:
-            words[-1].append(letter)
             if letter["text"] == " ":
                 words.append([])
+            else:
+                words[-1].append(letter)
         words = [word for word in words if word]
-        if any(cell(word[0]) != cell(word[-1 - (word[-1]["text"] == " " and len(word) > 1)]) for word in words):
-            # A line runs through a word. The text belongs where it is fixed: on the left, on the right or in the middle.
-            size = 1.5 * first["size"]
-            if first["x0"] - grid.xs[column(first["middle"][0])] > size:
-                middle = dict(first, middle=((first["x0"] + last["x1"]) / 2, first["middle"][1]))
-                home = cell(last) if grid.xs[column(last["middle"][0]) + 1] - last["x1"] <= size else cell(middle)
-            inside[home] += string
-            continue
-        before = ""
-        for word in words:  # A line runs between two words: more of the same text, or the next column?
-            here, text = cell(word[0]), "".join(letter["text"] for letter in word).strip()
-            if here != home and (here in begun or is_number(before) or is_number(text)):
-                home = here
-            inside[home] += word
-            before = text
+        if any(cell(word[0]) != cell(word[-1]) for word in words) or all(
+                cell(last[-1]) == cell(word[0]) or runs_on(last, word) for last, word in pairwise(words)):
+            inside[home(string)] += string
+        else:
+            for word in words:
+                inside[cell(word[0])] += word
     return inside
 
 

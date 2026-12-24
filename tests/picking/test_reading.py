@@ -509,6 +509,27 @@ def test_letters_printed_twice_count_once(tmp_path):
     assert _tables(result)[0].rows == (("Nume", "Ore"), ("Exemplu Ana", "160"), ("Test Bogdan", "188"))
 
 
+def test_a_letter_on_the_same_letter_by_chance_is_no_second_print(tmp_path):
+    """The hidden end of a long name runs under the next cell."""
+    import pdfplumber
+
+    def places(value):
+        with pdfplumber.open(write_pdf(tmp_path / "place.pdf", [text(100, 700, value)])) as pdf:
+            return [letter["x0"] for letter in pdf.pages[0].chars]
+    name, job = "Model Cristina-Alexandrina", "Contabil"
+    shift = places(name)[-1] - places(job)[4]  # The last a of the name lies on the a of the job.
+    content = table(96, 712, [shift, 80, 60], [["", "", "176"], ["Test Bogdan", "Sofer", "152"]])
+    content += text(100, 700, name) + text(100 + shift, 700, job)
+    found, = _tables(read_document(write_pdf(tmp_path / "chance.pdf", [content])))
+    assert found.rows == ((name, job, "176"), ("Test Bogdan", "Sofer", "152"))
+
+
+def test_letters_printed_twice_one_by_one_count_once(tmp_path):
+    letters = b"".join(text(60 + 7 * i + shift, 700, letter) for i, letter in enumerate("Total188") for shift in (0, .3))
+    assert _texts(read_document(write_pdf(tmp_path / "each.pdf", [letters + text(60, 650, "8") * 2])))[0].replace(" ", "") == "Total188"
+    assert _texts(read_document(tmp_path / "each.pdf"))[1] == "8"
+
+
 def test_a_watermark_stays_out_of_the_values(tmp_path):
     rows = [["Nr.", "Nume", "Ore"], *[[str(i), f"Exemplu Ana{i}", str(150 + i)] for i in range(1, 9)]]
     plain = text(60, 780, "Pontaj pentru luna septembrie") + table(60, 760, [60, 200, 160], rows)
@@ -720,12 +741,22 @@ def test_text_wider_than_its_cell_stays_in_it(tmp_path):
     assert _tables(result)[0].rows == tuple(map(tuple, rows)) and not _texts(result)
 
 
-def test_a_centred_text_wider_than_its_cell_and_numbers_side_by_side(tmp_path):
+@pytest.mark.parametrize("cut", [True, False])
+def test_a_centred_text_wider_than_its_cell_and_numbers_side_by_side(tmp_path, cut):
     rows = [["A", "B", "C", "D"], ["", "", "", "1"], ["2", "3", "4", "5"]]
-    content = table(60, 760, [60, 60, 60, 60], rows) + text(108, 721, "Total general luna")  # Its middle is in B.
+    content = table(60, 760, [60, 60, 60, 60], rows)
+    content += text(108, 721, "Total general luna") if cut else text(112, 721, "mai general lat")  # The middle is in B.
     content += text(60 + 4, 640, "8 9 10")
     found, = _tables(read_document(write_pdf(tmp_path / "centru.pdf", [content])))
-    assert found.rows[1] == ("", "Total general luna", "", "1") and found.rows[2] == ("2", "3", "4", "5")
+    assert found.rows[1] == ("", "Total general luna" if cut else "mai general lat", "", "1")
+    assert found.rows[2] == ("2", "3", "4", "5")
+
+
+def test_a_line_printed_as_one_text_over_several_columns_is_parted_at_its_numbers(tmp_path):
+    content = table(60, 760, [100, 20, 40], [["Nume", "Ore", "Zile"], ["", "", ""], ["Dan", "152", "2"]])
+    content += text(124, 721, "Operator 168 21")
+    found, = _tables(read_document(write_pdf(tmp_path / "rand.pdf", [content])))
+    assert found.rows[1] == ("Operator", "168", "21")
 
 
 def test_a_table_that_goes_on_has_no_titles_of_its_own(tmp_path):
