@@ -13,7 +13,7 @@ from picking import reading
 from picking.models import PickError, TableBlock, TextBlock, join_lines
 from picking.reading import read_document, read_documents
 from picking.values import read_value
-from tests.picking.pdf_maker import box, line, table, text, timesheet, write_pdf
+from tests.picking.pdf_maker import box, line, marked, table, text, timesheet, width, write_pdf
 
 ruled = table  # Where a test has a table of its own.
 
@@ -890,6 +890,103 @@ def test_text_wider_than_its_cell_stays_in_it(tmp_path):
             ["4", "Fictiv Dan", "Sofer", "152", "Pleaca din firma la sfarsitul lunii"]]
     result = read_document(write_pdf(tmp_path / "lat.pdf", [table(60, 760, [30, 90, 70, 40, 90], rows)]))
     assert _tables(result)[0].rows == tuple(map(tuple, rows)) and not _texts(result)
+
+
+LONG = "Testescu Constantin Alexandru"
+
+
+def _sheet(tmp_path, edges, rows, marks=False):
+    """A table whose texts stand where rows say, each as (x, text), as a spreadsheet prints them: a text wider than its
+    cell is written whole, and the program hides the rest."""
+    content, number = b"", 0
+    for r in range(len(rows) + 1):
+        content += line(edges[0], 760 - 16 * r, edges[-1], 760 - 16 * r)
+    for x in edges:
+        content += line(x, 760, x, 760 - 16 * len(rows))
+    for r, row in enumerate(rows):
+        for x, value in row:
+            number += 1
+            one = text(x, 760 - 16 * r - 11, value)
+            content += marked(number, one) if marks else one
+    found, = _tables(read_document(write_pdf(tmp_path / "foaie.pdf", [content])))
+    return found.rows
+
+
+@pytest.mark.parametrize("gap", [-0.9, 0, 0.1, 0.5])
+@pytest.mark.parametrize("kind", ["right", "left", "centre"])
+def test_a_name_that_ends_where_the_next_text_begins_stays_apart(tmp_path, kind, gap):
+    """Spreadsheets hide the end of a long name under the next cell. It must not melt with the text there."""
+    values = {"right": ["159", "168", "152", "176", "144"], "left": ["Sudor", "Sofer", "Sudor", "Operator", "Sudor"],
+              "centre": ["CM", "CO", "CM", "8", "CM"]}[kind]
+    start = 64 + width(LONG) + gap
+    left = start - {"right": 25, "left": 2, "centre": 3}[kind]
+    right = start + (width("Operator") if kind == "left" else width(values[0])) + {"right": 2, "left": 2, "centre": 3}[kind]
+
+    def place(value):
+        return {"left": left + 2, "right": right - 2 - width(value), "centre": (left + right - width(value)) / 2}[kind]
+    names = [LONG, "Test Ana", "Test Dan", "Test Ion", "Test Mia"]
+    rows = [[(64, name), (place(value), value), (right + 4, "2")] for name, value in zip(names, values)]
+    assert _sheet(tmp_path, [60, left, right, right + 30], rows) == tuple(zip(names, values, "22222"))
+    del rows[0][1]  # The next cell is empty, so the name runs over it.
+    assert _sheet(tmp_path, [60, left, right, right + 30], rows)[0] == (LONG, "", "2")
+
+
+def test_a_name_over_an_empty_cell_is_never_cut_where_texts_of_that_column_begin(tmp_path):
+    for cut in range(20, 29):  # Each letter of the last name stands once where the jobs begin.
+        start = 64 + width(LONG[:cut])
+        rows = [[(64, LONG), (300, "2")], *([(64, "Test Ana"), (start, job), (300, "2")] for job in ("Sudor", "Sofer", "Sudor", "Lacatus"))]
+        assert _sheet(tmp_path, [60, start - 2, 290, 320], rows)[0] == (LONG, "", "2")
+
+
+def test_the_hidden_rest_of_a_name_stays_with_it(tmp_path):
+    name, start = "Testescu Gabriela Alexandru", 64 + width("Testescu Gabriela ")
+    rows = [[(64, name), (start + 60, "142")], [(64, "Test Ana"), (start + 60, "168")]]
+    assert _sheet(tmp_path, [60, start - 1, start + 80], rows) == ((name, "142"), ("Test Ana", "168"))
+
+
+def test_a_hidden_name_that_begins_like_a_job_stays_hidden(tmp_path):
+    """"Andreea" stands by chance where the jobs begin. But that cell has a text of its own."""
+    name, start = "Testescu CristinaAndreea", 64 + width("Testescu Cristina")
+    rows = [[(64, name), (start, "Sudor"), (300, "2")], *([(64, "Test Ana"), (start, "Sofer"), (300, "2")] for _ in range(4))]
+    assert _sheet(tmp_path, [60, start - 2, 290, 320], rows)[0] == (name, "Sudor", "2")
+
+
+def test_a_row_written_at_once_with_spaces_goes_to_its_columns(tmp_path):
+    """Some programs write each row as one text and fill it up with spaces."""
+    lines = ["Test Ana    CO CO CO   40", "Test Ana    CO CO CO   16", "Test Ana    CO CO CO    8"]
+    ends = ("Test Ana   ", "Test Ana    CO", "Test Ana    CO CO", "Test Ana    CO CO CO ")
+    edges = [60, *(65 + width(end) for end in ends), 230]
+    assert _sheet(tmp_path, edges, [[(64, line)] for line in lines]) == tuple(
+        ("Test Ana", "CO", "CO", "CO", total) for total in ("40", "16", "8"))
+
+
+def test_letters_on_the_same_hidden_letters_stay(tmp_path):
+    """Two letters of a job can lie on the same two letters of a hidden name. Only whole words are printed twice."""
+    name, job = "Testescu Andreea Cristina", "Magaziner"
+    start = 64 + width(name[:name.index("in")]) - width(job[:job.index("in")])
+    rows = [[(64, name), (start, job), (start + 60, "145")], [(64, "Test Ana"), (start, "Sofer"), (start + 60, "168")]]
+    assert _sheet(tmp_path, [60, start - 2, start + 56, start + 80], rows)[0] == (name, job, "145")
+
+
+def test_marks_in_the_file_part_texts_that_touch(tmp_path):
+    """Office marks the text of each cell in the PDFs it saves."""
+    start = 64 + width("Testescu Ana")
+    rows = [[(64, "Testescu Ana"), (start, "pleaca la 12")], [(64, "Test Dan"), (start, "Sofer")]]
+    assert _sheet(tmp_path, [60, start - 2, start + 60], rows, marks=True) == (("Testescu Ana", "pleaca la 12"), ("Test Dan", "Sofer"))
+
+
+@pytest.mark.parametrize("free", [0.1, 0.5, 1])
+def test_codes_in_tight_day_columns_stay_apart(tmp_path, free):
+    days = [["CM", "CM", "CM", "8", "CM"], ["CO", "CM", "8", "CM", "CM"], ["8", "CO", "CO", "CO", "8"], ["CM", "8", "12", "CM", "CO"]]
+    wide = width("CM") + free
+    edges = [60, 120, *(120 + wide * i for i in range(1, 6))]
+    rows = [[(64, f"Test Ana{r}"), *((120 + wide * (i + 0.5) - width(day) / 2, day) for i, day in enumerate(row))] for r, row in enumerate(days)]
+    assert _sheet(tmp_path, edges, rows) == tuple((f"Test Ana{r}", *row) for r, row in enumerate(days))
+
+
+def test_cells_without_any_padding_stay_apart(tmp_path):
+    rows = [("Ore", "Nume"), ("168", "Test Ana"), ("152", "Test Dan")]
+    assert _sheet(tmp_path, [60, 80, 130], [[(79.6 - width(a), a), (80.4, b)] for a, b in rows]) == tuple(rows)
 
 
 @pytest.mark.parametrize("cut", [True, False])

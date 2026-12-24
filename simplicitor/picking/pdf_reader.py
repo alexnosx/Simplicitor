@@ -7,7 +7,7 @@ letter inside a table belongs to one of its cells.
 from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
 from dataclasses import replace
-from itertools import chain, pairwise
+from itertools import chain, groupby, pairwise
 from operator import itemgetter
 import re
 from typing import Callable, Iterable, Iterator, NamedTuple
@@ -27,7 +27,8 @@ _THIN = 7  # A row or column thinner than this has no room for text.
 _GAP = 0.2  # Of the letter size: a wider gap parts two words, also in a file without spaces.
 _WIDE, _WIDE_IN_NUMBERS = 1.2, 0.5  # A gap this wide parts two columns: 5 and 150,00 are not 5150.
 _FREE = 0.35  # Of the line height: a free space this high parts two items of an invoice.
-_TOUCHING = 0.15  # Of the letter size: letters of one text follow each other this closely.
+_NEXT = 0.03  # Of the letter size: the most between two letters of a word. Word, Excel, Edge and Qt stay below 0.02.
+_TOUCHING = 0.15  # Of the letter size: as far as letters such as "Te" are pulled together.
 _STRUCK = 0.1, 0.5  # Of the letter size, above the line the letters stand on. An underline is below it in every font.
 _MOST_PLACES, _MOST_CROSSINGS = 20_000, 400_000  # Above these it is a drawing, not a table.
 # A font without a letter table comes out as "(cid:12)": selectable, but not readable.
@@ -68,23 +69,25 @@ def _turned(box: Box, turns: int) -> Box:
 def _once(letters: list[dict]) -> list[dict]:
     """Letters without their second print at the same place: some programs make bold that way.
 
-    One letter can also lie on the same letter by chance, where the hidden end of a long text
-    runs under the next cell. So a second print is one whose neighbours are printed twice too.
+    They print each letter twice, or each word. Single letters can also lie on the same letters by
+    chance, where the hidden end of a long text runs under the next cell.
     """
-    seen, twins = defaultdict(list), []
-    for i, letter in enumerate(letters):
-        x, y, reach = letter["x0"], letter["top"], 0.1 * max(1, letter["size"])
-        name, unit = (letter["text"], round(letter["size"], 1)), 2 * reach
-        near = {(name, (x + dx) // unit, (y + dy) // unit) for dx in (-reach, reach) for dy in (-reach, reach)}
-        twins.append(max((j for place in near for a, b, j in seen.get(place, ())
-                          if abs(x - a) <= reach and abs(y - b) <= reach), default=None))
-        seen[name, x // unit, y // unit].append((x, y, i))
-
-    def second(i: int) -> bool:
-        twin = twins[i]
-        return twin is not None and (i - twin == 1 or twins[i - 1] == twin - 1 and twin > 0
-                                     or i + 1 < len(twins) and twins[i + 1] == twin + 1)
-    return [letter for i, letter in enumerate(letters) if not second(i)]
+    def same(a: dict, b: dict) -> bool:
+        reach = 0.1 * max(1, a["size"])
+        return (a["text"] == b["text"] and abs(a["x0"] - b["x0"]) <= reach and abs(a["top"] - b["top"]) <= reach
+                and abs(a["size"] - b["size"]) < 0.1)
+    single = [letter for i, letter in enumerate(letters) if not i or not same(letters[i - 1], letter)]
+    seen, kept = defaultdict(list), []
+    for string in _strings(single):
+        for word, group in groupby(string, lambda letter: letter["text"] != " "):
+            own = list(group)
+            first, unit = own[0], 0.2 * max(1, own[0]["size"])
+            said, x, y = "".join(letter["text"] for letter in own), first["x0"] / unit, first["top"] / unit
+            near = {(said, int(x + dx), int(y + dy)) for dx in (-0.5, 0.5) for dy in (-0.5, 0.5)}
+            if not word or not any(same(first, other) for place in near for other in seen.get(place, ())):
+                kept += own
+                seen[said, int(x), int(y)].append(first)
+    return kept
 
 
 def _raised(letters: list[dict]) -> list[dict]:
@@ -328,12 +331,76 @@ def _strings(letters: list[dict]) -> Iterator[list[dict]]:
             last, size = text[-1], max(1, letter["size"])
             level = not letter["turns"] and not last["turns"] and (
                 abs(letter["middle"][1] - last["middle"][1]) < 0.3 * size)
-            if not level or abs(letter["x0"] - last["x1"]) > _TOUCHING * size or letter["text"] == last["text"] == " ":
+            follows = level and -_TOUCHING * size <= letter["x0"] - last["x1"] <= _NEXT * size
+            # Office marks the text of each cell in the PDFs it saves.
+            if not follows or letter.get("mcid") != last.get("mcid") or letter["text"] == last["text"] == " ":
                 yield text
                 text = []
         text.append(letter)
     if text:
         yield text
+
+
+def _said(letters: list[dict]) -> str:
+    return "".join(letter["text"] for letter in letters).strip()
+
+
+def _apart(strings: list[list[dict]], column: Callable[[float], int]) -> Iterator[list[dict]]:
+    """Texts of neighbouring cells that touch each other, one by one.
+
+    The end of a long name is hidden under the next cell, and can end by chance right where the
+    text there begins. A new text stands where the texts of its column begin, end or have their
+    middle, does not go on like a word, and is the only one in its cell. Codes in narrow columns,
+    CM beside CM, are known from other cells.
+    """
+    places, known, begun = Counter(), Counter(), set()
+    for string in strings:
+        first, last = string[0], string[-1]
+        begun.add((column(first["middle"][0]), round(first["middle"][1])))
+        if column(first["middle"][0]) == column(last["middle"][0]):
+            known[_said(string)] += 1
+            places.update((side, column(first["middle"][0]), round(2 * x))
+                          for side, x in enumerate((first["x0"], last["x1"], (first["x0"] + last["x1"]) / 2)))
+
+    def usual(text: list[dict]) -> bool:
+        own, y = column(text[0]["middle"][0]), round(text[0]["middle"][1])
+        sides = text[0]["x0"], text[-1]["x1"], (text[0]["x0"] + text[-1]["x1"]) / 2
+        return begun.isdisjoint((own, y + d) for d in (-1, 0, 1)) and any(
+            sum(places[side, own, round(2 * x) + d] for d in (-1, 0, 1)) > 2 for side, x in enumerate(sides))
+
+    def begins(before: str, text: list[dict]) -> bool:
+        first, said = text[0]["text"], _said(text)
+        if before == " " or before.isdigit() and first.isdigit():
+            return before == " " and is_number(said)
+        return before.isdigit() != first.isdigit() or before.islower() and first.isupper() or (
+            len(said) > 3 and known[said] > 1)
+    for string in strings:
+        cells = [list(own) for _, own in groupby(string, lambda letter: column(letter["middle"][0]))]
+        if len(cells) > 1 and all(known[_said(own)] > 1 for own in cells):
+            yield from cells
+            continue
+        parts, end, own = [], len(string), column(string[0]["middle"][0])
+        for i in range(len(string) - 1, 0, -1):
+            if column(string[i]["middle"][0]) == own:
+                break
+            if string[i]["text"] != " " and begins(string[i - 1]["text"], string[i:end]) and usual(string[i:end]):
+                parts.append(string[i:end])
+                end = i
+        yield from (string[:end], *reversed(parts))
+
+
+def _written_at_once(strings: list[list[dict]], column: Callable[[float], int]) -> set[int]:
+    """The letters of whole rows that a program wrote as one text and filled up with spaces, by id."""
+    runs = [[string] for string in strings[:1]]
+    for a, b in pairwise(strings):
+        last, first = a[-1], b[0]
+        if last["text"] == first["text"] == " " and abs(first["x0"] - last["x1"]) < 1 and (
+                abs(first["middle"][1] - last["middle"][1]) < 1):
+            runs[-1].append(b)
+        else:
+            runs.append([b])
+    return {id(letter) for run in runs for string in run for letter in string
+            if len(run) > 1 and column(run[-1][-1]["middle"][0]) - column(run[0][0]["middle"][0]) > 1}
 
 
 def _fill(grid: _Grid, letters: list[dict]) -> dict[int, list[dict]]:
@@ -344,17 +411,17 @@ def _fill(grid: _Grid, letters: list[dict]) -> dict[int, list[dict]]:
     def cell(letter: dict) -> int:
         x, y = letter["middle"]
         return grid.cells[bisect_right(grid.ys, y, 1, len(grid.ys) - 1) - 1][column(x)]
-    inside, strings, begun = defaultdict(list), list(_strings(letters)), defaultdict(list)
-    for string in strings:
-        begun[cell(string[0])].append(string)
+    inside, strings = defaultdict(list), list(_strings(letters))
+    rows, strings = _written_at_once(strings, column), list(_apart(strings, column))
+    marks = Counter((string[0].get("mcid"), round(string[0]["middle"][1])) for string in strings)
 
     def runs_on(last: list[dict], word: list[dict]) -> bool:
         """Whether a table line between two words runs through one text, not between two columns."""
-        if any(is_number("".join(letter["text"] for letter in part).strip()) for part in (last, word)):
+        if id(last[0]) in rows:
             return False
-        # Where another text begins, the rest of this one is hidden behind it.
-        others = [other[0]["x0"] for other in begun[cell(word[0])]]
-        return not others or min(others) < word[-1]["x1"]
+        if last[0].get("mcid") is not None and marks[last[0]["mcid"], round(last[0]["middle"][1])] == 1:
+            return True  # A mark of its own proves one text.
+        return not any(is_number(_said(part)) for part in (last, word))
 
     def home(string: list[dict]) -> int:
         """The cell of a wide text: it is fixed on the left, on the right or in the middle."""
@@ -483,7 +550,7 @@ def _plain(line: str) -> str:
 def _page(page, last: _Page, start: int = 0) -> _Page:
     """The page's blocks from top to bottom. start is the number of the first one in the file."""
     seen = page.cropbox  # What a viewer shows of the page.
-    letters = [(_turns(letter), letter) for letter in _once(page.chars)
+    letters = [(_turns(letter), letter) for letter in page.chars
                if seen[0] <= (letter["x0"] + letter["x1"]) / 2 <= seen[2]
                and seen[1] <= (letter["top"] + letter["bottom"]) / 2 <= seen[3]]
     text = "".join(letter["text"] for turns, letter in letters if turns is not None)
@@ -501,6 +568,7 @@ def _page(page, last: _Page, start: int = 0) -> _Page:
             free.append(dict(letter, x0=x0, top=top, x1=x1, bottom=bottom, upright=True, turns=(turns - main) % 4,
                              size=bottom - top, middle=((x0 + x1) / 2, (top + bottom) / 2),
                              base=_turned((x, y, x, y), main)[1]))
+    free = _once(free)
     drawn, filled = ([_turned(box, main) for box in kind] for kind in _strokes(page))
     struck, strikes = _struck(free, drawn)
     gone = [letter for letter in free if id(letter) in struck]

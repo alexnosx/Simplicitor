@@ -1,6 +1,7 @@
 """Small invented PDFs with text and ruled tables, written with the declared pypdf library."""
 from math import cos, radians, sin
 
+from pdfminer.fontmetrics import FONT_METRICS
 from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
@@ -11,6 +12,16 @@ def text(x, y, value, angle=0, size=9):
     raw = value.encode("cp1252").replace(b"\\", b"\\\\").replace(b"(", b"\\(").replace(b")", b"\\)")
     a, b = cos(radians(angle)), sin(radians(angle))
     return b"BT /F1 %d Tf %.6f %.6f %.6f %.6f %.2f %.2f Tm (%s) Tj ET\n" % (size, a, b, -b, a, x, y, raw)
+
+
+def width(value, size=9):
+    """How wide a text is."""
+    return sum(FONT_METRICS["Helvetica"][1][letter] for letter in value) * size / 1000
+
+
+def marked(number, content):
+    """Content with the mark that Office gives to the text of each cell."""
+    return b"/P <</MCID %d>> BDC " % number + content + b"EMC\n"
 
 
 def line(x1, y1, x2, y2):
