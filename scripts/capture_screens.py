@@ -62,7 +62,7 @@ def _offline_client(*args, **kwargs):
 main_window.OllamaClient = _offline_client
 MainWindow._start_extraction = lambda self, *args, **kwargs: None
 _THREADS = ("_ollama_thread", "_extraction_thread", "_generate_thread",
-            "_template_thread", "_manipulate_thread", "_edit_thread")
+            "_template_thread", "_manipulate_thread", "_edit_thread", "_pick_thread")
 
 
 STATE_NAMES = (
@@ -73,7 +73,44 @@ STATE_NAMES = (
     "7-settings", "7b-built-in-template", "8-disconnected", "8b-create-error",
     "8c-edit-no-model", "8d-edit-busy", "9-edit-deletion-review", "9b-edit-save",
     "10a-corrected-value", "10b-edit-warnings", "10c-create-too-long", "10d-model-too-big",
+    "11a-pick-start", "11b-pick-table", "11c-pick-contracts", "11d-pick-saved",
 )
+
+
+def pick_files(folder: Path) -> tuple[Path, ...]:
+    """The invented timesheet and contracts of the approved pick screen mockup."""
+    from docx import Document
+    people = (("Exemplu Ana-Maria", "Operator depozit", 168, 8, 0), ("Test Bogdan", "Șofer", 152, 16, 8),
+              ("Model Cristina", "Contabil", 176, 0, 0), ("Fictiv Dan", "Electrician", 144, 24, 8),
+              ("Probă Elena", "Asistent manager", 160, 16, 0), ("Inventat Florin", "Magaziner", 168, 0, 8),
+              ("Exemplu George", "Programator", 176, 0, 0), ("Test Ioana", "Economist", 136, 40, 0))
+    rows = [("Nr.", "Numele și prenumele", "Funcția", "Ore lucrate", "Concediu", "Medical", "Ore nelucrate"),
+            *((i, *person, person[3] + person[4]) for i, person in enumerate(people, 1))]
+    sheet = Document()
+    sheet.add_heading("Foaie colectivă de prezență", 1)
+    sheet.add_paragraph("EXEMPLU LOGISTIC SRL, luna septembrie 2026")
+    table = sheet.add_table(rows=len(rows), cols=7)
+    for row, values in zip(table.rows, rows):
+        for cell, value in zip(row.cells, values):
+            cell.text = str(value)
+    sheet.add_paragraph("Întocmit: Model Cristina")
+    paths = [folder / "Pontaj septembrie 2026.docx"]
+    sheet.save(paths[0])
+    for name, number, person, job, start, pay, leave in (
+            ("Contract Exemplu Ana", "112 din 20.02.2026", "Exemplu Ana-Maria", "Operator depozit", "1 martie 2026",
+             "7.850", 21), ("Contract Test Bogdan", "118 din 02.03.2026", "Test Bogdan", "Șofer", "16 martie 2026",
+                            "9.430", 24)):
+        document = Document()
+        document.add_heading(f"Contract individual de muncă nr. {number}", 1)
+        for line in ("Angajator: EXEMPLU LOGISTIC SRL, cu sediul în București.", f"Salariat: {person}, din Ploiești.",
+                     f"Funcția: {job}, cod COR 432111.", f"Data începerii activității: {start}.",
+                     f"Salariul de bază lunar brut: {pay} lei.",
+                     "Durata muncii este de 8 ore pe zi, 40 de ore pe săptămână.",
+                     f"Concediul anual de odihnă este de {leave} de zile lucrătoare."):
+            document.add_paragraph(line)
+        paths.append(folder / f"{name}.docx")
+        document.save(paths[-1])
+    return tuple(paths)
 
 
 def parse_size(value: str) -> tuple[int, int]:
@@ -511,11 +548,40 @@ def main(out: Path, size: tuple[int, int] = (1280, 800), state: str | None = Non
             warnings=check_change(originals, proposal, instruction))
         edit.show_proposal(reviewed, before, after)
         shot("10b-edit-warnings.png", actions=(edit._use_btn, edit._try_btn, edit._cancel_review_btn))
+        edit.reset()
+        window._show_mode("create")
+        window._show_mode("pick")
+        pick = window._pick_page
+        shot("11a-pick-start.png")
+        from picking.reading import read_documents
+        from picking.session import Source
+        pick.show_documents(*read_documents(pick_files(PROFILE)))
+        for column in (1, 2, 3, 6):
+            pick._change(pick._session.toggle_column, 2, column)
+        pick._cell_clicked(3, 2)
+        shot("11b-pick-table.png", actions=(pick._undo_btn, pick._save_btn))
+
+        def pick_words(block, words):
+            text = pick._session.documents[pick._session.current].blocks[block].text
+            pick._pick_words(Source(0, block, text.index(words), text.index(words) + len(words)))
+        for _ in range(4):
+            pick._undo()
+        pick._open_file(1)
+        for block, words in ((2, "Exemplu Ana-Maria"), (3, "Operator depozit"), (4, "1 martie 2026"), (5, "7.850")):
+            pick_words(block, words)
+        pick._open_file(2)
+        for block, words in ((2, "Test Bogdan"), (3, "Șofer")):
+            pick_words(block, words)
+        pick._table._end_flash()
+        shot("11c-pick-contracts.png", actions=(pick._undo_btn, pick._save_btn))
+        pick.show_saved(r"C:\Users\Example\Documents\My table.xlsx")
+        shot("11d-pick-saved.png")
         print(f"Saved {len(checks)} synthetic screenshots")
     finally:
         # Drop staged unsaved UI data; never enter a discard dialog in a capture.
         edit.set_busy(False)
         edit.reset()
+        window._pick_page.reset()
         screen.set_busy(False)
         window.close()
         # Closing can wait for window-owned threads; drain them before exiting.

@@ -33,7 +33,7 @@ def input_styles() -> str:
 def workspace_styles() -> str:
     """Shared flat cards and readable controls; backgrounds target containers only."""
     return input_styles() + (
-        f"QWidget#createWorkspace, QWidget#editWorkspace {{ color: {BODY_TEXT_COLOR}; "
+        f"QWidget#createWorkspace, QWidget#editWorkspace, QWidget#pickWorkspace {{ color: {BODY_TEXT_COLOR}; "
         f"font-family: '{APP_FONT_FAMILY}'; font-size: {FONT_SIZE_BODY_PT}pt; }}"
         f"QFrame#documentCard {{ background: {WHITE}; border: 1px solid {BORDER_COLOR}; "
         f"border-radius: {BORDER_RADIUS_PX}px; }}"

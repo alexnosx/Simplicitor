@@ -54,6 +54,7 @@ class CreateScreen(QWidget):
 
     generate_requested = Signal(str, str, str)
     template_requested = Signal()
+    pick_requested = Signal()
     template_cleared = Signal()
     file_type_changed = Signal(str)
     retry_requested = Signal()
@@ -117,14 +118,15 @@ class CreateScreen(QWidget):
         self._write_option = ChoiceButton("Write a new document",
             "Word, PDF, PowerPoint or Excel, from a description.", file_mark("Word (.docx)"))
         self._pull_option = ChoiceButton("Pull information into Excel",
-            "Read your Word files or PDFs and make an Excel table.", file_mark("Excel (.xlsx)"))
+            "Select what you need in your Word files and PDFs.", file_mark("Excel (.xlsx)"))
         self._route_buttons = QButtonGroup(self)
         for route, button in (("write", self._write_option), ("pull", self._pull_option)):
             button.setProperty("route", True)
             button.setCheckable(True)
             self._route_buttons.addButton(button)
-            button.clicked.connect(lambda _checked=False, value=route: self.set_route(value))
             options.addWidget(button, 1)
+        self._write_option.clicked.connect(lambda _checked=False: self.set_route("write"))
+        self._pull_option.clicked.connect(self._request_pick)
         self._steps = StepIndicator()
         self._pages = QStackedWidget()
         self._describe_page = self._build_describe_page()
@@ -164,6 +166,12 @@ class CreateScreen(QWidget):
     def route(self) -> str:
         """Return the chosen operation independently of attached source files."""
         return self._route
+
+    def _request_pick(self) -> None:
+        """The card opens the pick screen; this screen stays on what it was doing."""
+        (self._pull_option if self._route == "pull" else self._write_option).setChecked(True)
+        if not (self._busy or self._generating or self._inspecting):
+            self.pick_requested.emit()
 
     def set_route(self, route: str) -> None:
         """Keep each option's inputs; invalidate derived Pull results through setup_changed."""

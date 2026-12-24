@@ -24,6 +24,7 @@ from app.widgets.capability_banner import CapabilityBanner
 from app.widgets.create_screen import CreateScreen
 from app.widgets.edit_screen import EditScreen
 from app.widgets.edit_panel import EditPanel
+from app.widgets.pick_screen import PickScreen
 from app.widgets.settings_dialog import SettingsDialog
 from app.widgets.status_bar import TopBar
 from app.widgets.template_dialog import TemplateDialog
@@ -33,11 +34,15 @@ from app.workers.ollama_worker import OllamaWorker
 from app.workers.template_worker import TemplateGenerateWorker
 from app.workers.extraction_worker import ExtractionSetup, ExtractionWorker
 from app.workers.edit_worker import EditSetup, EditWorker
+from app.workers.pick_worker import PickSetup, PickWorker
 from extraction.jobs import cleanup_old_jobs, create_job, discard_job, same_path
 from extraction.models import Candidate
 from templates_engine.config import ensure_default_templates, get_app_data_dir
 
 logger = logging.getLogger(__name__)
+PRIVACY_AI = "Your documents and the AI processing stay on your computer."
+PRIVACY_PICK = "Your documents stay on your computer and are never changed."
+NO_AI = "No AI is used on this screen"
 
 
 class MainWindow(QMainWindow):
@@ -65,9 +70,10 @@ class MainWindow(QMainWindow):
         self._ollama_stop_pending = False
         self._extraction_thread = self._extraction_worker = None
         self._edit_thread = self._edit_worker = None
+        self._pick_thread = self._pick_worker = None
         self._edit_epoch = 0
         self._edit_cancel_pending = self._edit_save_again = False
-        self._edit_close_failed = False
+        self._close_failed = False
         self._extraction_job: Path | None = None
         self._progress_shown = False  # a worker progress line is on screen
         self._app_data = get_app_data_dir()
@@ -106,7 +112,11 @@ class MainWindow(QMainWindow):
 
         # Non-blocking selected-model recommendation.
         self._capability_banner = CapabilityBanner()
-        root_layout.addWidget(self._capability_banner)
+        self._model_advice = QWidget()  # Hidden on the pick screen, which uses no model.
+        advice = QVBoxLayout(self._model_advice)
+        advice.setContentsMargins(0, 0, 0, 0)
+        advice.addWidget(self._capability_banner)
+        root_layout.addWidget(self._model_advice)
 
         # Retain disabled legacy handlers/imports, without mounting Edit in the workspace.
         self._edit_panel = EditPanel(self._settings, self)
@@ -118,6 +128,8 @@ class MainWindow(QMainWindow):
         self._modes = QStackedWidget()
         self._modes.addWidget(self._create_screen)
         self._modes.addWidget(self._edit_page)
+        self._pick_page = PickScreen(self._settings)
+        self._modes.addWidget(self._pick_page)
         root_layout.addWidget(self._modes, stretch=1)
         footer = QWidget()
         footer.setObjectName("azureFooter")
@@ -125,11 +137,11 @@ class MainWindow(QMainWindow):
                             f"font-size: {FONT_SIZE_BODY_PT}pt; background: transparent; }}")
         footer_layout = QHBoxLayout(footer)
         footer_layout.setContentsMargins(24, 8, 24, 8)
-        self._footer_privacy = QLabel("Your documents and the AI processing stay on your computer.")
+        self._footer_privacy = QLabel(PRIVACY_AI)
         self._footer_privacy.setWordWrap(True)
         self._footer_model = QLabel()
         self._footer_model.setTextFormat(Qt.TextFormat.PlainText)
-        self._footer_model.setMaximumWidth(220)
+        self._footer_model.setMaximumWidth(260)
         footer_layout.addWidget(self._footer_privacy, 1)
         footer_layout.addWidget(self._footer_model)
         root_layout.addWidget(footer)
@@ -148,6 +160,11 @@ class MainWindow(QMainWindow):
         self._edit_page.cancel_requested.connect(self._cancel_edit)
         self._edit_page.settings_requested.connect(self._open_settings)
         self._edit_page.busy_changed.connect(self._set_modes_enabled)
+        self._pick_page.read_requested.connect(lambda setup: self._start_pick("read", setup))
+        self._pick_page.save_requested.connect(lambda setup: self._start_pick("save", setup))
+        self._pick_page.cancel_requested.connect(self._cancel_pick)
+        self._pick_page.back_requested.connect(lambda: self._show_mode("create"))
+        self._pick_page.busy_changed.connect(self._set_modes_enabled)
         self._capability_banner.dismissed.connect(self._on_banner_dismissed)
         self._edit_panel.save_requested.connect(self._on_save_requested)
         self._connect_create_screen()
@@ -161,6 +178,7 @@ class MainWindow(QMainWindow):
         self._screen_connections = (
             (screen.generate_requested, self._on_generate_requested),
             (screen.template_requested, self._on_template_requested),
+            (screen.pick_requested, lambda: self._show_mode("pick")),
             (screen.template_cleared, self._on_template_cleared),
             (screen.file_type_changed, self._on_file_type_changed),
             (screen.retry_requested, self._recheck_connection.emit),
@@ -176,17 +194,30 @@ class MainWindow(QMainWindow):
             signal.connect(handler)
 
     def _show_mode(self, mode: str) -> None:
-        if self._operation_busy() or self._create_screen._busy or self._edit_page._busy or self._closing:
-            self._top_bar.set_mode("edit" if self._modes.currentWidget() is self._edit_page else "create")
+        """Show create, edit or pick. Leaving edit or pick asks before work is lost."""
+        current = self._modes.currentWidget()
+        if self._any_busy() or self._closing:
+            self._top_bar.set_mode("edit" if current is self._edit_page else "create")
             return
-        if mode != "edit" and self._modes.currentWidget() is self._edit_page:
+        if mode != "edit" and current is self._edit_page:
             if self._edit_page.has_work() and not self._edit_page.confirm_discard():
                 self._top_bar.set_mode("edit")
                 return
             self._edit_epoch += 1
             self._edit_page.reset()
-        self._modes.setCurrentWidget(self._edit_page if mode == "edit" else self._create_screen)
+        if mode != "pick" and current is self._pick_page:
+            if not self._pick_page.confirm_discard():
+                self._top_bar.set_mode("create")
+                return
+            self._pick_page.reset()
+        self._modes.setCurrentWidget({"edit": self._edit_page, "pick": self._pick_page}.get(mode, self._create_screen))
+        self._model_advice.setVisible(mode != "pick")
         self._top_bar.set_mode(mode)
+        self._update_footer()
+
+    def _any_busy(self) -> bool:
+        return (self._operation_busy() or self._create_screen._busy or self._edit_page._busy
+                or self._pick_page.is_busy())
 
     def _set_modes_enabled(self, busy: bool) -> None:
         for button in (self._top_bar._create_mode_btn, self._top_bar._edit_mode_btn,
@@ -233,11 +264,13 @@ class MainWindow(QMainWindow):
 
     # ── Slots ─────────────────────────────────────────────────────────────────
 
-    def _update_footer_model(self) -> None:
-        """Display the selected model without changing discovery or selection."""
-        self._footer_model.setText(QFontMetrics(self._footer_model.font()).elidedText(
+    def _update_footer(self) -> None:
+        """Name the selected model, or say that the pick screen uses none."""
+        picking = self._modes.currentWidget() is self._pick_page
+        self._footer_privacy.setText(PRIVACY_PICK if picking else PRIVACY_AI)
+        self._footer_model.setText(NO_AI if picking else QFontMetrics(self._footer_model.font()).elidedText(
             self._current_model, Qt.TextElideMode.ElideRight, 220))
-        self._footer_model.setToolTip(self._current_model)
+        self._footer_model.setToolTip("" if picking else self._current_model)
 
     def _on_model_changed(self, model: str) -> None:
         """Store the currently selected model name when the user changes the dropdown.
@@ -246,7 +279,7 @@ class MainWindow(QMainWindow):
             model: The newly selected Ollama model name.
         """
         self._current_model = model
-        self._update_footer_model()
+        self._update_footer()
         self._banner_dismissed_for = ""
         self._size_warning_needed = False
         self._capability_banner.hide_banner()
@@ -318,12 +351,13 @@ class MainWindow(QMainWindow):
         self._create_screen.set_ollama_connected(False)
         self._create_screen.set_model("")
         self._current_model = ""
-        self._update_footer_model()
+        self._update_footer()
         self._edit_page.set_model_ready(False)
         self._capability_banner.hide_banner()
 
     def _operation_busy(self) -> bool:
-        return self._generating or self._extraction_thread is not None or self._edit_thread is not None
+        return (self._generating or self._extraction_thread is not None or self._edit_thread is not None
+                or self._pick_thread is not None)
 
     def _on_edit_open_requested(self, path: Path) -> None:
         self._start_edit("open", EditSetup(path=path))
@@ -403,7 +437,7 @@ class MainWindow(QMainWindow):
             # A failed accepted save cancels the close request. Keep its error on
             # Save, even for retry/original outcomes, instead of hiding it or discarding work.
             self._closing = False
-            self._edit_close_failed = True
+            self._close_failed = True
             self._edit_save_again = False
             self._edit_page.show_failure(message, "failed")
             return
@@ -456,16 +490,62 @@ class MainWindow(QMainWindow):
         self._top_bar._model_combo.setEnabled(bool(self._top_bar.current_model()))
         if self._edit_save_again and not self._closing:
             self._schedule_edit_save()
-        self._resume_discovery_after_failed_edit_close()
+        self._resume_discovery_after_failed_close()
         self._close_when_idle()
 
-    def _resume_discovery_after_failed_edit_close(self) -> None:
+    def _resume_discovery_after_failed_close(self) -> None:
         """Restore discovery stopped by a close request that an accepted save failure cancelled."""
-        if (self._edit_close_failed and not self._closing
+        if (self._close_failed and not self._closing
                 and self._ollama_thread is None):
-            self._edit_close_failed = False
+            self._close_failed = False
             self._ollama_stop_pending = False
             self._start_ollama_worker()
+
+    # ── Pick from a document ──────────────────────────────────────────────────
+
+    def _start_pick(self, action: str, setup: PickSetup) -> None:
+        """Read files or save the table off the GUI thread. No model is involved."""
+        if self._operation_busy() or self._closing or self._modes.currentWidget() is not self._pick_page:
+            return
+        worker, thread = PickWorker(action, setup), QThread(self)
+        self._pick_worker, self._pick_thread = worker, thread
+        worker.moveToThread(thread)
+        thread.started.connect(worker.run)
+        worker.progress.connect(self._pick_page.show_progress)
+        worker.documents_ready.connect(self._pick_page.show_documents)
+        worker.saved.connect(self._pick_page.show_saved)
+        worker.failed.connect(self._on_pick_failed)
+        worker.cancelled.connect(self._pick_page.show_cancelled)
+        worker.finished.connect(thread.quit, Qt.ConnectionType.DirectConnection)
+        thread.finished.connect(worker.deleteLater)
+        thread.finished.connect(self._on_pick_thread_finished)
+        self._pick_page.set_busy(True, action)
+        thread.start()
+
+    def _cancel_pick(self) -> None:
+        if self._pick_worker is not None:
+            self._pick_worker.cancel()
+
+    @Slot(str)
+    def _on_pick_failed(self, message: str) -> None:
+        if self._closing and self._pick_worker is not None and self._pick_worker.action == "save":
+            # The table would be lost: keep the window open with the reason.
+            self._closing = False
+            self._close_failed = True
+        self._pick_page.show_failure(message)
+
+    @Slot()
+    def _on_pick_thread_finished(self) -> None:
+        if self._pick_thread is None:
+            return
+        if not self._pick_thread.wait(0):
+            QTimer.singleShot(10, self._on_pick_thread_finished)
+            return
+        self._pick_thread.deleteLater()
+        self._pick_thread = self._pick_worker = None
+        self._pick_page.set_busy(False)
+        self._resume_discovery_after_failed_close()
+        self._close_when_idle()
 
     def _discard_review_job(self) -> None:
         if self._extraction_job is not None and self._extraction_thread is None:
@@ -629,7 +709,7 @@ class MainWindow(QMainWindow):
             return
         self._ollama_thread.deleteLater()
         self._ollama_thread = self._ollama_worker = None
-        self._resume_discovery_after_failed_edit_close()
+        self._resume_discovery_after_failed_close()
         self._close_when_idle()
 
     def _close_when_idle(self) -> None:
@@ -991,7 +1071,7 @@ class MainWindow(QMainWindow):
 
     def _open_settings(self) -> None:
         """Open the settings modal dialog."""
-        if self._operation_busy() or self._create_screen._busy or self._edit_page._busy or self._closing:
+        if self._any_busy() or self._closing:
             return
         combo = self._top_bar._model_combo
         models = [combo.itemText(index) for index in range(combo.count())]
@@ -1007,7 +1087,13 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event: QCloseEvent) -> None:
         """Cooperate with workers; never destroy a live thread or delete an open job."""
+        saving = self._pick_worker is not None and self._pick_worker.action == "save"
+        if (not self._closing and not saving
+                and self._modes.currentWidget() is self._pick_page and not self._pick_page.confirm_discard()):
+            event.ignore()
+            return
         self._closing = True
+        self._cancel_pick()
         if self._extraction_worker is not None:
             self._cancel_extraction()
         if self._edit_worker is not None and self._edit_worker.action != "save":
@@ -1017,11 +1103,11 @@ class MainWindow(QMainWindow):
             self._stop_ollama_requested.emit()
         waiting = False
         for name in ("_ollama_thread", "_extraction_thread", "_generate_thread",
-                     "_manipulate_thread", "_template_thread", "_edit_thread"):
+                     "_manipulate_thread", "_template_thread", "_edit_thread", "_pick_thread"):
             thread = getattr(self, name, None)
             if thread is not None:
-                if name == "_edit_thread":
-                    # An accepted save finishes; never block the GUI joining an edit worker.
+                if name in ("_edit_thread", "_pick_thread"):
+                    # An accepted save finishes; never block the GUI joining its worker.
                     thread.wait(0)
                 elif thread.isRunning():
                     if name != "_ollama_thread":
@@ -1034,6 +1120,8 @@ class MainWindow(QMainWindow):
             event.ignore()
             if self._modes.currentWidget() is self._edit_page:
                 self._edit_page.show_close_wait()
+            elif self._modes.currentWidget() is self._pick_page:
+                self._pick_page.show_close_wait()
             else:
                 self._create_screen.show_status("Waiting for local processing to stop before closing...")
             return

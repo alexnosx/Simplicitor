@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simplicitor mockup: pick from the document</title>
+<style>
+:root{--blue:#1762DC;--head:#1457C6;--bg:#F1F4F8;--ink:#183049;--muted:#52667B;--line:#C2CEDD;--soft:#EAF2FF;--outline:#C5D9FA;--green:#156343;--greenbg:#E7F6EE}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font:14.5px/1.45 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:#dbe3ee;padding:10px 14px 14px;display:flex;flex-direction:column;gap:10px}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+
+/* the strip above the app is not part of the design */
+.strip{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;max-width:1400px;width:100%;margin:0 auto;font-size:13.5px;color:#33475c}
+.strip b{color:var(--ink)}
+.strip button{border:1px solid #9fb2ca;background:#fff;border-radius:16px;padding:4px 13px}
+.strip button:hover{border-color:var(--blue)}
+.strip .go{background:#183049;border-color:#183049;color:#fff}
+.strip .sp{flex:1}
+
+.app{flex:1;min-height:560px;max-width:1400px;width:100%;margin:0 auto;display:flex;flex-direction:column;background:var(--bg);border-radius:10px;overflow:hidden;box-shadow:0 6px 26px #18304933;position:relative}
+.top{background:var(--head);color:#fff;display:flex;align-items:center;gap:12px;padding:9px 20px;flex:none}
+.top img{width:36px;height:36px;border-radius:8px;display:block}
+.top strong{font-size:19px;font-weight:600}
+.top small{font-size:12.5px;opacity:.9;margin-left:6px}
+.top i{display:block;font-size:12.5px;line-height:1.2}
+.top span.r{margin-left:auto;font-size:13.5px}
+.nav{background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:6px 20px;flex:none}
+.nav span{padding:5px 14px;border-radius:8px;border:1px solid transparent}
+.nav .on{background:var(--soft);border-color:var(--outline);color:var(--blue);font-weight:600}
+.nav .set{margin-left:auto}
+.titles{display:flex;align-items:baseline;gap:12px;padding:12px 20px 8px;flex:none;flex-wrap:wrap}
+.titles h1{font-size:19px;margin:0;font-weight:600}
+.titles p{margin:0;color:var(--muted)}
+.steps{margin-left:auto;display:flex;gap:16px;color:var(--muted)}
+.steps b{display:inline-grid;place-items:center;width:21px;height:21px;border-radius:50%;background:var(--soft);font-weight:400;margin-right:6px;font-size:13px}
+.steps .on{color:var(--blue);font-weight:600}
+.steps .on b{background:var(--blue);color:#fff}
+
+.hint{margin:0 20px 10px;background:var(--soft);border:1px solid var(--outline);border-radius:8px;padding:8px 14px;flex:none;display:flex;align-items:center;gap:10px;height:46px}
+.hint .dot{width:12px;height:12px;border:2px solid var(--green);border-radius:3px;flex:none;background:#fff}
+.hint button{margin-left:auto;border:1px solid var(--blue);background:#fff;color:var(--blue);border-radius:7px;padding:3px 12px;white-space:nowrap}
+
+.work{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:14px;padding:0 20px 14px}
+.card{background:#fff;border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.cap{display:flex;align-items:center;gap:10px;padding:9px 14px;font-weight:600;flex:none}
+.cap small{font-weight:400;color:var(--muted);font-size:13px}
+
+.tabs{display:flex;gap:3px;padding:8px 10px 0;background:#F4F7FB;border-bottom:1px solid var(--line);overflow:auto hidden;scrollbar-width:none;flex:none}
+.tabs button{display:flex;align-items:center;gap:7px;border:1px solid transparent;border-bottom:0;background:none;padding:6px 11px 7px;border-radius:8px 8px 0 0;white-space:nowrap;font-size:13.5px;color:var(--muted)}
+.tabs button:hover{background:#E9EFF8}
+.tabs button.on{background:#fff;border-color:var(--line);color:var(--ink);font-weight:600}
+.w{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:4px;background:var(--blue);color:#fff;font-size:10px;font-weight:700;flex:none}
+.x{background:var(--green)}
+.tick{color:var(--green);font-weight:700}
+.wrap{flex:1;overflow:auto;background:#E4EAF2;padding:18px 16px}
+.paper{background:#fff;max-width:660px;margin:0 auto;padding:36px 40px 46px;box-shadow:0 1px 5px #0003;min-height:470px;font:15.5px/1.6 Calibri,Carlito,"Segoe UI",sans-serif;color:#1b1b1b;cursor:text}
+.paper h2{font-size:19px;margin:0 0 10px;line-height:1.3}
+.paper p{margin:0 0 11px}
+.paper ::selection{background:#A9CBFF}
+.paper mark{color:inherit;border-radius:3px;padding:1px 0;box-shadow:0 0 0 2px currentColor;box-shadow:none;cursor:pointer}
+.flash{animation:flash 1.1s ease-out 2}
+@keyframes flash{0%{outline:3px solid var(--green);outline-offset:2px}100%{outline:3px solid transparent;outline-offset:6px}}
+.tw{position:relative;margin:44px 0 16px;cursor:default}
+.take{position:absolute;right:0;top:-36px;border:1px solid var(--blue);background:var(--blue);color:#fff;border-radius:7px;padding:3px 12px;font:600 13.5px "Segoe UI",sans-serif}
+.take:hover{background:#1D4ED8}
+.take.done{background:#fff;color:var(--green);border-color:#9fd1b8}
+.tw em{position:absolute;left:0;top:-31px;font:13px "Segoe UI",sans-serif;color:var(--muted)}
+.wt{border-collapse:collapse;width:100%;font-size:13.5px;line-height:1.35;user-select:none}
+.wt th,.wt td{border:1px solid #8d99a8;padding:4px 6px;text-align:left;cursor:cell}
+.wt th{background:#EFF2F6;cursor:pointer;position:relative;font-weight:700}
+.wt th:hover{background:#DCE8FF}
+.wt th::after{content:"+";position:absolute;right:3px;top:0;color:var(--blue);font-weight:700;opacity:.65}
+.wt th.taken::after{content:"\2713";color:var(--green);opacity:1}
+.wt .n{text-align:right}
+.wt .sel{box-shadow:inset 0 0 0 2px var(--blue);background:#DCE8FF!important}
+
+.grid{flex:1;overflow:auto;border-top:1px solid var(--line);background:#fff}
+.grid table{border-collapse:separate;border-spacing:0;font-size:13.5px;min-width:100%}
+.grid th{background:#F3F5F8;color:#6a7a8c;font-weight:400;font-size:12px;border-right:1px solid #DDE3EA;border-bottom:1px solid #DDE3EA;height:21px;text-align:center;position:sticky;top:0;z-index:2}
+.grid th.num{left:0;top:auto;width:36px;min-width:36px;z-index:1}
+.grid th.num button{display:none}
+.grid tr:hover th.num span{display:none}
+.grid tr:hover th.num button{display:inline}
+.grid th.num.plain span{display:inline!important}
+.grid td{border-right:1px solid #DDE3EA;border-bottom:1px solid #DDE3EA;height:28px;padding:0 8px;min-width:112px;max-width:190px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:cell}
+.grid td.n{text-align:right}
+.grid td.t{background:#F7FAFD;padding:0;position:relative;border-top:3px solid var(--c,transparent)}
+.grid td.t input{border:0;background:none;font:600 13.5px "Segoe UI",sans-serif;color:var(--ink);width:100%;height:27px;padding:0 24px 0 8px;text-overflow:ellipsis}
+.grid td.t input::placeholder{color:#9a6a12;font-weight:400;font-style:italic}
+.del{border:0;background:none;color:#8a98a8;font-size:14px;line-height:1;padding:3px 5px;border-radius:5px}
+.del:hover{background:#FFE6E9;color:#A82E3F}
+.grid td.t .del{position:absolute;right:2px;top:4px}
+.grid td.on{box-shadow:inset 0 0 0 2px var(--green);background:#F0FAF4}
+.grid td.look{box-shadow:inset 0 0 0 2px var(--blue)}
+.grid td.on.empty::before{content:attr(data-say);color:var(--green);font-size:12.5px}
+.grid td.new{animation:land .9s ease-out}
+@keyframes land{0%{background:#BFE6CF}100%{background:#fff}}
+.sheets{display:flex;align-items:center;gap:2px;background:#F3F5F8;border-top:1px solid var(--line);padding:0 8px;flex:none;overflow-x:auto}
+.sheets button{border:0;background:none;padding:6px 13px;font-size:13px;color:var(--muted);border-bottom:3px solid transparent;white-space:nowrap}
+.sheets button.on{background:#fff;color:var(--green);font-weight:600;border-bottom-color:var(--green)}
+.foot{display:flex;align-items:center;gap:10px;padding:10px 14px;border-top:1px solid var(--line);flex:none}
+.btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 15px}
+.btn:hover{background:#F2F7FF;border-color:var(--outline)}
+.btn:disabled{opacity:.45;cursor:default}
+.pri{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:600;margin-left:auto}
+.pri:hover{background:#1D4ED8}
+.status{display:flex;justify-content:space-between;color:var(--muted);font-size:13px;padding:0 20px 10px;flex:none}
+
+.start{flex:1;display:grid;place-items:center;padding:20px}
+.drop{width:min(640px,100%);border:2px dashed #9DB7E0;border-radius:14px;background:#fff;text-align:center;padding:54px 24px}
+.drop h2{margin:0 0 6px;font-size:18px}
+.drop p{margin:0 0 20px;color:var(--muted)}
+.drop .btn{margin:0}
+.veil{position:absolute;inset:0;background:#18304955;display:grid;place-items:center;z-index:20;padding:20px}
+.dlg{background:#fff;border-radius:12px;padding:24px 26px;width:min(470px,100%);box-shadow:0 14px 44px #0005}
+.dlg h2{margin:0 0 12px;font-size:18px;display:flex;align-items:center;gap:9px}
+.dlg p{margin:0 0 8px}
+.dlg .f{border:1px solid var(--line);border-radius:8px;padding:9px 12px;margin:0 0 12px;display:flex;gap:9px;align-items:center}
+.dlg .btn{margin-top:12px}
+.cursor{position:fixed;left:0;top:0;width:24px;height:24px;z-index:50;pointer-events:none;transition:transform .55s cubic-bezier(.4,.1,.2,1);display:none;filter:drop-shadow(0 1px 2px #0006)}
+.cursor.press{scale:.82}
+.block{position:fixed;inset:0;z-index:40;display:none}
+.playing .cursor,.playing .block{display:block}
+.playing .strip{position:relative;z-index:45}
+@media(max-width:860px){.hint{height:auto;min-height:46px}body{height:auto;min-height:100%}.app{overflow:visible}.work{grid-template-columns:1fr}.wrap{max-height:420px}.grid{min-height:240px}.paper{padding:24px 20px}.top span.r,.titles p{display:none}}
+</style>
+</head>
+<body>
+<div class="strip">
+  <span><b>Clickable mockup.</b> Invented documents, nothing is saved.</span>
+  <span class="sp"></span>
+  <button class="go" data-demo="table">&#9654; Watch: a timesheet</button>
+  <button class="go" data-demo="facts">&#9654; Watch: two contracts</button>
+  <button data-reset>Try it yourself</button>
+</div>
+<div class="app">
+  <div class="top"><img alt="" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAYAAADimHc4AAALuElEQVR42u1da3CU1Rl+3nPO9+1mN9lsCCECcpGYRKoWCggqrYrWGW0dpWK8YLzUC17acQanWsU6VUdab7U62kERL9QL3svUqkxVEG0VCSiKIiSYCBRFctuQ7P075+2PFNuO7GaDupLNeWbyL/vtznnOeznveb/3IewFxs3hUsmJw0iYGdCpKSxENXS6EkAAYBQ2CADiINUK6GYit0EKel2zWd24MNS2V0/LFdUXJsaTSNczmVNgdC0JpcAGzBpgg0EFEiASAEmw8TSRaGYSf2MhHt18X/F73ygBYy/oGONIeRUR6olkKZs02Hiw+J+FJAWSDpi9GCCeEcb93cZF/sa+Pif7+oeaOd31guhxIdSP2aT8bNKDb7fnBLN7UzpCOBMZ3hnlU+bF209y12LlSu63Bew/l4sC0egtYO8KgO2O77dJSJBwAGCxT+q56xeEO3MmoPaC1hJW7sMgZxZ7MRR+YP0WeVABsPGWBz06c93DodY+Cdi/bmtRoDT0GEl1qvHie5UlcP9i+wDKf3ZvxP5tSKGKAKOXS8N1Gx4Md2QloGZO5G4i5wrjxXL/WaR6H8Vp4yjZI4VJoeBIYGgWjueZIEMpACBO50yGUAFo4y0Z2Rg6d+VK8vZIQM2crnowFrNJi74fTGByIIWOVZSKD2pHuQ1TxnJL1Uhf28ihSBTa7heCeXsb+Vt2eEPe/cQ74ONt3uQvImZiSssSkSMRpPwAm7mNC0vv+goB4+Z0jFaG3gJhZF8Bl0lBEsdr93dePuc4d9lp090WAGkARRu2oqR5hw4Uogsas5+MHzoa3QBiANSydXrUohcTx2/Ylj4prSnUaxHZjg4SDNmptXdU80PlHwKA+jIfZXk1STWyL9djyEVZgDdefGJwwZwTnPUA3DuXxie88aE+/PM2PT6WMpXakK8QCRDEKb9LbfuVqY1HHixXzatzPjhhYnDhM/9Ir/zD8/FL27vdH2RzS2w0SLllEuZ6gM8EiKnX9ew6iI1eDZiSbDk+w8GoClrx0NzAvWOHqc57XkhOfPKN1FmtkfQkA0cSek/EVKBZE4MAEmAIEDweElLrZ071PXntGb7VsSQCdbf0XNT4L+9kYq+Ps69MGyGO+eSB0rcIAA68sHO+VM68bFmPIRejh2LF8t+H7gCgZ9/eU7d2s3e2McLfn2BUUISQA4LxDh3rPvvcdcFHAXgn3dBz+abt5hTiVNasyGhvUdOi8MU0bk5HqTL0NhPGI4PvZ3JQWsSbnvpN8byqYSo68+boBR9t0aeDPRAG+6mYYISL6v2w7OWbiu5NJhXNuLbrhtZuTM4YE0iCQNtZ6mlCaDGVwQfC6IxfIMnELzihaEHVMNU5+/aeug+36NOJ03bx/+OYhEmi6XOcMPPm2Pk+H+LXnFG0wJEmAogMH9EAYQSzOloIIY8hoZyMgYMc1IyUyy7/ie/9e15ITny3KV0vBqnLyRqgOYWPtuif3fBYfPrJ09zNEw5QSw2pbKUKEmyOF+D0YZkDL0EKHTvnOHcZAN+SFbF6zdJnF3/PlgCQfGF1oj6WROiXJ/le9SvdkdEKjAdmMUkwRDWzzpjvV4TEB3U/9DffvTR+SFs3T+gr1x3U0YA97IpT9fynY1OmH+x+NqJcNWSyAmYDhq4SDF0B5owWUDNKrQGQXr4+fQRDSbv7+3RGWLXRmw4Ak6poTeY4ySDmoCDmYKZFJXh6UhU1Ayj6rJ3HwwbdHKDRHtG1nd0ITa1Rn0rieOa6GCNLzYegpIjWDPe1bdiqSxIpM8xexOTihgySHoXf+jhVNnGcv9Nx0J2tOiyynfqk4NTIoUg070BAG/KRdT+52YA2vs87veLRFV5KERLYGwIs8hUxLL5TqLyZ5QALH1IUEAGCgPKwgBggl2SGgc5uA8MFQIA2vYv/xNWlCBdT5iPHPtPfA0R6GLNv68LOiPnWLSFvFlBWTAgXi4FS38ybtYp8mvVAQT5/q82CbBpqCbCwBFgCLCwBlgALS4AlwMISsC/0gKLwytF7WxLYFWWYPFbwdhfj8lWO2KcJ6Ioa1N/WhZ1dnLf6PAAwM7qi+flOta+7A20AT3Ney9jM+Wu+2acJCAcFllwThjGctzeeCL0u6OzbC+g+4Ov447JiQr7fN5OiAO8DBhLyeX9tCbDnAEuAhSXAEmBhCbAEWBQyAYLsYn9nJ2EGEE0CPofz+oYBEeB3aZ+e26Ly0WXc0W1w1q2RvFqBNkBFSOChK0MIB8UgtwAGEkkG5ZmARIr3+WbgvHRHDwsLPH51Kcry3B0tiBAKko0BgoAhA6g7uiCzIGPf77PnAEuAhSXAEmBhCbAEWFgCLAEWlgB7H2C7o/NTCzIMdPYwGGbAjCoomO5oKXoHX8y+rWvADesomO5ow8DOiLHjar7L5lxpw73NggYgAQwh2Fbyv6a81V4RQGBoQ+72NvKPqZBxQZwqVHGeb3xXS5GqKFXRHR3KMSyyjnoW2Xa/pznwyWfJ8kMP8Hr8LrWBrMdC37PU4ZPcdXi1iKxtTpUmPRRTVgKI4pkfptS6Fh4LqGhlWG6yISM3AbeykGyqLFddaxu9MdpQMNtwXAGSWXY24+Nt6SkA1JHfE6vA2sC6oT59/pRq9TYA07A5PTnzpiUAFBdg3kwkM4zh1fgiwhNeakiNvu6M4PtDSmgDk7JrnEVdKujDlitnuqvf36wrt7XxVGTQkyESgBAtgqDWZrYAg7SWJQ++kjweQOyUac4SgvGsFWRUheRjJ7hLRpSrjrv+Gj0mmaZhGaenCwkYvCdY8OtsPJ1tJv7HW81Pn3ojUTvvzOA7h4xVzxly7XrvQeSoaoRcdufFgRVvrtejGpr0LMo27NwYCCleEzKOVQC1IKNrMUhrhP64NH5pLInA89cVPVo9HMt6pcKsJQAEQz6MGGL+uXhu0UIA4vrHe+YkPVkB6Ixi0My8E2RWiI2PlrYD9IKQTpaR7Gm0d8uJp/2++2JApV++qeTeQ8aKZwBhmJxB7fOZJA4cTi89c23wjsqw6pk1P1q/vYN+lE3GioQLCHpl0/1ln0oAKJ/06y/A+jwQnMw8a7R3U+3f3/VCpx8h3ps9w7+qvQfN21rN8ESahu62IPpvhC/IP4YEyAGIUFwkWk6c5Nz/518FlxT7hZk1P3ruBy2p2cSassYKIk2MK9vfvbXly3+suSjyCEnnvOxShr0CnhUhrLnmdP99J09zN8eSXmj+096UVRvTR7Z36dqUh7DnGX8huhohKelTvGtIqWqcXCVXXTXLfacyrDrfXK9HXf94/KLt7froXhU97kPQU784fNN7M1eunOF9ScD4SxLVnk68ReChzF6fCnKONJEJ45y/XHFy0atHHCQ/B4BdMZS88aEu29GZLCnEsllFqYgefpDbWRnGLgBmfYsedufSxDENjanTkp6syOZ2dvt+kIwSnBmNDwQbvipne1HkFxDyXtaJnI7cIAWfMu0jysWayQe6DdNqxaffH+tGRld4qUL0+Vtb4X60xYQaNntj1jTpSVtb9dRkWlSCNQg6BznbIkB7NzQuCt+4Z0Hn37Ko3h55REj3nFwFnXcTARhIgZgjuUcJnQRkgVVRDbQhX0pTsTYUZAhQP6QchQrA6NTLqXTk1C2LD0hkVNQ+9LJIWcLDs0KoY/svab5bzpwKttTWW1jjfurKF4HZNAhHztz0p+BnWSXNAWDiz3dVRBU/2UtCDBZfI3KoAAybBg15WvPCwNacytHrHg61OobrmPUTJP1AhlqRRfaASyoAZvOicMTMPS0++vQVdSxrwj1XMOE6IipnnQDsBVmfbpiUD2xMD5G8I5kM3rplMSWyVpD6wrhLuw+Rhq8Hm5lCKNfoVK8kq8X/73jhAsYzEOolhrm5aWHpOzmV8HJFzSWx6Qx9PmnvRAAjIQRgNJgNBqPGJJHsrWoyg9nsBKlXAHqkaUTxctxIJucaan9RdVn7KJV2j2LSxwE0iY2uAkzx4CGh9zKFhGoGsM6QfI2kXNm0oKi5v0/6N5NAGYWHdU6+AAAAAElFTkSuQmCC"><div><strong>Simplicitor</strong><small>mockup</small><i>Powered by your local LLM</i></div><span class="r">Your documents. Your computer. Your control.</span></div>
+  <div class="nav"><span class="on">Create new</span><span>Edit document</span><span class="set">Settings</span></div>
+  <div class="titles"><h1>Pull information into Excel</h1><p>Select it in your document. It lands in your table.</p><div class="steps" id="steps"></div></div>
+  <div id="main" style="display:contents"></div>
+</div>
+<div class="block"></div>
+<svg class="cursor" viewBox="0 0 24 24"><path d="M4 2l15 11.2-6.6.9 3.8 7-2.9 1.5-3.7-7.1L4 20z" fill="#111" stroke="#fff" stroke-width="1.5"/></svg>
+
+<script>
+const COLORS=[['#D5E4FF','#1762DC'],['#CFEFDD','#1C8A5B'],['#FFE9B5','#C58A17'],['#EBDCFF','#7F47C9'],['#FFDCD8','#C2503F'],['#CFF0F5','#12879A'],['#E3E8EF','#5B6B7E']];
+const H=['Nr.','Numele și prenumele','Funcția','Ore lucrate','Concediu','Medical','Ore nelucrate'];
+const PEOPLE=[['Exemplu Ana-Maria','Operator depozit',168,8,0],['Test Bogdan','Șofer',152,16,8],['Model Cristina','Contabil',176,0,0],['Fictiv Dan','Electrician',144,24,8],['Probă Elena','Asistent manager',160,16,0],['Inventat Florin','Magaziner',168,0,8],['Exemplu George','Programator',176,0,0],['Test Ioana','Economist',136,40,0]];
+const contract=(nr,name,live,job,cor,start,pay,leave,notice)=>[['h','Contract individual de muncă nr. '+nr],['p','Angajator: EXEMPLU LOGISTIC SRL, cu sediul în București.'],['p','Salariat: '+name+', '+live+'.'],['p','Funcția: '+job+', cod COR '+cor+'.'],['p','Data începerii activității: '+start+'.'],['p','Salariul de bază lunar brut: '+pay+' lei.'],['p','Durata muncii este de 8 ore pe zi, 40 de ore pe săptămână.'],['p','Concediul anual de odihnă este de '+leave+' de zile lucrătoare.'],['p','Perioada de preaviz în cazul demisiei este de '+notice+' zile lucrătoare.']];
+const DOCS=[
+  {name:'Pontaj septembrie 2026.docx',blocks:[['h','Foaie colectivă de prezență'],['p','EXEMPLU LOGISTIC SRL, luna septembrie 2026'],['t',[H,...PEOPLE.map((p,i)=>[i+1,p[0],p[1],p[2],p[3],p[4],p[3]+p[4]].map(String))]],['p','Întocmit: Model Cristina']]},
+  {name:'Contract Exemplu Ana.docx',blocks:contract('112 din 20.02.2026','Exemplu Ana-Maria','domiciliată în Ploiești','Operator depozit','432111','1 martie 2026','7.850','21','15')},
+  {name:'Contract Test Bogdan.docx',blocks:contract('118 din 02.03.2026','Test Bogdan','domiciliat în Pitești','Șofer','832201','16 martie 2026','9.430','24','20')}];
+const MONTHS='ianuarie februarie martie aprilie mai iunie iulie august septembrie octombrie noiembrie decembrie'.split(' ');
+const $=(q,e=document)=>e.querySelector(q), $$=(q,e=document)=>[...e.querySelectorAll(q)];
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const short=n=>n.replace(/\.docx$/,'');
+const sheetNew=name=>({name,kind:'empty',cols:[],rows:[]});
+const fresh=step=>({step,cur:0,sheets:[sheetNew('Sheet 1')],sheet:0,active:{r:0,c:0},look:null,saved:false});
+let S=fresh(1), past=[], landed=null;
+const sh=()=>S.sheets[S.sheet];
+const keep=()=>{S.look=null;past.push(JSON.stringify(S));if(past.length>60)past.shift()};
+
+/* a number or a date in the document becomes a number or a date in Excel */
+function read(raw){
+  const t=raw.trim(); let m;
+  if((m=t.match(/^(-?\d{1,3}(?:\.\d{3})+|-?\d+)(,\d+)?(?:\s*(?:lei|ron|eur|euro|€))?$/i))) return {v:m[1].replace(/\./g,'')+(m[2]||''),n:1};
+  if((m=t.match(/^(\d{1,2})\s+([a-zăâîșț]+)\s+(\d{4})$/i))&&MONTHS.includes(m[2].toLowerCase())) return {v:m[1].padStart(2,'0')+'.'+String(MONTHS.indexOf(m[2].toLowerCase())+1).padStart(2,'0')+'.'+m[3],n:1};
+  if(/^\d{2}\.\d{2}\.\d{4}$/.test(t)) return {v:t,n:1};
+  return {v:t,n:0};
+}
+/* "Salariat: Exemplu Ana" suggests "Salariat"; "Concediul anual este de 21" suggests "Concediul anual" */
+function suggest(before){
+  let t=before.split(/[.;]\s/).pop().trim();
+  if(/:$/.test(t)) return t.slice(0,-1).split(/,\s/).pop().trim();
+  t=t.replace(/(\s+(este|sunt|de|is|are|of|la|din|în|nr\.?))+$/i,'').trim();
+  return t.split(/\s+/).length<=7&&!/:/.test(t)?t:'';
+}
+const each=fn=>S.sheets.forEach((s,i)=>s.rows.forEach((row,r)=>row.cells.forEach((cell,c)=>cell&&fn(cell,s.cols[c],i,r,c))));
+
+function freeColor(s){const used=s.cols.map(c=>c.color);for(let i=0;i<COLORS.length;i++)if(!used.includes(i))return i;return s.cols.length%COLORS.length}
+function place(cell,name,file){
+  let s=sh();
+  if(!S.active){
+    if(s.kind==='table'){let i=S.sheets.findIndex(x=>x.kind==='facts'||x.kind==='empty');if(i<0){S.sheets.push(sheetNew('Sheet '+(S.sheets.length+1)));i=S.sheets.length-1}S.sheet=i;s=sh()}
+    S.active=spot(s,file);
+    if(!S.active)S.active={r:s.rows.findIndex(x=>x.file===file),c:s.cols.length};
+  }
+  let {r,c}=S.active; if(s.kind==='empty')s.kind='facts';
+  while(s.rows.length<=r)s.rows.push({file,cells:[]});
+  if(s.rows[r].file==null)s.rows[r].file=file;
+  if(c>=s.cols.length){s.cols.push({name,color:freeColor(s)});c=s.cols.length-1}
+  s.rows[r].cells[c]=cell; landed=[S.sheet,r,c];
+  S.active=s.kind==='table'?null:after(s,r,c);
+}
+function after(s,r,c){
+  for(let k=1;k<=s.cols.length;k++){const i=(c+k)%s.cols.length;if(!s.rows[r].cells[i])return{r,c:i}}
+  return r===0?{r:0,c:s.cols.length}:null;
+}
+function spot(s,file){
+  if(s.kind==='empty')return{r:0,c:0};
+  if(s.kind==='table')return null;
+  const r=s.rows.findIndex(x=>x.file===file);
+  return r<0?{r:s.rows.length,c:0}:after(s,r,s.cols.length-1);
+}
+function pickText(file,b,a,z){
+  const text=DOCS[file].blocks[b][1]; let raw=text.slice(a,z); if(!raw.trim())return;
+  keep(); place({...read(raw),raw,src:{file,b,a,z}},suggest(text.slice(0,a)),file); draw();
+}
+const cellOf=(file,b,r,c)=>{const raw=DOCS[file].blocks[b][1][r][c];return{...read(raw),raw,src:{file,b,r,c}}};
+const columnTaken=(file,b,c)=>{const s=sh();return s.kind==='table'?s.cols.findIndex(x=>x.from===file+':'+b+':'+c):-1};
+function pickCells(file,b,r1,c1,r2,c2){
+  const T=DOCS[file].blocks[b][1]; if(r1>r2)[r1,r2]=[r2,r1]; if(c1>c2)[c1,c2]=[c2,c1];
+  if(r1===r2&&c1===c2&&r1>0){keep();place(cellOf(file,b,r1,c1),T[0][c1],file);return draw()}
+  if(r1===0&&r2===0&&c1===c2){const at=columnTaken(file,b,c1);if(at>=0)return dropCol(at)}
+  keep(); if(r1===0&&r2===0)r2=T.length-1; const from=Math.max(1,r1);
+  let s=sh(); const range=file+':'+b+':'+from+'-'+r2;
+  if(s.kind!=='empty'&&s.range!==range){S.sheets.push(sheetNew(''));S.sheet=S.sheets.length-1;s=sh()}
+  if(s.kind==='empty'){s.kind='table';s.range=range;s.name=short(DOCS[file].name).slice(0,24);s.rows=[];for(let r=from;r<=r2;r++)s.rows.push({file,cells:[]})}
+  for(let c=c1;c<=c2;c++){const id=file+':'+b+':'+c;if(s.cols.some(x=>x.from===id))continue;s.cols.push({name:T[0][c],color:freeColor(s),from:id});s.rows.forEach((row,i)=>row.cells[s.cols.length-1]=cellOf(file,b,from+i,c))}
+  landed=[S.sheet,-1,s.cols.length-1]; S.active=null; draw();
+}
+function dropCol(c){keep();const s=sh();s.cols.splice(c,1);s.rows.forEach(r=>r.cells.splice(c,1));if(!s.cols.length){S.sheets[S.sheet]=sheetNew(s.name);S.active={r:0,c:0}}else if(s.kind==='facts')S.active=spot(s,S.cur);draw()}
+function dropRow(r){keep();const s=sh();s.rows.splice(r,1);if(!s.rows.length){S.sheets[S.sheet]=sheetNew(s.name);S.active={r:0,c:0}}else if(s.kind==='facts')S.active=spot(s,S.cur);draw()}
+function openFile(i){S.cur=i;S.look=null;const s=sh();S.active=spot(s,i);draw();$('.wrap')&&($('.wrap').scrollTop=0)}
+
+function hint(){
+  const L=S.look,s=sh();
+  if(L&&s.rows[L.r]&&s.rows[L.r].cells[L.c])return '<b>'+esc(s.rows[L.r].cells[L.c].v)+'</b> came from the marked place in <b>'+esc(short(DOCS[s.rows[L.r].cells[L.c].src.file].name))+'</b>. Wrong? Empty the cell and select again.<button data-clear>Empty this cell</button>';
+  const d=DOCS[S.cur],hasTable=d.blocks.some(b=>b[0]==='t'),a=S.active,name=c=>'<b>'+esc(c.name||'this column')+'</b>';
+  if(s.kind==='empty')return hasTable?'Click the <b>column titles</b> you want in the document, or take the whole table.':'Drag over the words you want. They land in the <b>green cell</b>.';
+  if(s.kind==='table'&&!a)return hasTable?'Click more titles to add columns, or click a title again to remove it. Then save.':'Drag over words in this document. They go in a new sheet.';
+  if(a&&a.c<s.cols.length)return 'Now select '+name(s.cols[a.c])+' in <b>'+esc(short(d.name))+'</b>.';
+  const left=DOCS.findIndex((x,i)=>i!==S.cur&&x.blocks.every(b=>b[0]!=='t')&&!s.rows.some(r=>r.file===i));
+  const next=left>=0?`<button data-file="${left}">Next file: ${esc(short(DOCS[left].name))}</button>`:'';
+  if(a)return 'Select the next thing you want from this file'+(next?', or go to the next file.':', or save.')+next;
+  return 'This row is complete. '+(next?'Go on with the next file, or save.':'You can save now.')+next;
+}
+function paragraph(tag,text,file,b){
+  const marks=[];each((cell,col)=>{const q=cell.src;if(q&&q.file===file&&q.b===b&&q.a!=null)marks.push([q.a,q.z,COLORS[col.color][0]])});
+  marks.sort((x,y)=>x[0]-y[0]);let out='',at=0;
+  for(const [a,z,color] of marks){if(a<at)continue;out+=esc(text.slice(at,a))+`<mark data-a="${a}" style="background:${color}">`+esc(text.slice(a,z))+'</mark>';at=z}
+  return `<${tag} data-b="${b}">${out+esc(text.slice(at))}</${tag}>`;
+}
+function wordTable(rows,file,b){
+  const tint={};each((cell,col)=>{const q=cell.src;if(q&&q.file===file&&q.b===b&&q.r!=null)tint[q.r+':'+q.c]=COLORS[col.color][0]});
+  const s=sh(),all=rows[0].every((_,c)=>columnTaken(file,b,c)>=0);
+  return `<div class="tw" data-b="${b}"><em>Click a title to take that column</em><button class="take${all?' done':''}" data-take>${all?'✓ Whole table taken':'Take the whole table'}</button><table class="wt">`+rows.map((row,r)=>'<tr>'+row.map((v,c)=>{
+    const taken=r===0&&columnTaken(file,b,c)>=0,bg=r===0?(taken?COLORS[s.cols[columnTaken(file,b,c)].color][0]:''):tint[r+':'+c];
+    return `<${r?'td':'th'} data-r="${r}" data-c="${c}" class="${taken?'taken ':''}${r&&/^\d+$/.test(v)?'n':''}"${bg?` style="background:${bg}"`:''}>${esc(v)}</${r?'td':'th'}>`}).join('')+'</tr>').join('')+'</table></div>';
+}
+function grid(){
+  const s=sh(),a=S.active,nc=Math.max(s.cols.length+(a&&a.c>=s.cols.length?1:0),4),nr=Math.max(s.rows.length+(a&&a.r>=s.rows.length?1:0),11);
+  let h='<table><tr><th class="num" style="top:0;z-index:3"></th>';
+  for(let c=0;c<nc;c++)h+=`<th>${String.fromCharCode(65+c)}</th>`;
+  h+='</tr><tr><th class="num plain"><span>1</span></th>';
+  for(let c=0;c<nc;c++){const k=s.cols[c];h+=k?`<td class="t" style="--c:${COLORS[k.color][1]}"><input value="${esc(k.name)}" placeholder="Name this column" data-name="${c}" title="${esc(k.name)}"><button class="del" data-delcol="${c}" title="Remove this column">✕</button></td>`:'<td class="t"></td>'}
+  h+='</tr>';
+  for(let r=0;r<nr;r++){
+    const row=s.rows[r];h+=`<tr><th class="num${row?'':' plain'}"><span>${r+2}</span>${row?`<button class="del" data-delrow="${r}" title="Remove this row">✕</button>`:''}</th>`;
+    for(let c=0;c<nc;c++){const cell=row&&row.cells[c],on=!cell&&a&&a.r===r&&a.c===c,look=cell&&S.look&&S.look.r===r&&S.look.c===c,isNew=landed&&landed[0]===S.sheet&&landed[2]===c&&(landed[1]===r||(landed[1]<0&&cell));
+      h+=`<td data-r="${r}" data-c="${c}" class="${on?'on ':''}${look?'look ':''}${cell?'':'empty '}${cell&&cell.n?'n ':''}${isNew?'new':''}" data-say="lands here"${cell?` title="In the document: ${esc(cell.raw)}"`:''}>${cell?esc(cell.v):''}</td>`}
+    h+='</tr>';
+  }
+  return h+'</table>';
+}
+function draw(){
+  const steps=['Add files','Select','Save'],now=S.step===1?0:S.saved?2:1;
+  $('#steps').innerHTML=steps.map((t,i)=>`<span class="${i===now?'on':''}"><b>${i+1}</b>${t}</span>`).join('');
+  if(S.step===1){$('#main').innerHTML='<div class="start"><div class="drop"><h2>Drop your Word files here</h2><p>One file or many. You will see each one and pick from it.</p><button class="btn pri" data-add>Browse files</button></div></div><div class="status"><span>Your documents stay on your computer and are never changed.</span><span></span></div>';return}
+  const top=$('.wrap')?$('.wrap').scrollTop:0,left=$('.grid')?$('.grid').scrollLeft:0,d=DOCS[S.cur],s=sh();
+  const used=new Set();each(cell=>cell.src&&used.add(cell.src.file));
+  const any=S.sheets.some(x=>x.cols.length);
+  $('#main').innerHTML=`<div class="hint"><span class="dot"></span><span>${hint().split('<button')[0]}</span>${hint().includes('<button')?'<button'+hint().split('<button')[1]:''}</div>
+  <div class="work"><section class="card"><div class="tabs">${DOCS.map((f,i)=>`<button data-file="${i}" class="${i===S.cur?'on':''}"><span class="w">W</span>${esc(short(f.name))}${used.has(i)?'<span class="tick">✓</span>':''}</button>`).join('')}<button title="Add files">+ Add</button></div>
+  <div class="wrap"><div class="paper">${d.blocks.map((b,i)=>b[0]==='t'?wordTable(b[1],S.cur,i):paragraph(b[0]==='h'?'h2':'p',b[1],S.cur,i)).join('')}</div></div></section>
+  <section class="card"><div class="cap"><span class="w x">X</span>Your Excel table<small>Click a cell to see where it came from</small></div><div class="grid">${grid()}</div>
+  <div class="sheets">${S.sheets.map((x,i)=>`<button data-sheet="${i}" class="${i===S.sheet?'on':''}">${esc(x.name)}</button>`).join('')}</div>
+  <div class="foot"><button class="btn" data-undo ${past.length?'':'disabled'}>Undo</button><button class="btn pri" data-save ${any?'':'disabled'}>Save to Excel</button></div></section></div>
+  <div class="status"><span>Your documents stay on your computer and are never changed.</span><span>No AI is used on this screen</span></div>`;
+  if(S.saved){const x=S.sheets.filter(q=>q.cols.length);$('.app').insertAdjacentHTML('beforeend',`<div class="veil"><div class="dlg"><h2><span class="tick">✓</span>Saved</h2><div class="f"><span class="w x">X</span><b>${esc(/^Sheet \d+$/.test(x[0].name)?'My table':x[0].name)}.xlsx</b></div>${x.map(q=>`<p><b>${esc(q.name)}:</b> ${q.rows.length} ${q.rows.length===1?'row':'rows'}, ${q.cols.length} ${q.cols.length===1?'column':'columns'}</p>`).join('')}<p style="color:var(--muted)">In the real app, the usual Save window opens first. Your Word files are not changed.</p><button class="btn" data-back>Back to the table</button></div></div>`)}
+  else $$('.veil').forEach(v=>v.remove());
+  $('.wrap').scrollTop=top;const g=$('.grid'),on=$('.grid td.on')||(landed&&$(`.grid td[data-r="${Math.max(landed[1],0)}"][data-c="${landed[2]}"]`));g.scrollLeft=left;landed=null;
+  if(on){const a=on.offsetLeft-36,z=on.offsetLeft+on.offsetWidth-g.clientWidth;if(g.scrollLeft>a)g.scrollLeft=a;else if(g.scrollLeft<z)g.scrollLeft=z}
+}
+function showSource(cell){
+  if(!cell||!cell.src)return;const q=cell.src;if(S.cur!==q.file){S.cur=q.file;draw()}
+  const el=q.r!=null?$(`.tw[data-b="${q.b}"] [data-r="${q.r}"][data-c="${q.c}"]`):$(`[data-b="${q.b}"] mark[data-a="${q.a}"]`);
+  if(el){el.scrollIntoView({block:'center',behavior:'smooth'});el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')}
+}
+
+/* selecting words */
+function offset(p,node,off){const r=document.createRange();r.selectNodeContents(p);r.setEnd(node,off);return r.toString().length}
+function pickSelection(){
+  const sel=getSelection();if(!sel.rangeCount||sel.isCollapsed)return;
+  const r=sel.getRangeAt(0),p=(r.startContainer.nodeType===1?r.startContainer:r.startContainer.parentElement).closest('[data-b]');
+  if(!p||p.classList.contains('tw')||!p.closest('.paper'))return;
+  const text=DOCS[S.cur].blocks[+p.dataset.b][1];let a=offset(p,r.startContainer,r.startOffset),z=p.contains(r.endContainer)?offset(p,r.endContainer,r.endOffset):text.length;
+  const word=/[\p{L}\p{N}]/u;
+  while(a<z&&!word.test(text[a])&&text[a]!=='-')a++;while(z>a&&!word.test(text[z-1]))z--;
+  while(a>0&&word.test(text[a-1])&&word.test(text[a]))a--;while(z<text.length&&word.test(text[z])&&word.test(text[z-1]))z++;
+  sel.removeAllRanges();if(z>a)pickText(S.cur,+p.dataset.b,a,z);
+}
+/* dragging over cells */
+let drag=null;
+const cellAt=e=>{const c=e.target.closest&&e.target.closest('.wt th,.wt td');return c&&{b:+c.closest('.tw').dataset.b,r:+c.dataset.r,c:+c.dataset.c}};
+function paintDrag(){$$('.wt .sel').forEach(x=>x.classList.remove('sel'));if(!drag)return;const {b,r,c,r2,c2}=drag;for(const x of $$(`.tw[data-b="${b}"] th,.tw[data-b="${b}"] td`)){const i=+x.dataset.r,j=+x.dataset.c;if(i>=Math.min(r,r2)&&i<=Math.max(r,r2)&&j>=Math.min(c,c2)&&j<=Math.max(c,c2))x.classList.add('sel')}}
+document.addEventListener('mousedown',e=>{const c=cellAt(e);if(c){drag={...c,r2:c.r,c2:c.c};paintDrag();e.preventDefault()}});
+document.addEventListener('mouseover',e=>{if(!drag)return;const c=cellAt(e);if(c&&c.b===drag.b){drag.r2=c.r;drag.c2=c.c;paintDrag()}});
+document.addEventListener('mouseup',e=>{if(drag){const d=drag;drag=null;paintDrag();return pickCells(S.cur,d.b,d.r,d.c,d.r2,d.c2)}if(S.step===2&&!S.saved)setTimeout(pickSelection,0)});
+
+document.addEventListener('click',e=>{
+  const t=e.target.closest('button,td,mark');if(!t)return;const d=t.dataset;
+  if(d.demo)return play(d.demo);
+  if('reset'in d){stop();S=fresh(1);past=[];return draw()}
+  if('add'in d){S=fresh(2);past=[];return draw()}
+  if(d.file!=null)return openFile(+d.file);
+  if('take'in d){const b=+t.closest('.tw').dataset.b;const T=DOCS[S.cur].blocks[b][1];if(!t.classList.contains('done'))pickCells(S.cur,b,0,0,T.length-1,T[0].length-1);return}
+  if(d.delcol!=null)return dropCol(+d.delcol);
+  if(d.delrow!=null)return dropRow(+d.delrow);
+  if(d.sheet!=null){S.sheet=+d.sheet;S.look=null;S.active=sh().kind==='table'?null:spot(sh(),S.cur);return draw()}
+  if('undo'in d){if(past.length){S=JSON.parse(past.pop());draw()}return}
+  if('save'in d){S.saved=true;return draw()}
+  if('clear'in d){const {r,c}=S.look;keep();sh().rows[r].cells[c]=null;S.active={r,c};return draw()}
+  if('back'in d){S.saved=false;return draw()}
+  if(t.matches('.grid td[data-r]')){const s=sh(),r=+d.r,c=+d.c,cell=s.rows[r]&&s.rows[r].cells[c];if(cell){S.look={r,c};draw();return showSource(cell)}S.look=null;if((s.kind==='facts'&&r<=s.rows.length&&c<=s.cols.length)||(s.kind==='table'&&s.rows[r]&&c<s.cols.length))S.active={r,c};draw()}
+});
+document.addEventListener('input',e=>{if(e.target.dataset.name!=null)sh().cols[+e.target.dataset.name].name=e.target.value});
+document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='z'&&e.target.tagName!=='INPUT'&&past.length){S=JSON.parse(past.pop());draw();e.preventDefault()}});
+
+/* the two short films */
+let run=0;const wait=ms=>new Promise(r=>setTimeout(r,ms)),cur=$('.cursor');
+function stop(){run++;document.body.classList.remove('playing');getSelection().removeAllRanges()}
+const go=(x,y)=>cur.style.transform=`translate(${x-4}px,${y-2}px)`;
+async function to(el,ms=650){el.scrollIntoView({block:'nearest',inline:'nearest'});const b=el.getBoundingClientRect();go(b.left+b.width/2,b.top+b.height/2);await wait(ms)}
+async function press(){cur.classList.add('press');await wait(130);cur.classList.remove('press')}
+function span(p,a,z){const r=document.createRange();let at=0,w=document.createTreeWalker(p,4),n,s=0;while((n=w.nextNode())){const e=at+n.length;if(!s&&a<e){r.setStart(n,a-at);s=1}if(s&&z<=e){r.setEnd(n,z-at);break}at=e}return r}
+async function play(which){
+  stop();const me=++run,ok=()=>me===run;S=fresh(2);past=[];S.cur=which==='table'?0:1;draw();document.body.classList.add('playing');cur.style.transition='none';go(innerWidth*.45,innerHeight*.8);void cur.getBoundingClientRect();cur.style.transition='';await wait(500);
+  const col=async c=>{if(!ok())return;await to($(`.wt th[data-c="${c}"]`));await press();if(ok())pickCells(0,2,0,c,0,c);await wait(650)};
+  const words=async(b,text)=>{if(!ok())return;const p=$(`.paper [data-b="${b}"]`),a=DOCS[S.cur].blocks[b][1].indexOf(text),z=a+text.length,s=span(p,a,a+1).getBoundingClientRect();p.scrollIntoView({block:'nearest'});go(s.left,s.top+12);await wait(620);cur.style.transition='transform .04s linear';for(let k=a+1;k<=z&&ok();k++){const r=span(p,a,k),q=getSelection();q.removeAllRanges();q.addRange(r);const e=r.getBoundingClientRect();go(e.right,e.top+12);await wait(26)}cur.style.transition='';await wait(180);getSelection().removeAllRanges();if(ok())pickText(S.cur,b,a,z);await wait(800)};
+  const click=async(q,then,ms=650)=>{if(!ok())return;await to($(q));await press();if(ok())then();await wait(ms)};
+  if(which==='table'){for(const c of [1,2,3,6])await col(c);await click('.grid td[data-r="3"][data-c="2"]',()=>{S.look={r:3,c:2};draw();showSource(sh().rows[3].cells[2])},2300);await click('[data-save]',()=>{S.saved=true;draw()},400)}
+  else{await words(2,'Exemplu Ana-Maria');await words(3,'Operator depozit');await words(4,'1 martie 2026');await words(5,'7.850');await click('.hint button',()=>openFile(2),900);await words(2,'Test Bogdan');await words(3,'Șofer');await words(4,'16 martie 2026');await words(5,'9.430');await click('.grid td[data-r="0"][data-c="3"]',()=>{S.look={r:0,c:3};draw();showSource(sh().rows[0].cells[3])},2300);await click('[data-save]',()=>{S.saved=true;draw()},400)}
+  if(ok())stop();
+}
+draw();
+</script>
+</body>
+</html>

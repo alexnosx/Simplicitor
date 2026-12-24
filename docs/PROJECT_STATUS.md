@@ -1,5 +1,11 @@
 # Simplicitor project status
 
+Updated 2026-12-24, evening: Alex tried the new screen again ("With the last example, it worked beautifully") and approved the merge, the milestone build, the tag and the release of 2.6.0. The review is closed after two rounds by the same Opus reviewer: 37 findings, all answered. The nine of the second round are fixed and proven with the reviewer's scripts; no third round followed. The full review is `REVIEW.md` in commit `e1fc444`. All 2,174 tests pass locally and on GitHub. Next: a separate change removes the unreachable AI extraction code.
+
+Updated 2026-12-24: Alex tried the new screen on a PDF of his own. Picking and saving worked; long texts now stay in their cells. He decided against AI on this screen. A fresh Opus reviewer, on his word instead of Codex, found 28 points, 7 of them critical. Five needed his decision, and he said yes to all ([PRD](../PRD.md#260-pick-from-the-document)). All are fixed; two keep a small rest that the review names. Lesson for the checks: print invented files with the real Word, Excel and Edge, and compare random tables with what was drawn.
+
+Updated 2026-12-23, evening: Alex tried the 2.6.0 milestone build on his own files and rejected the AI extraction. A timesheet came back empty and a long Word file useless. He approved the [pick from the document mockup](design/pick-from-document/mockup.html) and asked for it to be planned and built. It is on `feature/pick-from-document`: [design](superpowers/specs/2026-12-23-pick-from-document-design.md), [plan](superpowers/plans/2026-12-23-pick-from-document.md), [PRD](../PRD.md#260-pick-from-the-document). It goes out in 2.6.0, which was never published. Lesson for the checks: the extraction test files were tidy, with one record each, so passing gates said nothing about real documents.
+
 Updated 2026-12-23: the 2.6.0 review is closed. Codex found nothing that blocks in version `30b452b` and asked for no further round. Alex approved the merge into main and the milestone build. The tag and the release stay his separate decision. Claude is the builder and Codex the reviewer, on Alex's word. Alex chose the simple number rule: the published rule of 2.5.1 plus one short check for a minus sign and words such as million ([PRD](../PRD.md#260-help-for-smaller-models)). What other words around a number or date mean is an accepted limit, as in 2.5.1. All 1,642 tests pass locally and on GitHub, and the extraction checks were repeated on the final code. Compared with the published 2.5.1, no number lost its review mark in 200,000 random cases, nor in 70,560 cases that Codex tried separately. In 16 ordinary documents written by another local model, 2.5.1 marks 27 of 32 dates and 2.6.0 marks 6. The full review is `REVIEW.md` in commit `9c42e72`.
 
 Updated 2026-12-22 for the 2.6.0 help-for-smaller-models feature branch. Alex approved the [plan and decisions](superpowers/plans/2026-12-22-release-2.6.0.md) and [four screens](design/2.6.0). Tasks 0 to 6 prepare the release for Claude's independent review and Alex's merge decision. After setting the version to 2.6.0, the full isolated suite passed 1,499 tests in 250.41 seconds. The published Windows release is still v2.5.1.
@@ -159,10 +165,11 @@ The local result and complete log remain in `.venv/worker-teardown-acceptance/ta
 
 ## For later
 
-- An answer such as `15%` stays marked, even in a column named `(%)`. 2.5.1 does the same. In 16 ordinary documents, 6 of 89 number answers were written this way.
+- Remove the AI extraction with its model checks, once Alex has confirmed the pick screen on his own files.
+- Repeat a selection by itself on files with the same layout.
 
 ## Next step
 
-Alex tries the portable app from the 2.6.0 milestone build, ideally on a PC with a 16 GB card, and decides on the tag and the release. The Apple silicon pilot native trial remains with Alex.
+Codex reviews `feature/pick-from-document`. Alex tries it on his own documents, then decides on the merge, a new milestone build, the tag and the release. The Apple silicon pilot native trial remains with Alex.
 
 Input from Claude's review: in the app, ask to discard after the new file is picked, so cancelling the file picker keeps the current work.

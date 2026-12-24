@@ -129,7 +129,7 @@ def _chain(style, tag: str) -> bool | None:
     return None
 
 
-def _effective(run, paragraph, defaults, tag: str) -> bool:
+def effective(run, paragraph, defaults, tag: str) -> bool:
     """Direct value wins; else paragraph-style XOR character-style value; else defaults."""
     direct = _on_off(run._r.rPr, tag)
     if direct is not None:
@@ -141,7 +141,7 @@ def _effective(run, paragraph, defaults, tag: str) -> bool:
     return bool(paragraph_value) ^ bool(character_value)
 
 
-def _list_item(paragraph) -> bool:
+def is_list_item(paragraph) -> bool:
     """First present numId in direct properties, then the style chain; 0 cancels."""
     values = paragraph._p.xpath("./w:pPr/w:numPr/w:numId/@w:val")
     style, seen = paragraph.style, set()
@@ -152,7 +152,7 @@ def _list_item(paragraph) -> bool:
     return bool(values) and values[0] != "0"
 
 
-def _heading(style_name: str) -> int:
+def heading_level(style_name: str) -> int:
     if style_name == "Title":
         return 1
     if style_name.startswith("Heading ") and style_name[8:].isdigit():
@@ -165,16 +165,16 @@ def _paragraph(paragraph, index: int, defaults, reason: str | None = None) -> Di
     for item in paragraph.iter_inner_content():
         for run in (item.runs if isinstance(item, Hyperlink) else [item]):
             if run.text:
-                spans.append(Span(run.text, _effective(run, paragraph, defaults, "b"),
-                                  _effective(run, paragraph, defaults, "i")))
+                spans.append(Span(run.text, effective(run, paragraph, defaults, "b"),
+                                  effective(run, paragraph, defaults, "i")))
     if paragraph._p.xpath(".//w:drawing | .//w:pict"):
         spans.append(Span("[Picture]"))
     style = paragraph.style.name if paragraph.style is not None else "Normal"
-    return DisplayBlock("paragraph", index, style, _heading(style), _list_item(paragraph),
+    return DisplayBlock("paragraph", index, style, heading_level(style), is_list_item(paragraph),
                         tuple(spans), reason=reason)
 
 
-def _defaults(document):
+def run_defaults(document):
     found = document.styles.element.xpath("./w:docDefaults/w:rPrDefault/w:rPr")
     return found[0] if found else None
 
@@ -199,7 +199,7 @@ def _container_text(container) -> str:
 def build(opened: OpenedDocument) -> tuple[DisplayBlock, ...]:
     """Headers, then body blocks in document order, then footers."""
     document = Document(io.BytesIO(opened.data))
-    defaults = _defaults(document)
+    defaults = run_defaults(document)
     paragraphs, tables = document.paragraphs, iter(document.tables)
     body = []
     for block in opened.blocks:
@@ -229,6 +229,6 @@ def build(opened: OpenedDocument) -> tuple[DisplayBlock, ...]:
 def paragraphs(data: bytes, first: int, count: int) -> tuple[DisplayBlock, ...]:
     """Display blocks for body paragraphs first..first+count-1 of a package (review)."""
     document = Document(io.BytesIO(data))
-    defaults = _defaults(document)
+    defaults = run_defaults(document)
     found = document.paragraphs
     return tuple(_paragraph(found[i], i, defaults) for i in range(first, first + count))
