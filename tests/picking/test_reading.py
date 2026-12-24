@@ -998,6 +998,10 @@ def test_a_total_in_bold_at_the_top_of_a_page_is_no_title(tmp_path):
     pages[1] = table(60, 788, [300], [["Luna octombrie"]]) + page(HEAD, _people(6, 9))
     third = _tables(read_document(write_pdf(tmp_path / "luni.pdf", pages, change=bold)))[1]
     assert third.titles == tuple(HEAD) and third.title_rows == 2 and third.goes_on is None
+    other = ["Cod", "Material", "Pret", "Buc."]  # Another table with the same columns, and titles of its own.
+    pages[1] = page(other, _people(6, 9))
+    fourth = _tables(read_document(write_pdf(tmp_path / "alt.pdf", pages, change=bold)))[1]
+    assert fourth.titles == tuple(other) and fourth.goes_on is None
 
 
 def test_items_without_lines_go_on_over_the_page(tmp_path):

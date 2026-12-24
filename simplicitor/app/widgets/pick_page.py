@@ -467,7 +467,8 @@ class PickPage(QAbstractScrollArea):
             font = QFont(self._small)
             font.setUnderline(True)
             painter.setFont(font)
-        painter.drawText(link, middle, flip_text(table))
+        if table.can_flip:
+            painter.drawText(link, middle, flip_text(table))
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setFont(self._strong)
         painter.setPen(self._pen(BORDER_COLOR if taken else PRIMARY_ACCENT_COLOR))
@@ -535,7 +536,7 @@ class PickPage(QAbstractScrollArea):
         if row == ABOVE_TABLE:
             point = QPoint(x, y)
             zone = ("button" if self._button_rect(block).contains(point) else
-                    "link" if self._link_rect(block).contains(point) else "")
+                    "link" if self._block(block).can_flip and self._link_rect(block).contains(point) else "")
             return _Hit(line, zone)
         column = -1
         if row >= 0:

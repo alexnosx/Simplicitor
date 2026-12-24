@@ -146,6 +146,8 @@ class PickSession:
         The same titles on its next pages follow. So does a sheet with this whole table and nothing
         but its other pages. Returns whether one did.
         """
+        if not self.documents[self.current].blocks[block].can_flip:
+            return False
         self._remember()
         old, pages = self.documents[self.current], {block}
         blocks = list(old.blocks)
@@ -153,7 +155,7 @@ class PickSession:
         blocks[block] = replace(blocks[block], titled=titled)
         for i, table in enumerate(blocks):
             if isinstance(table, TableBlock) and table.goes_on in pages:
-                again = same_titles(table.rows[0], titles)
+                again = len(table.rows) > 1 and same_titles(table.rows[0], titles)
                 if again:
                     blocks[i] = replace(table, titled=titled, heads=1)
                 if again or not table.titled:

@@ -337,6 +337,12 @@ def test_titles_that_come_again_on_every_page_follow_the_titles_link(join_first)
     assert names(s) == ["", ""] and len(s.sheet.rows) == 8 and row(s, 3) == list(head)
 
 
+def test_a_table_of_one_row_cannot_be_all_titles():
+    """The last page can hold one person alone."""
+    s = _opened(_over_pages())
+    assert not s.flip_titles(5) and not s.documents[0].blocks[5].titled and not s.can_undo
+
+
 def test_a_title_after_a_part_of_the_table_never_repeats_people(session):
     session.pick_cells(1, 2, 1, 3, 2)
     session.toggle_column(1, 3)

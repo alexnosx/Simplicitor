@@ -52,6 +52,11 @@ class TableBlock:
         return self.heads if self.titled else 0
 
     @property
+    def can_flip(self) -> bool:
+        """Whether rows are left when its first ones hold titles."""
+        return len(self.rows) > self.heads
+
+    @property
     def titles(self) -> tuple[str, ...]:
         """For each column the title nearest to its values: "1", not "Days" that stands over it."""
         above = self.rows[:self.title_rows][::-1]
@@ -129,7 +134,8 @@ def make_table(cells: Sequence[Sequence], texts: Mapping, is_bold: Callable, mar
     A cell that reaches down is repeated on each row, so that every row is complete. A cell that
     reaches across keeps its text in its first column. texts and is_bold are asked by cell.
     marked is how many rows the file itself calls titles. before is the table that goes on here
-    from the page before. When it has titles, only the same ones are titles here again.
+    from the page before. When it has titles, they are the titles here too, unless a bold row
+    has a word for every column.
     """
     width = max(map(len, cells))
     cells = _without_needless([[*row, *[None] * (width - len(row))] for row in cells], texts, thin_columns)
@@ -185,8 +191,9 @@ def make_table(cells: Sequence[Sequence], texts: Mapping, is_bold: Callable, mar
             found.append(replace(table, heads=start + 1))
             continue
         titles = replace(table, titled=True, heads=end)
-        if before is not None and before.titled:
-            titled = same_titles(titles.titles, before.titles)
+        if before is not None and before.titled:  # A total or the name of a group can be bold as well.
+            titled = same_titles(titles.titles, before.titles) or (
+                proven and all(titles.titles) and not any(map(is_number, titles.titles)))
         else:
             titled = proven or before is None and looks_titled((titles.titles, *rows[end:]), start in (over, 0))
         found.append(replace(titles, titled=titled and sum(map(bool, titles.titles)) > 1))

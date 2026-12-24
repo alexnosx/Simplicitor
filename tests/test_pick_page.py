@@ -231,6 +231,20 @@ def test_a_table_without_titles_has_no_title_row(qtbot):
     assert log == [(0, 0, 1, 0, 1)]
 
 
+def test_a_table_of_one_row_has_no_titles_link(qtbot):
+    page = PickPage()
+    page.resize(700, 400)
+    qtbot.addWidget(page)
+    rows = (("40", "Exemplu Ana", "168"), ("41", "Test Bogdan", "152"))
+    page.show_document(PickDocument(Path("Lista.pdf"), (TableBlock(rows[:1], titled=False), TableBlock(rows, titled=False)), (".", ",")))
+    page.show()
+    flipped = []
+    page.titles_flipped.connect(flipped.append)
+    for block in (0, 1):
+        QTest.mouseClick(page.viewport(), LEFT, pos=page.link_point(block))
+    assert flipped == [1]
+
+
 def test_the_right_button_and_empty_space_do_nothing(page):
     port = page.viewport()
     QTest.mouseClick(port, Qt.MouseButton.RightButton, pos=page.cell_point(2, 1, 1))
