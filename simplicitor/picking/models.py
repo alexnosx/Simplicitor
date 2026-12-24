@@ -134,8 +134,8 @@ def make_table(cells: Sequence[Sequence], texts: Mapping, is_bold: Callable, mar
     A cell that reaches down is repeated on each row, so that every row is complete. A cell that
     reaches across keeps its text in its first column. texts and is_bold are asked by cell.
     marked is how many rows the file itself calls titles. before is the table that goes on here
-    from the page before. When it has titles, they are the titles here too, unless a bold row
-    has a word for every column.
+    from the page before. Its titles are the titles here too, unless a bold row has a word for
+    every column.
     """
     width = max(map(len, cells))
     cells = _without_needless([[*row, *[None] * (width - len(row))] for row in cells], texts, thin_columns)
@@ -159,12 +159,10 @@ def make_table(cells: Sequence[Sequence], texts: Mapping, is_bold: Callable, mar
         return any(text.rstrip().endswith(":") for text in rows[row])
 
     def is_above(row: int) -> bool:
-        return stands_over(row) or _informs(rows[row])
-
-    def stands_over(row: int) -> bool:
-        """Whether each text covers several cells of the next row, as the name of a table does."""
+        """Whether each text covers several cells of the next row, as the name of a table does, or
+        the row only tells about the table."""
         spans = [table.span(row, c) for c, text in enumerate(rows[row]) if text]
-        return bool(spans) and not has_label(row) and all(
+        return _informs(rows[row]) or bool(spans) and not has_label(row) and all(
             len({*cells[row + 1][first:last + 1]} - {None}) > 1 for first, last in spans)
     marked, last = marked if marked < len(rows) else 0, min(4, len(rows) - 1)
     # Rows such as the name of the table or "Month: September" can stand above the titles.
@@ -191,11 +189,11 @@ def make_table(cells: Sequence[Sequence], texts: Mapping, is_bold: Callable, mar
             found.append(replace(table, heads=start + 1))
             continue
         titles = replace(table, titled=True, heads=end)
-        if before is not None and before.titled:  # A total or the name of a group can be bold as well.
+        if before is None:
+            titled = proven or looks_titled((titles.titles, *rows[end:]), start in (over, 0))
+        else:  # A total or the name of a group can be bold as well.
             titled = same_titles(titles.titles, before.titles) or (
                 proven and all(titles.titles) and not any(map(is_number, titles.titles)))
-        else:
-            titled = proven or before is None and looks_titled((titles.titles, *rows[end:]), start in (over, 0))
         found.append(replace(titles, titled=titled and sum(map(bool, titles.titles)) > 1))
     return next((option for option in found if option.titled), found[0] if found else table)
 

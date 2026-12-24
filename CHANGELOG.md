@@ -4,6 +4,7 @@
 
 - **Pull information into Excel** no longer uses AI. The document is shown beside the Excel table, and the user selects what goes into it: column titles, a whole table, cells or words, from several Word files and PDFs. Every value shows where it came from. See the [design](docs/superpowers/specs/2026-12-23-pick-from-document-design.md).
 - The AI extraction it replaces cannot be reached any more. The three items below about it stay in the code until it is removed.
+- Keep document text out of the app's log files. Up to 2.5.1 a library wrote the text of every opened PDF into them, and no file was ever deleted. The new version deletes those files at its start and keeps 7 days of its own.
 - Repair a model's rewritten date when its own quote proves the date, record the correction in Evidence, and show corrected values in green with the surrounding source sentence. Relocate quotes only when their original evidence proves the location.
 - Read long files with a larger window when the model fits on the graphics card. Retain mandatory review for sectioned files and show a dismissible warning when the loaded model does not fit.
 - Understand Romanian month names and number style. Flag a potentially ambiguous decimal instead of guessing. Also flag a number when the document has a minus sign right before it, or a word such as million or milioane right after it.

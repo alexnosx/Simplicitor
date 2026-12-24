@@ -606,7 +606,8 @@ def test_a_wide_page_turned_sideways_reads_like_an_upright_one(tmp_path, marked)
     rows = [["Nr.", "Nume", "Ore", "Zile", "Total"], *[[str(i), f"Exemplu Ana{i}", "8", "CO", str(150 + i)] for i in range(1, 11)]]
     edges = [157.16, 217.56, 398.16, 493.66, 589.16, 684.73]
     top, bottom = 519.28, 519.28 - 28 * len(rows)
-    content = text(160, 560, "Pontaj pentru luna septembrie") + b"".join(
+    old = text(160, 540, "Varianta veche") + line(160, 542.3, 220, 542.3)  # Struck through.
+    content = text(160, 560, "Pontaj pentru luna septembrie") + old + b"".join(
         line(edges[0], top - 28 * r, edges[-1], top - 28 * r) for r in range(len(rows) + 1)) + b"".join(
         line(x, top, x, bottom) for x in edges) + b"".join(
         text(edges[c] + 4, top - 28 * r - 11, value) for r, row in enumerate(rows) for c, value in enumerate(row))
@@ -621,6 +622,7 @@ def test_a_wide_page_turned_sideways_reads_like_an_upright_one(tmp_path, marked)
     expected = read_document(write_pdf(tmp_path / "upright.pdf", [content], size=wide))
     result = read_document(write_pdf(tmp_path / "turned.pdf", [content], change=turn, size=wide))
     assert _tables(result)[0].rows == tuple(map(tuple, rows)) and result.blocks == expected.blocks
+    assert _texts(result) == ["Pontaj pentru luna septembrie"] and result.notes == expected.notes == (STRUCK,)
 
 
 def test_two_numbers_apart_never_become_one(tmp_path):
@@ -1002,6 +1004,9 @@ def test_a_total_in_bold_at_the_top_of_a_page_is_no_title(tmp_path):
     pages[1] = page(other, _people(6, 9))
     fourth = _tables(read_document(write_pdf(tmp_path / "alt.pdf", pages, change=bold)))[1]
     assert fourth.titles == tuple(other) and fourth.goes_on is None
+    pages = [table(60, 760, WIDTHS, _people(1, 5)), page(total, _people(6, 9))]  # The same without titles on page 1.
+    fifth = _tables(read_document(write_pdf(tmp_path / "fara.pdf", pages, change=bold)))[1]
+    assert not fifth.titled and fifth.goes_on is not None
 
 
 def test_items_without_lines_go_on_over_the_page(tmp_path):
