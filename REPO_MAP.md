@@ -1031,6 +1031,7 @@ requirements.txt
 ### simplicitor/app/utils/logging_setup.py
 
 - def setup_logging(log_dir: str) -> None: Configure application-wide logging with daily file rotation.
+- def remove_old_logs(*folders: str | Path) -> None: Delete the log files of versions up to 2.5.1: they can hold the text of the user's PDFs.
 
 ### simplicitor/app/version.py
 
@@ -1408,9 +1409,10 @@ requirements.txt
 - class TableBlock: A table with equally long rows.
 - class PickDocument: One file, read once. separators are its thousands and decimal signs.
 - def is_point(line: str) -> bool: Whether a line begins like a point of a list.
-- def join_lines(lines: Sequence[str], points: Sequence[bool]) -> str: One text from its lines. A wrapped line goes on after a space. The points of a list keep
+- def join_lines(lines: Sequence[str], points: Sequence[bool]) -> str: One text from its lines. A wrapped line goes on after a space, or at once after a hyphen.
 - def same_titles(titles: Sequence[str], others: Sequence[str]) -> bool: Whether two tables have the same titles; spaces, line breaks and capitals do not count.
 - def make_table(cells: Sequence[Sequence], texts: Mapping, is_bold: Callable, marked: int=0, thin_rows: Collection[int]=(), thin_columns: Collection[int]=(), before: TableBlock | None=None) -> TableBlock: A table from the cell that covers each place; None stands where a row has no cell.
+- def _informs(row: Sequence[str]) -> bool: Whether a row only tells about the table, such as "Month: September". Titles do not read like that.
 - def _turn(cells: list[list]) -> list[list]
 - def _without_thin(cells: list[list], texts: Mapping, thin: Collection[int], needless: bool=False) -> list[list]: Drop columns too thin to hold text, unless a text stands only there. With needless, drop
 - def _without_needless(cells: list[list], texts: Mapping, thin: Collection[int]) -> list[list]: The columns that the rows need. A border moved by hand in one row makes a column in which
@@ -1428,6 +1430,7 @@ requirements.txt
 - def _lines(letters: list[dict]) -> list[_Line]: Letters written in any direction as lines of text, each with its place on the page.
 - def _sides(box: Box) -> list[Box]
 - def _strokes(page) -> tuple[list[Box], list[Box]]: The straight pieces of all drawn lines, and the boxes that are only filled with a colour.
+- def _struck(letters: list[dict], drawn: list[Box]) -> tuple[set[int], set[int]]: The letters that are struck through, by id, and the lines that do it, by their place in drawn.
 - def _joined(pieces: Iterable[tuple[float, float]]) -> list[list[float]]
 - def _runs(pieces: Iterable[tuple[float, float, float]]) -> list[tuple[float, float, float]]: Parallel pieces (position, start, end) as whole lines. Dots, dashes and double lines are joined.
 - def _groups(count: int, pairs: Iterable[tuple[int, int]]) -> list[int]: For each of count things, the first thing it hangs together with.
@@ -1436,14 +1439,17 @@ requirements.txt
 - def _upright(strokes: Iterable[Box]) -> list[tuple[float, float, float]]
 - def _parts(strokes: list[Box]) -> Iterator[tuple[Lines, Lines]]: The upright and the level lines of each drawing on the page whose lines touch.
 - def _grid(upright: Lines, level: Lines, has_text: Callable[[Box], bool]) -> _Grid | None: The table that these lines make, if they make one.
+- def _columns(grid: _Grid) -> list[tuple[tuple[float, float], ...]]: For each row where its cells stand, counted from the left side of the table. Cells too thin
+- def _alike(columns: tuple[tuple[float, float], ...], others: tuple[tuple[float, float], ...]) -> bool
 - def _strings(letters: list[dict]) -> Iterator[list[dict]]: Letters as the program wrote them, one text after another.
 - def _fill(grid: _Grid, letters: list[dict]) -> dict[int, list[dict]]: Give every letter to the cell it stands in. A text wider than its cell stays whole.
 - def _cuts(grid: _Grid, lines: dict[int, list[_Line]]) -> list[float]: Heights between rows that have no line between them, as in most invoices.
-- def _table(upright: Lines, level: Lines, grid: _Grid, letters: list[dict], before: TableBlock | None) -> TableBlock
+- def _table(upright: Lines, level: Lines, grid: _Grid, letters: list[dict], before: TableBlock | None, gone: list[dict]) -> TableBlock: gone holds the letters that are struck through. A row with nothing else is left out.
 - def _added(page) -> list[str]: Notes for what is kept apart from the page: form fields, and what someone put on top of it.
 - class _Page(NamedTuple): What a page shows, what it does not, and how its last table can go on on the next page.
 - def _plain(line: str) -> str
-- def _page(page, last: _Page) -> _Page: The page's blocks from top to bottom.
+- def _page(page, last: _Page, start: int=0) -> _Page: The page's blocks from top to bottom. start is the number of the first one in the file.
+- def _may_be_the_rest(first: tuple[str, ...], last: tuple[str, ...]) -> bool: Whether the end of a page can have cut a row in two: a few texts that go on under other texts.
 - def read_pdf(path) -> tuple[tuple[TextBlock | TableBlock, ...], tuple[str, ...]]: Every page with text, a "Page 2" line between pages, and what is left out.
 
 ### simplicitor/picking/reading.py
@@ -1481,8 +1487,7 @@ requirements.txt
 - def _inside(element, wanted: str) -> Iterator: The nearest wanted elements below element, through visible wrappers only.
 - def _boxes(element) -> Iterator: Text boxes anchored in a paragraph. A box is stored twice: Choice and Fallback.
 - def _first(element, *tags: str): The first child along a path of w: tags, or None.
-- def _on(run, tag: str) -> bool: Whether a property of the run itself is switched on.
-- def _text(run) -> str: The text of a run as a reader takes it: no hidden text, and raised digits stay apart.
+- def _height(style) -> str | None: Whether a style, or one it is based on, raises or lowers its text.
 - def _rows(table) -> Iterator: The rows of a table without those that are marked as deleted.
 - def _style_id(element, properties: str, style: str) -> str | None
 - class _Reader: Styles are looked up once each: python-docx searches the whole style list every time.
@@ -1978,7 +1983,10 @@ requirements.txt
 - def test_a_numbered_heading_is_no_list_item(tmp_path)
 - def test_line_breaks_and_tabs_stay_inside_a_paragraph(tmp_path)
 - def test_cells_merged_down_repeat_and_merged_across_do_not_shift(tmp_path)
-- def test_short_rows_are_padded_and_a_nested_table_stays_in_its_cell(tmp_path)
+- def test_short_rows_are_padded(tmp_path)
+- def _fill_table(table, rows)
+- def test_a_table_inside_a_cell_is_a_table_of_its_own(tmp_path)
+- def test_a_table_that_only_holds_others_in_place_is_not_shown(tmp_path)
 - def test_the_first_row_holds_titles_only_when_it_looks_like_it(tmp_path, rows, bold, marked, titled)
 - def test_a_picture_is_named_in_a_note(tmp_path)
 - def _numbers(tmp_path, cells, words='Situația plăților'): The values of a column in a file; None for what stays text.
@@ -2010,6 +2018,7 @@ requirements.txt
 - def test_a_person_with_a_code_among_hours_is_no_title(tmp_path, rows): The second page of a timesheet begins with a person. CO above hours is no title.
 - def _information(tmp_path, above, bold=False): Titles and people below rows such as "Luna: septembrie 2026"; above holds (columns, text).
 - def test_rows_with_information_above_the_titles(tmp_path, above, bold)
+- def test_information_above_a_table_of_words(tmp_path): One title with a colon is still a title, so the first person never goes into the titles.
 - def test_a_title_row_with_an_empty_corner_stays_the_title_row(tmp_path)
 - def test_a_border_moved_by_hand_does_not_split_a_column(tmp_path, shift): Word adds a grid line for the moved border. Every row still has its three cells.
 - def test_vertical_text_reads_in_its_own_direction(tmp_path)
@@ -2020,7 +2029,12 @@ requirements.txt
 - def test_a_wide_page_turned_sideways_reads_like_an_upright_one(tmp_path, marked): Turning leaves tiny rounding differences in long lines. They once cost most of the rows.
 - def test_two_numbers_apart_never_become_one(tmp_path): Under each other in a cell, or wide apart without a line between them.
 - def test_a_raised_mark_does_not_join_its_number(tmp_path)
-- def test_hidden_and_struck_text_in_word(tmp_path)
+- def test_struck_and_hidden_text_in_word_is_left_out(tmp_path)
+- def test_the_spaces_around_struck_text_stay(tmp_path, before, struck, after, shown): Else two numbers with a struck one between them would grow together.
+- def test_a_style_can_strike_hide_or_raise_text(tmp_path): Programs that compare contracts mark deleted text with a style.
+- def _strike(row)
+- def test_a_row_that_is_struck_as_a_whole_is_left_out(tmp_path)
+- def test_struck_text_in_a_pdf_is_left_out(tmp_path): Word prints a thin box through the letters and Excel a line. Else 450 390 lei would be one number.
 - def test_a_table_open_on_its_sides_keeps_its_outer_columns(tmp_path)
 - def test_a_line_to_write_on_does_not_split_a_cell(tmp_path)
 - def test_rows_without_lines_between_them_are_rows(tmp_path): The usual invoice has lines between its columns only.
@@ -2033,12 +2047,20 @@ requirements.txt
 - def test_two_items_and_a_heading_between_items(tmp_path)
 - def test_items_printed_tightly_stay_whole_when_nothing_parts_them(tmp_path): The second line can belong to the item above or below. Then nothing is cut, and nothing lands wrong.
 - def test_lines_between_people_win_over_three_lines_in_each_day(tmp_path)
+- def test_a_name_broken_after_its_hyphen_is_whole_again(lines, joined)
 - def test_text_wider_than_its_cell_stays_in_it(tmp_path)
 - def test_a_centred_text_wider_than_its_cell_and_numbers_side_by_side(tmp_path, cut)
 - def test_a_line_printed_as_one_text_over_several_columns_is_parted_at_its_numbers(tmp_path)
 - def test_a_table_that_goes_on_has_no_titles_of_its_own(tmp_path): The second page begins with a person, also in a table with words only.
+- def _goes_on(result): For each table the number of the table that goes on in it.
+- def _people(first, last)
+- def test_a_table_over_several_pages_is_one_table(tmp_path): Titles only on page 1. The last page can hold one person alone, or stand a bit further to the right.
+- def test_a_row_cut_in_two_by_the_end_of_a_page_is_named(tmp_path): Word does that with rows of several lines. The rest stays a row of its own, so a note says so.
+- def test_rows_with_other_borders_do_not_part_the_pages_of_a_table(tmp_path): The name of the table and the month above the titles, two lines close together, a total at the end.
+- def test_a_total_in_bold_at_the_top_of_a_page_is_no_title(tmp_path)
+- def test_items_without_lines_go_on_over_the_page(tmp_path)
 - def test_what_a_pdf_page_shows_apart_from_its_text_is_named(tmp_path)
-- def test_what_someone_put_on_top_of_a_pdf_is_named(tmp_path, kind, more)
+- def test_what_someone_put_on_top_of_a_pdf_is_named(tmp_path, kind, more, note)
 - def test_pictures_and_ticks_in_a_footer_comments_and_automatic_numbers_are_named(tmp_path)
 - def test_a_header_that_is_switched_off_is_not_shown(tmp_path)
 - def test_text_outside_the_visible_part_of_a_page_is_left_out(tmp_path)
@@ -2065,12 +2087,23 @@ requirements.txt
 - def test_an_emptied_cell_is_filled_again(session)
 - def test_a_missing_fact_can_be_skipped(session)
 - def test_a_second_person_from_the_same_file_gets_a_row(session)
+- def test_one_more_value_goes_to_the_person_worked_on_last(session): One file holds two people. What comes after the second one's row is complete is about the second one.
 - def test_an_extra_fact_adds_a_column(session)
 - def test_words_across_paragraphs_become_one_value(session)
 - def test_words_inside_a_cell(session)
 - def _pages(count=3)
 - def test_same_titles_on_other_pages_add_their_rows()
 - def test_a_title_in_a_second_equal_table_adds_its_rows()
+- def _over_pages(name='Lista.pdf', titled=True): One table over three pages, with titles only on the first one.
+- def _opened(*documents)
+- def test_a_table_that_goes_on_on_other_pages_adds_their_rows(titled)
+- def test_a_page_without_titles_takes_them_from_the_page_before()
+- def test_the_same_table_in_other_files_brings_all_of_its_pages()
+- def test_the_titles_link_also_corrects_a_table_over_several_pages()
+- def test_titles_that_come_again_on_every_page_follow_the_titles_link(join_first): Two columns of words look like a form, so the user has to say that the first row holds titles.
+- def test_a_table_of_one_row_cannot_be_all_titles(): The last page can hold one person alone.
+- def test_a_title_after_a_part_of_the_table_never_repeats_people(session)
+- def test_the_whole_table_is_taken_only_with_all_rows_and_columns(session)
 - def test_a_different_table_gets_its_own_sheet()
 - def test_a_table_without_titles_gives_all_rows_as_data()
 - def test_the_user_can_say_the_first_row_is_data(session)
@@ -2755,9 +2788,16 @@ requirements.txt
 
 ### tests/test_logging_setup.py
 
-- def log(tmp_path): The app's own log settings, put back as they were afterwards.
+- def put_back(): Undo what the app's log settings change; a test can also do it in between.
+- def log(tmp_path, put_back): The app's own log settings, and what they wrote.
 - def test_the_text_of_a_pdf_never_reaches_the_log(qapp, tmp_path, log)
 - def test_libraries_only_warn_and_the_app_writes_details(log)
+- def test_the_log_keeps_seven_old_days(tmp_path, put_back)
+- def _files(folder, names)
+- def _names(folder)
+- def test_the_logs_of_older_versions_are_deleted_and_nothing_else(tmp_path)
+- def test_an_old_log_in_use_is_deleted_at_the_next_start(tmp_path)
+- def test_the_start_of_the_app_deletes_old_logs_also_where_they_were_before(tmp_path, put_back, monkeypatch): The log folder can be changed in the settings. The files written before stay in the usual one.
 
 ### tests/test_main_window_edit.py
 
@@ -2961,6 +3001,7 @@ requirements.txt
 - def test_the_button_and_the_link_above_a_table(page)
 - def test_the_link_stays_in_reach_in_a_narrow_window(merged)
 - def test_a_table_without_titles_has_no_title_row(qtbot)
+- def test_a_table_of_one_row_has_no_titles_link(qtbot)
 - def test_the_right_button_and_empty_space_do_nothing(page)
 - def test_taken_parts_are_tinted(page)
 - def test_reveal_scrolls_to_the_source(qtbot)
@@ -2978,6 +3019,7 @@ requirements.txt
 - def click_value(screen, row, column)
 - def save_as(monkeypatch, path)
 - def test_a_timesheet_from_pdf_to_excel(screen, tmp_path, monkeypatch)
+- def test_one_click_joins_the_pages_of_a_table_with_titles_only_on_the_first(screen, tmp_path, monkeypatch)
 - def test_facts_from_two_contracts(screen, tmp_path, monkeypatch)
 - def test_the_readme_steps(screen, tmp_path, monkeypatch)
 - def test_checking_a_value_shows_its_file_and_place(screen, tmp_path)
@@ -3206,14 +3248,14 @@ requirements.txt
 - .gitignore: text, 84 lines
 - AGENTS.md: md, 52 lines
 - BUILD_STORY.md: md, 84 lines
-- CHANGELOG.md: md, 161 lines
+- CHANGELOG.md: md, 162 lines
 - CLAUDE.md: md, 1 lines
 - HANDOFF.md: md, 18 lines
 - LICENSE: text, 21 lines
 - LICENSE_NOTICE.md: md, 11 lines
-- PRD.md: md, 204 lines
+- PRD.md: md, 212 lines
 - README.md: md, 139 lines
-- REVIEW.md: md, 128 lines
+- REVIEW.md: md, 134 lines
 - SECURITY.md: md, 15 lines
 - assets/icons/simplicitor.ico: ico (binary)
 - assets/icons/simplicitor_128.png: png (binary)
@@ -3225,7 +3267,7 @@ requirements.txt
 - assets/icons/simplicitor_512.png: png (binary)
 - assets/icons/simplicitor_64.png: png (binary)
 - build.bat: bat, 10 lines
-- docs/PROJECT_STATUS.md: md, 171 lines
+- docs/PROJECT_STATUS.md: md, 173 lines
 - docs/Simplicitor_BugFixes_and_Features.md: md, 81 lines
 - docs/Simplicitor_Implementation_Guide.md: md, 347 lines
 - docs/Simplicitor_PRD_v1.2.docx: docx (binary)
@@ -3295,7 +3337,7 @@ requirements.txt
 - docs/releases/v2.5.0.json: json, 148 lines
 - docs/releases/v2.5.1-notes.md: md, 25 lines
 - docs/releases/v2.5.1.json: json, 148 lines
-- docs/releases/v2.6.0-notes.md: md, 38 lines
+- docs/releases/v2.6.0-notes.md: md, 39 lines
 - docs/reviews/2026-10-09-release-2.1.0-codex-revision-2.md: md, 107 lines
 - docs/reviews/2026-10-09-release-2.1.0-codex.md: md, 50 lines
 - docs/reviews/2026-10-12-release-2.2.0-codex-revision-2.md: md, 93 lines
@@ -3334,7 +3376,7 @@ requirements.txt
 - docs/superpowers/specs/2026-10-08-document-architecture-design.md: md, 178 lines
 - docs/superpowers/specs/2026-10-08-document-workspace-ui-design.md: md, 99 lines
 - docs/superpowers/specs/2026-10-13-edit-for-word-design.md: md, 327 lines
-- docs/superpowers/specs/2026-12-23-pick-from-document-design.md: md, 85 lines
+- docs/superpowers/specs/2026-12-23-pick-from-document-design.md: md, 92 lines
 - packaging/simplicitor.wxs: wxs, 56 lines
 - pytest.ini: ini, 3 lines
 - requirements-build.txt: txt, 8 lines
