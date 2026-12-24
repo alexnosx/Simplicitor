@@ -317,6 +317,26 @@ def test_the_titles_link_also_corrects_a_table_over_several_pages():
     assert len(s.sheet.rows) == 6 and not s.documents[0].blocks[3].titled
 
 
+@pytest.mark.parametrize("join_first", [True, False])
+def test_titles_that_come_again_on_every_page_follow_the_titles_link(join_first):
+    """Two columns of words look like a form, so the user has to say that the first row holds titles."""
+    head, people = ("Nume", "Functia"), [(f"Exemplu Ana{i}", "Operator") for i in range(6)]
+    s = _opened(_document("Lista.pdf", TableBlock((head, *people[:2]), titled=False), TextBlock("", label="Page 2"),
+                          TableBlock((head, *people[2:4]), titled=False, goes_on=0), TextBlock("", label="Page 3"),
+                          TableBlock(tuple(people[4:]), titled=False, goes_on=2)))
+    if join_first:
+        s.take_table(0)
+        s.add_same_tables()
+        assert len(s.sheet.rows) == 8
+    s.flip_titles(0)
+    if not join_first:
+        s.take_table(0)
+        s.add_same_tables()
+    assert names(s) == list(head) and [row(s, r)[0] for r in range(len(s.sheet.rows))] == [p[0] for p in people]
+    s.flip_titles(0)
+    assert names(s) == ["", ""] and len(s.sheet.rows) == 8 and row(s, 3) == list(head)
+
+
 def test_a_title_after_a_part_of_the_table_never_repeats_people(session):
     session.pick_cells(1, 2, 1, 3, 2)
     session.toggle_column(1, 3)

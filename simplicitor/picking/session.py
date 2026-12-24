@@ -143,29 +143,44 @@ class PickSession:
     def flip_titles(self, block: int) -> bool:
         """The first rows of a table are data after all, or hold titles after all.
 
-        A sheet with this whole table and nothing but its other pages follows. Returns whether one did.
+        The same titles on its next pages follow. So does a sheet with this whole table and nothing
+        but its other pages. Returns whether one did.
         """
         self._remember()
-        old, part = self.documents[self.current], self._whole(self.current, block)
+        old, pages = self.documents[self.current], {block}
         blocks = list(old.blocks)
-        blocks[block] = replace(blocks[block], titled=not blocks[block].titled)
+        titled, titles = not blocks[block].titled, replace(blocks[block], titled=True).titles
+        blocks[block] = replace(blocks[block], titled=titled)
+        for i, table in enumerate(blocks):
+            if isinstance(table, TableBlock) and table.goes_on in pages:
+                again = same_titles(table.rows[0], titles)
+                if again:
+                    blocks[i] = replace(table, titled=titled, heads=1)
+                if again or not table.titled:
+                    pages.add(i)
+        wholes = {i: self._whole(self.current, i) for i in sorted(pages) if blocks[i] is not old.blocks[i]}
         self.documents[self.current] = new = replace(old, blocks=tuple(blocks))
-        whole = self._whole(self.current, block)
-        joined = new if old.blocks[block].titled else old  # With titles of its own, a page begins a table.
+        joined = old if titled else new  # With titles of its own, a page begins a table.
         begins = joined.beginning(block)
-        sheets = [sheet for sheet in self.sheets if sheet.kind == "table" and part in sheet.parts and all(
+        sheets = [sheet for sheet in self.sheets if sheet.kind == "table" and wholes[block] in sheet.parts and all(
             d == self.current and joined.beginning(b) == begins for d, b, *_ in sheet.parts)]
         for sheet in sheets:
-            first = next((i for i, row in enumerate(sheet.rows) if row.place[:2] == part[:2]), 0)
-            kept = [row for row in sheet.rows if row.place[:2] != part[:2] or row.place[2] >= whole[2]]
-            sheet.rows = kept[:first] + self._rows(sheet, whole, range(whole[2], part[2])) + kept[first:]
-            sheet.parts[sheet.parts.index(part)] = whole
+            for i, part in wholes.items():
+                if part in sheet.parts:
+                    self._begin_at(sheet, part, self._whole(self.current, i))
             if block == begins:
                 before, sheet.titles = sheet.titles, new.titles(block)
                 for column, taken in zip(sheet.columns, sheet.taken):
                     if column.name == _name(before[taken]):  # Not one that the user typed.
                         column.name = _name(sheet.titles[taken])
         return bool(sheets)
+
+    def _begin_at(self, sheet: Sheet, part: tuple[int, int, int, int], whole: tuple[int, int, int, int]) -> None:
+        """Give a sheet the rows of this table from another row on."""
+        first = next((i for i, row in enumerate(sheet.rows) if row.place[:2] == part[:2]), 0)
+        kept = [row for row in sheet.rows if row.place[:2] != part[:2] or row.place[2] >= whole[2]]
+        sheet.rows = kept[:first] + self._rows(sheet, whole, range(whole[2], part[2])) + kept[first:]
+        sheet.parts[sheet.parts.index(part)] = whole
 
     # Picking
 

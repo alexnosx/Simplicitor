@@ -28,7 +28,7 @@ _GAP = 0.2  # Of the letter size: a wider gap parts two words, also in a file wi
 _WIDE, _WIDE_IN_NUMBERS = 1.2, 0.5  # A gap this wide parts two columns: 5 and 150,00 are not 5150.
 _FREE = 0.35  # Of the line height: a free space this high parts two items of an invoice.
 _TOUCHING = 0.15  # Of the letter size: letters of one text follow each other this closely.
-_MIDDLE = 0.35, 0.68  # Of the letter's height from its top: a line here strikes it through, an underline is lower.
+_STRUCK = 0.1, 0.5  # Of the letter size, above the line the letters stand on. An underline is below it in every font.
 _MOST_PLACES, _MOST_CROSSINGS = 20_000, 400_000  # Above these it is a drawing, not a table.
 # A font without a letter table comes out as "(cid:12)": selectable, but not readable.
 _CODES = re.compile(r"\(cid:\d+\)")
@@ -161,19 +161,19 @@ def _strokes(page) -> tuple[list[Box], list[Box]]:
 def _struck(letters: list[dict], drawn: list[Box]) -> tuple[set[int], set[int]]:
     """The letters that are struck through, by id, and the lines that do it, by their place in drawn.
 
-    Such a line runs through the middle of letters, from the first to the last of them. A line of
-    a table or a drawing goes on where no letters stand.
+    Such a line runs through letters, from the first to the last of them. A line of a table or a
+    drawing goes on where no letters stand.
     """
     level, struck, lines = defaultdict(list), set(), set()
     for i, (x0, top, x1, bottom) in enumerate(drawn):
         if bottom - top <= 1 and x1 - x0 > bottom - top:
             level[round(top, 1)].append((x0, x1, i))
-    upright = sorted((letter for letter in letters if not letter["turns"]), key=lambda letter: letter["middle"][1])
-    middles = [letter["middle"][1] for letter in upright]
-    reach = 0.2 * max((letter["size"] for letter in upright), default=0)
+    upright = sorted((letter for letter in letters if not letter["turns"]), key=itemgetter("base"))
+    bases = [letter["base"] for letter in upright]
+    reach = _STRUCK[1] * max((letter["size"] for letter in upright), default=0)
     for y, pieces in level.items():
-        near = sorted((letter for letter in upright[bisect_left(middles, y - reach):bisect_right(middles, y + reach)]
-                       if _MIDDLE[0] <= (y - letter["top"]) / max(1, letter["size"]) <= _MIDDLE[1]), key=itemgetter("x0"))
+        near = sorted((letter for letter in upright[bisect_left(bases, y):bisect_right(bases, y + reach)]
+                       if _STRUCK[0] <= (letter["base"] - y) / max(1, letter["size"]) <= _STRUCK[1]), key=itemgetter("x0"))
         if not near:
             continue
         for start, end in _joined((x0, x1) for x0, x1, _ in pieces):
@@ -490,8 +490,10 @@ def _page(page, last: _Page, start: int = 0) -> _Page:
     for turns, letter in letters:
         if turns is not None:
             x0, top, x1, bottom = _turned(_SIDES(letter), main)
+            x, y = letter["matrix"][4] + page.mediabox[0], letter["bottom"] + letter["y0"] - letter["matrix"][5]
             free.append(dict(letter, x0=x0, top=top, x1=x1, bottom=bottom, upright=True, turns=(turns - main) % 4,
-                             size=bottom - top, middle=((x0 + x1) / 2, (top + bottom) / 2)))
+                             size=bottom - top, middle=((x0 + x1) / 2, (top + bottom) / 2),
+                             base=_turned((x, y, x, y), main)[1]))
     drawn, filled = ([_turned(box, main) for box in kind] for kind in _strokes(page))
     struck, strikes = _struck(free, drawn)
     gone = [letter for letter in free if id(letter) in struck]
@@ -562,8 +564,10 @@ def _page(page, last: _Page, start: int = 0) -> _Page:
     place = last.place  # A part that cannot be joined is passed over.
     if new or table.goes_on is not None:
         place = start + next(i for i, block in enumerate(page_end.blocks) if block is table)
+    # On a page with few rows, the name of a group can be as frequent as a person.
+    columns = max(Counter(_columns(grid)).items(), key=lambda item: (item[1], len(item[0])))[0]
     return page_end._replace(table=table if new else before, place=place, words=frozenset(_plain(line.text) for line in words),
-                             columns=Counter(_columns(grid)).most_common(1)[0][0])
+                             columns=columns if before is None else last.columns)
 
 
 def _may_be_the_rest(first: tuple[str, ...], last: tuple[str, ...]) -> bool:

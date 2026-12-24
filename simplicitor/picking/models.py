@@ -152,6 +152,9 @@ def make_table(cells: Sequence[Sequence], texts: Mapping, is_bold: Callable, mar
     def has_label(row: int) -> bool:
         return any(text.rstrip().endswith(":") for text in rows[row])
 
+    def is_above(row: int) -> bool:
+        return stands_over(row) or _informs(rows[row])
+
     def stands_over(row: int) -> bool:
         """Whether each text covers several cells of the next row, as the name of a table does."""
         spans = [table.span(row, c) for c, text in enumerate(rows[row]) if text]
@@ -159,8 +162,8 @@ def make_table(cells: Sequence[Sequence], texts: Mapping, is_bold: Callable, mar
             len({*cells[row + 1][first:last + 1]} - {None}) > 1 for first, last in spans)
     marked, last = marked if marked < len(rows) else 0, min(4, len(rows) - 1)
     # Rows such as the name of the table or "Month: September" can stand above the titles.
-    over = next((r for r in range(last) if not stands_over(r)), last)
-    labels = next((r for r in range(over, last) if not (stands_over(r) or has_label(r))), last)
+    over = next((r for r in range(last) if not is_above(r)), last)
+    labels = next((r for r in range(over, last) if not (is_above(r) or has_label(r))), last)
     strong = next((r for r in range(last) if all(rows[r])), None)  # The first row with a text in every column.
     if strong is None or not bold(strong) or bold(strong + 1):
         strong = over
@@ -188,6 +191,12 @@ def make_table(cells: Sequence[Sequence], texts: Mapping, is_bold: Callable, mar
             titled = proven or before is None and looks_titled((titles.titles, *rows[end:]), start in (over, 0))
         found.append(replace(titles, titled=titled and sum(map(bool, titles.titles)) > 1))
     return next((option for option in found if option.titled), found[0] if found else table)
+
+
+def _informs(row: Sequence[str]) -> bool:
+    """Whether a row only tells about the table, such as "Month: September". Titles do not read like that."""
+    texts = [text for text in row if text.strip()]
+    return bool(texts) and all(re.search(r"\w ?:\s+\S", text) for text in texts)
 
 
 def _turn(cells: list[list]) -> list[list]:
@@ -222,7 +231,7 @@ def looks_titled(rows: tuple[tuple[str, ...], ...], words_count: bool = True) ->
     text counts from three columns on; two columns are often a form with labels on the left.
     """
     first = [title.strip() for title in rows[0]]
-    if len(rows) < 2 or sum(map(bool, first)) < 2:
+    if len(rows) < 2 or sum(map(bool, first)) < 2 or _informs(first):
         return False
     if first[0].isdigit() and rows[1][0].strip() == str(int(first[0]) + 1):
         return False

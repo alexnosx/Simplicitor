@@ -509,11 +509,24 @@ def _information(tmp_path, above, bold=False):
 @pytest.mark.parametrize("above,bold", [(above, bold) for bold in (False, True) for above in (
     [[(5, "FOAIE DE PREZENTA")]], [[(5, "FOAIE DE PREZENTA")], [(1, "Luna:"), (4, "septembrie 2026")]],
     [[(3, "Unitatea: EXEMPLU SRL"), (2, "Luna: septembrie 2026")]],
+    [[(4, "Unitatea: EXEMPLU SRL"), (1, "Luna: septembrie 2026")]],
 )] + [([[(1, "Unitatea"), (2, "EXEMPLU SRL"), (1, "Luna"), (1, "septembrie 2026")]], True)])
 def test_rows_with_information_above_the_titles(tmp_path, above, bold):
     found = _information(tmp_path, above, bold)
     assert found.titled and found.title_rows == len(above) + 1 and found.titles == ("Nr.", "Nume", "1", "2", "Total")
     assert [row[1] for row in found.rows[found.title_rows:]] == [f"Exemplu Ana{i}" for i in range(1, 8)]
+
+
+def test_information_above_a_table_of_words(tmp_path):
+    """One title with a colon is still a title, so the first person never goes into the titles."""
+    people = [[(1, "Exemplu Ana"), (1, "Operator"), (1, "Iasi")], [(1, "Test Bogdan"), (1, "Sofer"), (1, "Cluj")]]
+    document = Document()
+    _word_grid(document, [2000] * 3, [[(2, "Unitatea: EXEMPLU SRL"), (1, "Luna: septembrie 2026")],
+                                      [(1, "Nume"), (1, "Functia"), (1, "Orasul")], *people])
+    _word_grid(document, [2000] * 3, [[(1, "Nume"), (1, "Functia"), (1, "Locul: orasul")], *people])
+    first, second = _tables(read_document(_save(document, tmp_path)))
+    assert first.titles == ("Nume", "Functia", "Orasul") and first.title_rows == 2
+    assert second.titles == ("Nume", "Functia", "Locul: orasul") and second.title_rows == 1
 
 
 def test_a_title_row_with_an_empty_corner_stays_the_title_row(tmp_path):
@@ -958,12 +971,15 @@ def test_rows_with_other_borders_do_not_part_the_pages_of_a_table(tmp_path):
     first = [["Foaie de prezenta", "", "", "", "", ""], ["Luna:", "", "septembrie 2026", "", "", ""], *cells([HEAD, *_people(1, 4)])]
     across = [(0, c) for c in range(1, 6)] + [(1, 1), (1, 3), (1, 4), (1, 5)] + [(r, 2) for r in range(2, 7)]
     last = [*cells(_people(9, 9)), ["TOTAL", "", "", "", "1.395", "18"]]
-    pages = [table(60, 760, widths, first, merged_across=across), table(60, 760, widths, cells(_people(5, 8)), merged_across=names),
+    group = [["Sectia 2", "", "", "", "", ""], *cells(_people(5, 5))]
+    pages = [table(60, 760, widths, first, merged_across=across),
+             table(60, 760, widths, group, merged_across=[*((0, c) for c in range(1, 6)), (1, 2)]),
+             table(60, 760, widths, cells(_people(6, 8)), merged_across=names),
              table(60, 760, widths, last, merged_across=[*names, (1, 1), (1, 2), (1, 3)])]
     result = read_document(write_pdf(tmp_path / "luna.pdf", pages))
-    assert _goes_on(result) == [None, 0, 1] and _tables(result)[0].titles == tuple(HEAD)
+    assert _goes_on(result) == [None, 0, 1, 2] and _tables(result)[0].titles == tuple(HEAD)
     assert [row for t in _tables(result) for row in t.rows[t.title_rows:]] == [
-        *map(tuple, _people(1, 9)), ("TOTAL", "", "1.395", "18")]
+        *map(tuple, _people(1, 4)), ("Sectia 2", "", "", ""), *map(tuple, _people(5, 9)), ("TOTAL", "", "1.395", "18")]
 
 
 def test_a_total_in_bold_at_the_top_of_a_page_is_no_title(tmp_path):
