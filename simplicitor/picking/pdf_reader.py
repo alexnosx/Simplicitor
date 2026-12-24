@@ -475,7 +475,9 @@ class _Page(NamedTuple):
 
 
 def _plain(line: str) -> str:
-    return re.sub(r"\d+", "#", line)
+    """A line as it stands on every page: without the page number, and empty when it is nothing else."""
+    line = re.sub(r"\d+", "#", line)
+    return "" if re.fullmatch(r"\W*(?:(?:page|pagina|pag|p)\b\.?)?\W*#(?:\s*(?:/|of|din)\s*#)?\W*", line, re.IGNORECASE) else line
 
 
 def _page(page, last: _Page, start: int = 0) -> _Page:
@@ -571,8 +573,8 @@ def _page(page, last: _Page, start: int = 0) -> _Page:
         place = start + next(i for i, block in enumerate(page_end.blocks) if block is table)
     # On a page with few rows, the name of a group can be as frequent as a person.
     columns = max(Counter(_columns(grid)).items(), key=lambda item: (item[1], len(item[0])))[0]
-    return page_end._replace(table=table if new else before, place=place, words=frozenset(_plain(line.text) for line in words),
-                             columns=columns if before is None else last.columns)
+    return page_end._replace(table=table if new else before, place=place, columns=columns if before is None else last.columns,
+                             words=frozenset({"", *(_plain(line.text) for line in words)}))
 
 
 def _may_be_the_rest(first: tuple[str, ...], last: tuple[str, ...]) -> bool:

@@ -972,6 +972,16 @@ def test_a_row_cut_in_two_by_the_end_of_a_page_is_named(tmp_path):
     assert two.notes == ("The first row on page 2 may be the rest of the row before it.",)
 
 
+@pytest.mark.parametrize("number", ["2", "- 2 -", "Pagina 2 din 3", "Pag. 2/3", "Page 2 of 3"])
+def test_a_page_number_that_begins_on_page_2_does_not_part_a_table(tmp_path, number):
+    people = [[f"Exemplu Ana{i}", "Operator", "Iasi"] for i in range(6)]
+    pages = [table(60, 760, [150, 100, 100], [["Nume", "Functia", "Orasul"], *people[:3]]),
+             text(280, 810, number) + table(60, 760, [150, 100, 100], people[3:])]
+    assert _goes_on(read_document(write_pdf(tmp_path / "numar.pdf", pages))) == [None, 0]
+    pages[1] += text(60, 780, "Sectia 2")  # A heading does.
+    assert _goes_on(read_document(write_pdf(tmp_path / "sectia.pdf", pages))) == [None, None]
+
+
 def test_rows_with_other_borders_do_not_part_the_pages_of_a_table(tmp_path):
     """The name of the table and the month above the titles, two lines close together, a total at the end."""
     widths = [30, 100, 50, 4, 60, 60]  # The month begins inside the names. Two lines stand before the hours.
