@@ -13,15 +13,20 @@ from picking.word_reader import read_word
 logger = logging.getLogger(__name__)
 SUFFIXES = {".docx": read_word, ".pdf": read_pdf}
 _ROMANIAN = re.compile(r"[ăâîșțşţ]|\b(?:lei|ron)\b", re.IGNORECASE)
+_WITH_POINT, _WITH_COMMA = re.compile(r"\d+\.\d{1,2}"), re.compile(r"\d+,\d{1,2}")  # 7.5 and 7,5
 
 
 def number_style(blocks: Iterable[TextBlock | TableBlock]) -> tuple[str, str]:
-    """The file's thousands and decimal signs. A Romanian file writes 7.850 for 7850."""
-    texts = [text for block in blocks for text in (
-        [block.text] if isinstance(block, TextBlock) else [cell for row in block.rows for cell in row])]
-    if separators_in(texts) == (",", ".") and not has_english_numbers(texts) and any(
-            _ROMANIAN.search(text) for text in texts):
-        return ".", ","
+    """The file's thousands and decimal signs. A Romanian file writes 7.850 for 7850.
+
+    Unless its tables hold hours like 7.5: Excel with English settings prints them that way.
+    """
+    blocks = tuple(blocks)
+    cells = [cell.strip() for block in blocks if isinstance(block, TableBlock) for row in block.rows for cell in row]
+    texts = [block.text for block in blocks if isinstance(block, TextBlock)] + cells
+    if separators_in(texts) == (",", ".") and not has_english_numbers(texts) and any(map(_ROMANIAN.search, texts)):
+        point = any(map(_WITH_POINT.fullmatch, cells)) and not any(map(_WITH_COMMA.fullmatch, cells))
+        return (",", ".") if point else (".", ",")
     return separators_in(texts)
 
 

@@ -37,7 +37,7 @@ The AI way makes one row per file. A timesheet with 12 people gives the first pe
 - When the app guesses wrong about the titles, a link above the table switches its first rows between titles and data. **Builder's call.**
 - When other tables have the same titles, on other pages or in other files, the hint offers **Add their rows too**. **Builder's call:** a timesheet over three pages is three tables.
 
-**Taking words.** Drag over words, or double-click one. The selection grows to whole words and whole numbers, so half of `7.850` can never land. Words go into the green cell, then the green cell moves on. The column gets a name from the text before the words, such as `Salariat:`, and the user can change it.
+**Taking words.** Drag over words, or double-click one. The selection grows to whole words and whole numbers, so half of `7.850` can never land. The points of a list keep their own lines. Words go into the green cell, then the green cell moves on. The column gets a name from the text before the words, such as `Salariat:`, and the user can change it.
 
 **Several files.** Opening the next file starts its row. The hint says what to select next, for example "Now select **Salariat** in **Contract Test Bogdan**."
 
@@ -45,13 +45,13 @@ The AI way makes one row per file. A timesheet with 12 people gives the first pe
 
 **Sheets.** A table and loose words go to different sheets, shown as tabs like in Excel.
 
-**Saving.** The usual Save window, then a new `.xlsx` with one worksheet per sheet and the titles in row 1. A source file is never replaced or changed.
+**Saving.** The usual Save window, then a new `.xlsx` with one worksheet per sheet and the titles in row 1. Long texts wrap, so each stays in its own cell (Alex, 2026-12-24). A source file is never replaced or changed.
 
 ## Values
 
 A value becomes a number, a percentage or a date only when that is certain. Otherwise it stays text, exactly as in the document. **Builder's call**, following the rule of 2.5.1.
 
-- Numbers: `7850`, `7.850,00`, `7,850.00`, with a sign and with a currency sign, code or `lei`. The style comes from the file.
+- Numbers: `7850`, `7.850,00`, `7,850.00`, with a sign and with a currency sign, code or `lei`. The style comes from the file. A Romanian file counts as written with a decimal point when its table cells hold numbers like `7.5` and none like `7,5`.
 - Text: a single separator before exactly three digits that could mean either, leading zeros, 10 or more digits without separators (phone, personal and account numbers), more than 15 significant digits.
 - Percentages: `15%` is 15% in Excel.
 - Dates: English and Romanian month names, ISO, `01.03.2026`. With `/` or `-` only when the day and month cannot be swapped, or the file uses Romanian numbers.

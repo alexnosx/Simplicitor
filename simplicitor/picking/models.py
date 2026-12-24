@@ -1,9 +1,14 @@
 """What a file looks like on the pick screen: text and tables, in document order."""
 from dataclasses import dataclass, replace
 from pathlib import Path
+import re
 from typing import Callable, Collection, Mapping, Sequence
 
 from editing.reading_view import Span
+
+
+# "- text", "\u2022 text", "2) text" or "a. text": how the points of a list begin.
+_POINT = re.compile(r"\s*(?:[-\u2013\u2014]\s*[^\W\d]|[\u2022\u25aa\u25cf\u25e6\u00b7*]\s*\S|(?:\d{1,2}|[a-z])[.)]\s+\S)")
 
 
 class PickError(ValueError):
@@ -67,6 +72,21 @@ class PickDocument:
     @property
     def name(self) -> str:
         return self.path.name
+
+
+def is_point(line: str) -> bool:
+    """Whether a line begins like a point of a list."""
+    return _POINT.match(line) is not None
+
+
+def join_lines(lines: Sequence[str], points: Sequence[bool]) -> str:
+    """One text from its lines. A wrapped line goes on after a space; the points of a list keep
+    their own lines. One point alone is no list: "Monday" and "- Friday" are one line."""
+    text, several = "", sum(points) > 1
+    for line, point in zip(lines, points):
+        if line.strip():
+            text += (("\n" if several and point else " ") if text else "") + line.strip()
+    return text
 
 
 def make_table(cells: Sequence[Sequence], texts: Mapping, is_number: Callable[[str], bool],

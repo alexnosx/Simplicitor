@@ -2,11 +2,12 @@
 from datetime import date, datetime
 from decimal import Decimal
 import logging
+from math import ceil
 import os
 from pathlib import Path
 import re
 import tempfile
-from typing import Sequence
+from typing import Iterable, Sequence
 
 from openpyxl import Workbook, load_workbook
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
@@ -22,6 +23,7 @@ from picking.values import Value
 logger = logging.getLogger(__name__)
 _FAILED = "The file could not be saved. If it is open in Excel, close it and try again."
 _MAX_TEXT, _MAX_ROWS, _MAX_COLUMNS, _MAX_NAME = 32767, 1048576, 16384, 31
+_WIDE, _WIDEST, _TALLEST = 60, 100, 22  # Column widths in digits, and the lines in Excel's tallest row.
 
 
 def column_name(sheet: Sheet, column: int) -> str:
@@ -47,6 +49,19 @@ def _format(value: Value) -> str:
     return {"number": decimals, "percent": decimals + "%"}.get(value.kind, "General")
 
 
+def _room(line: str) -> float:
+    """The width of a line in Excel's unit, one digit; measured in Excel with the app's font."""
+    return sum(1.9 if c in "MWmw@%" else 1.15 if c.isupper() or c.isdigit() else 1 for c in line)
+
+
+def _width(title: str, texts: Iterable[str]) -> float:
+    """Room for the longest line, within reason: a longer one goes on below, in its own cell."""
+    rooms = [[_room(line) for line in text.splitlines()] for text in texts]
+    longest = max((room for lines in rooms for room in lines), default=0)
+    too_tall = any(sum(ceil(room / _WIDE) for room in lines) > _TALLEST for lines in rooms)
+    return min(_WIDEST if too_tall else _WIDE, max(10, longest + 2, _room(title) + 5))
+
+
 def _put(worksheet, row: int, column: int, data, number_format: str = "General") -> None:
     if isinstance(data, str):
         data = ILLEGAL_CHARACTERS_RE.sub("", data)
@@ -57,7 +72,8 @@ def _put(worksheet, row: int, column: int, data, number_format: str = "General")
         cell.data_type = "s"  # Text that starts with = must never become a formula.
     cell.number_format = number_format
     cell.font = Font(name=APP_FONT_FAMILY, size=FONT_SIZE_BODY_PT)
-    cell.alignment = Alignment(vertical="top", wrap_text=isinstance(data, str) and "\n" in data)
+    # Without wrapping, a long text runs over the empty cells beside it.
+    cell.alignment = Alignment(vertical="top", wrap_text=isinstance(data, str))
 
 
 def _fill(worksheet, sheet: Sheet) -> None:
@@ -68,10 +84,8 @@ def _fill(worksheet, sheet: Sheet) -> None:
         title = worksheet.cell(1, c + 1)
         title.fill = PatternFill("solid", fgColor=PRIMARY_ACCENT_COLOR.lstrip("#"))
         title.font = Font(name=APP_FONT_FAMILY, size=FONT_SIZE_BODY_PT, bold=True, color=WHITE.lstrip("#"))
-        longest = max((len(line) for row in sheet.rows if c < len(row.cells) and row.cells[c]
-                       for line in row.cells[c].value.shown.splitlines()), default=0)
-        width = min(60, max(10, longest + 3, len(title.value) + 5))
-        worksheet.column_dimensions[get_column_letter(c + 1)].width = width
+        worksheet.column_dimensions[get_column_letter(c + 1)].width = _width(
+            title.value, (row.cells[c].value.shown for row in sheet.rows if c < len(row.cells) and row.cells[c]))
     for r, row in enumerate(sheet.rows, 2):
         for c, cell in enumerate(row.cells, 1):
             if cell is not None:

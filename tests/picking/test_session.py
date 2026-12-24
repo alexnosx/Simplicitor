@@ -426,3 +426,14 @@ def test_a_value_beside_a_merged_label_gets_its_name():
         titled=False, wide=frozenset({(0, 1), (0, 3)})),), (".", ","))])
     session.pick_cells(0, 0, 2, 0, 3)  # A click on a cell over two columns.
     assert _shown(session) == [["Nume și prenume"], ["Exemplu Ana"]]
+
+
+def test_the_points_of_a_list_keep_their_own_lines():
+    session = PickSession()
+    blocks = (TextBlock("Sarcini:"), TextBlock("Predă echipamentul", bullet=True), TextBlock("Semnează fișa", bullet=True),
+              TextBlock("- Analiza stocurilor"), TextBlock("din depozit"), TextBlock("- Planul de livrări"), TextBlock("Rest"))
+    session.add_documents([PickDocument(Path("Raport.docx"), blocks, (".", ","))])
+    texts = [session.text_of(Source(0, first, start, len(blocks[last].text), last_block=last))
+             for first, start, last in ((0, 0, 2), (3, 0, 5), (3, 10, 5), (4, 0, 4), (5, 0, 6))]
+    assert texts == ["Sarcini:\nPredă echipamentul\nSemnează fișa", "- Analiza stocurilor din depozit\n- Planul de livrări",
+                     "stocurilor din depozit\n- Planul de livrări", "din depozit", "- Planul de livrări Rest"]

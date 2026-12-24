@@ -15,7 +15,7 @@ import pdfplumber
 from pdfplumber.utils import cluster_list, cluster_objects, extract_words
 
 from app.config.defaults import EXTRACTION_MAX_JOB_PAGES
-from picking.models import PickError, TableBlock, TextBlock, make_table
+from picking.models import PickError, TableBlock, TextBlock, is_point, join_lines, make_table
 from picking.values import is_number
 
 Box = tuple[float, float, float, float]  # x0, top, x1, bottom, in points
@@ -246,7 +246,8 @@ def _table(upright: Lines, level: Lines, grid: _Grid, letters: list[dict]) -> Ta
 
     def bold(cell: int) -> bool:
         return all("bold" in letter["fontname"].lower() for letter in inside[cell] if letter["text"].strip())
-    return make_table(grid.cells, {cell: " ".join(text for _, text in own) for cell, own in lines.items()},
+    texts = {cell: [text for _, text in own] for cell, own in lines.items()}
+    return make_table(grid.cells, {cell: join_lines(own, list(map(is_point, own))) for cell, own in texts.items()},
                       is_number, bold,
                       thin_rows=[i for i, (a, b) in enumerate(pairwise(grid.ys)) if b - a < _THIN],
                       thin_columns=[i for i, (a, b) in enumerate(pairwise(grid.xs)) if b - a < _THIN])

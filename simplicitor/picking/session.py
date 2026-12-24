@@ -8,7 +8,7 @@ import re
 from typing import Iterable, Sequence
 
 from app.config.defaults import PICK_COLORS
-from picking.models import PickDocument, TableBlock, TextBlock
+from picking.models import PickDocument, TableBlock, TextBlock, is_point, join_lines
 from picking.values import MONEY, Value, is_number, read_value
 
 _UNDO_STEPS = 50
@@ -137,17 +137,16 @@ class PickSession:
     # Picking
 
     def text_of(self, source: Source) -> str:
-        """The picked text, with paragraphs joined by a space."""
+        """The picked text as one text, also when it runs over several paragraphs."""
         blocks = self.documents[source.document].blocks
         if source.row >= 0:
             return blocks[source.block].rows[source.row][source.column][source.start:source.end]
         last = max(source.block, source.last_block)
         if last == source.block:
             return blocks[last].text[source.start:source.end]
-        middle = [b.text for b in blocks[source.block + 1:last] if isinstance(b, TextBlock)]
-        return " ".join(part.strip() for part in (
-            blocks[source.block].text[source.start:], *middle, blocks[last].text[:source.end])
-            if part.strip())
+        chosen = [b for b in blocks[source.block:last + 1] if isinstance(b, TextBlock)]
+        lines = [chosen[0].text[source.start:], *(b.text for b in chosen[1:-1]), chosen[-1].text[:source.end]]
+        return join_lines(lines, [b.bullet or is_point(b.text) for b in chosen])
 
     def pick_words(self, source: Source) -> None:
         """Put words from a paragraph, or from inside a cell, into the green cell."""

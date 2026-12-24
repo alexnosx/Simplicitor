@@ -17,7 +17,7 @@ def line(x1, y1, x2, y2):
     return b"0.5 w %.2f %.2f m %.2f %.2f l S\n" % (x1, y1, x2, y2)
 
 
-def table(x, top, widths, rows, merged_down=(), merged_across=(), sides=True):
+def table(x, top, widths, rows, merged_down=(), merged_across=(), sides=True, height=ROW):
     """A ruled table, one piece of line per cell side.
 
     merged_down holds the (row, column) places without a line above them, merged_across those
@@ -29,14 +29,14 @@ def table(x, top, widths, rows, merged_down=(), merged_across=(), sides=True):
     for r in range(len(rows) + 1):
         for c in range(len(widths)):
             if (r, c) not in merged_down:
-                out += line(edges[c], top - ROW * r, edges[c + 1], top - ROW * r)
+                out += line(edges[c], top - height * r, edges[c + 1], top - height * r)
     for r, row in enumerate(rows):
         for c in range(len(widths) + 1):
             if (r, c) not in merged_across and (sides or 0 < c < len(widths)):
-                out += line(edges[c], top - ROW * r, edges[c], top - ROW * (r + 1))
+                out += line(edges[c], top - height * r, edges[c], top - height * (r + 1))
         for c, value in enumerate(row):
             for i, part in enumerate(value.split("\n")):
-                out += text(edges[c] + 4, top - ROW * r - 11 - 11 * i, part)
+                out += text(edges[c] + 4, top - height * r - 11 - 11 * i, part)
     return out
 
 

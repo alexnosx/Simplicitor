@@ -811,6 +811,7 @@ LICENSE
 LICENSE_NOTICE.md
 PRD.md
 README.md
+REVIEW.md
 SECURITY.md
 build.bat
 build.py
@@ -1404,6 +1405,8 @@ requirements.txt
 - class TextBlock: One paragraph, or one line of a PDF. label names a part that is not body text.
 - class TableBlock: A table with equally long rows.
 - class PickDocument: One file, read once. separators are its thousands and decimal signs.
+- def is_point(line: str) -> bool: Whether a line begins like a point of a list.
+- def join_lines(lines: Sequence[str], points: Sequence[bool]) -> str: One text from its lines. A wrapped line goes on after a space; the points of a list keep
 - def make_table(cells: Sequence[Sequence], texts: Mapping, is_number: Callable[[str], bool], is_bold: Callable, marked: int=0, thin_rows: Collection[int]=(), thin_columns: Collection[int]=()) -> TableBlock: A table from the cell that covers each place; None stands where a row has no cell.
 - def _turn(cells: list[list]) -> list[list]
 - def _without_thin(cells: list[list], texts: Mapping, thin: Collection[int]) -> list[list]: Drop columns too thin to hold text, unless a text stands only there.
@@ -1471,6 +1474,8 @@ requirements.txt
 - def column_name(sheet: Sheet, column: int) -> str
 - def _sheet_name(wanted: str, used: set[str]) -> str: Excel allows 31 characters, no []:*?/\ and no name twice.
 - def _format(value: Value) -> str
+- def _room(line: str) -> float: The width of a line in Excel's unit, one digit; measured in Excel with the app's font.
+- def _width(title: str, texts: Iterable[str]) -> float: Room for the longest line, within reason: a longer one goes on below, in its own cell.
 - def _put(worksheet, row: int, column: int, data, number_format: str='General') -> None
 - def _fill(worksheet, sheet: Sheet) -> None
 - def _matches(book: Workbook, stream) -> bool: Whether the file on disk holds every value with its type and format.
@@ -1938,7 +1943,7 @@ requirements.txt
 
 - def text(x, y, value, angle=0, size=9)
 - def line(x1, y1, x2, y2)
-- def table(x, top, widths, rows, merged_down=(), merged_across=(), sides=True): A ruled table, one piece of line per cell side.
+- def table(x, top, widths, rows, merged_down=(), merged_across=(), sides=True, height=ROW): A ruled table, one piece of line per cell side.
 - def write_pdf(path, pages, password=None, change=lambda writer: None, size=(595, 842)): One content stream per page, with Helvetica. change can edit the finished pages.
 - def timesheet(path, people=12, per_page=4): The same table on every page, with a wrapped name in each row.
 
@@ -1957,6 +1962,7 @@ requirements.txt
 - def test_the_first_row_holds_titles_only_when_it_looks_like_it(tmp_path, rows, bold, marked, titled)
 - def test_a_picture_is_named_in_a_note(tmp_path)
 - def test_the_number_style_comes_from_the_file(tmp_path)
+- def test_romanian_words_do_not_overrule_a_decimal_point(tmp_path, cells, separators): Excel with English settings prints 7.5 hours into a Romanian timesheet.
 - def test_a_pdf_timesheet_gives_every_person_on_every_page(tmp_path)
 - def test_a_pdf_cell_merged_down_repeats(tmp_path)
 - def test_a_frame_around_text_is_not_a_table(tmp_path)
@@ -1986,6 +1992,7 @@ requirements.txt
 - def test_a_line_to_write_on_does_not_split_a_cell(tmp_path)
 - def test_rows_without_lines_between_them_are_rows(tmp_path): The usual invoice has lines between its columns only.
 - def test_two_numbers_in_a_cell_stay_in_it(tmp_path)
+- def test_the_points_of_a_list_in_a_pdf_cell_keep_their_own_lines(tmp_path)
 - def test_what_a_pdf_page_shows_apart_from_its_text_is_named(tmp_path)
 - def test_ticks_and_check_boxes_in_word_are_named(tmp_path)
 
@@ -2037,6 +2044,7 @@ requirements.txt
 - def test_a_title_over_several_columns_takes_and_gives_back_all_of_them()
 - def test_flipping_the_titles_frees_all_of_their_rows()
 - def test_a_value_beside_a_merged_label_gets_its_name()
+- def test_the_points_of_a_list_keep_their_own_lines()
 
 ### tests/picking/test_values.py
 
@@ -2058,6 +2066,8 @@ requirements.txt
 - def test_empty_cells_short_rows_and_unnamed_columns(tmp_path)
 - def test_sheets_are_named_cleanly_and_empty_ones_left_out(tmp_path)
 - def test_lines_and_long_or_strange_text(tmp_path)
+- def test_long_text_stays_in_its_own_cell(tmp_path)
+- def test_short_capitals_stay_on_one_line_and_very_long_texts_get_a_wide_column(tmp_path): Excel needs 1.1 digits of width for a capital and up to 1.9 for a W. Its rows end at 409 points.
 - def test_only_excel_files_are_written(tmp_path, name, words)
 - def test_a_source_file_is_never_replaced(tmp_path)
 - def test_nothing_to_save_is_refused(tmp_path)
@@ -3131,6 +3141,7 @@ requirements.txt
 - LICENSE_NOTICE.md: md, 11 lines
 - PRD.md: md, 202 lines
 - README.md: md, 139 lines
+- REVIEW.md: md, 40 lines
 - SECURITY.md: md, 15 lines
 - assets/icons/simplicitor.ico: ico (binary)
 - assets/icons/simplicitor_128.png: png (binary)

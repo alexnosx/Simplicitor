@@ -165,6 +165,18 @@ def test_the_number_style_comes_from_the_file(tmp_path):
     assert read_document(_save(plain, tmp_path, "c.docx")).separators == (",", ".")
 
 
+@pytest.mark.parametrize("cells,separators", [
+    (["8", "7.5"], (",", ".")), (["7.50", "160.25"], (",", ".")), (["7,5", "8"], (".", ",")),
+    (["7,5", "1.1"], (".", ",")), (["7.850", "8"], (".", ",")), (["7.5", "1.250,00"], (".", ",")),
+    (["01.03.2026", "12.03.2026"], (".", ",")),
+])
+def test_romanian_words_do_not_overrule_a_decimal_point(tmp_path, cells, separators):
+    """Excel with English settings prints 7.5 hours into a Romanian timesheet."""
+    document = Document()
+    _table(document, [["Nume", "Ore"], *[["Ștefan", cell] for cell in cells]])
+    assert read_document(_save(document, tmp_path)).separators == separators
+
+
 def test_a_pdf_timesheet_gives_every_person_on_every_page(tmp_path):
     result = read_document(timesheet(tmp_path / "pontaj.pdf"))
     tables = _tables(result)
@@ -476,6 +488,16 @@ def test_two_numbers_in_a_cell_stay_in_it(tmp_path):
     rows = [["Nume", "1", "2"], ["Exemplu\nAna", "8\n2", "8\n0"], ["Test\nBogdan", "8\n1", "8\n3"]]
     found, = _tables(read_document(write_pdf(tmp_path / "ore.pdf", [table(60, 760, [110, 50, 50], rows)])))
     assert found.rows[1:] == (("Exemplu Ana", "8 2", "8 0"), ("Test Bogdan", "8 1", "8 3"))
+
+
+def test_the_points_of_a_list_in_a_pdf_cell_keep_their_own_lines(tmp_path):
+    rows = [["Proiect", "Activitati"],
+            ["EXEMPLU", "- Analiza stocurilor\ndin depozit\n- Planul de livrari\n- Instruire"],
+            ["TEST", "De facut:\n1. Raport\nlunar\n2. Comenzi"], ["MODEL", "Program luni\n- vineri"]]
+    found, = _tables(read_document(write_pdf(tmp_path / "lista.pdf", [table(60, 760, [90, 200], rows, height=60)])))
+    assert [row[1] for row in found.rows[1:]] == [
+        "- Analiza stocurilor din depozit\n- Planul de livrari\n- Instruire",
+        "De facut:\n1. Raport lunar\n2. Comenzi", "Program luni - vineri"]
 
 
 def test_what_a_pdf_page_shows_apart_from_its_text_is_named(tmp_path):

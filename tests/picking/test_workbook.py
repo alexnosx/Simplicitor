@@ -67,6 +67,22 @@ def test_lines_and_long_or_strange_text(tmp_path):
         write_workbook([_sheet("S", ["A"], ["x" * 32768])], tmp_path / "long.xlsx", ())
 
 
+def test_long_text_stays_in_its_own_cell(tmp_path):
+    long = "- Analiza stocurilor din depozitul de exemplu. " * 6
+    sheet = _save(tmp_path, _sheet("S", ["Activități", "Observații", "Ore"], [long, "scurt", "168"], ["x", None, "8"])).active
+    assert all(sheet[place].alignment.wrap_text for place in ("A1", "A2", "B2", "A3"))
+    assert not sheet["C2"].alignment.wrap_text and sheet["C2"].alignment.vertical == "top"
+    assert sheet.row_dimensions[2].height is None  # Excel sets the height when it opens the file.
+    assert sheet.column_dimensions["A"].width == 60
+
+
+def test_short_capitals_stay_on_one_line_and_very_long_texts_get_a_wide_column(tmp_path):
+    """Excel needs 1.1 digits of width for a capital and up to 1.9 for a W. Its rows end at 409 points."""
+    sheet = _save(tmp_path, _sheet("S", ["A", "B", "C"], ["ATELIER MODEL WILLIAM", "abc def " * 300, "WWWWWWWWWW"])).active
+    widths = [sheet.column_dimensions[c].width for c in "ABC"]
+    assert widths[0] >= 24 and widths[1] == 100 and widths[2] >= 19
+
+
 @pytest.mark.parametrize("name,words", [("table.docx", "Excel file"), ("table", "Excel file")])
 def test_only_excel_files_are_written(tmp_path, name, words):
     with pytest.raises(PickError, match=words):
