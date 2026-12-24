@@ -6,6 +6,7 @@ letter inside a table belongs to one of its cells.
 """
 from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
+from dataclasses import replace
 from itertools import chain, pairwise
 from operator import itemgetter
 import re
@@ -284,7 +285,7 @@ def _grid(upright: Lines, level: Lines, has_text: Callable[[Box], bool]) -> _Gri
             break
         xs, ys = whole
     width, height = len(xs) - 1, len(ys) - 1
-    if width < 2 or height < 2 or width * height > _MOST_PLACES:
+    if width < 2 or height < 1 or width * height > _MOST_PLACES:
         return None  # A frame, a line or a drawing.
 
     def open_sides() -> Iterator[tuple[int, int]]:
@@ -297,6 +298,21 @@ def _grid(upright: Lines, level: Lines, has_text: Callable[[Box], bool]) -> _Gri
                     yield place, place + width
     cells = _groups(width * height, open_sides())
     return _Grid(xs, ys, [cells[r * width:(r + 1) * width] for r in range(height)])
+
+
+def _columns(grid: _Grid) -> list[tuple[tuple[float, float], ...]]:
+    """For each row where its cells stand, counted from the left side of the table. Cells too thin
+    for text are left out."""
+    left, rows = grid.xs[0], []
+    for row in grid.cells:
+        edges = [grid.xs[c] - left for c in range(len(grid.xs)) if c in (0, len(row)) or row[c] != row[c - 1]]
+        rows.append(tuple((a, b) for a, b in pairwise(edges) if b - a >= _THIN))
+    return rows
+
+
+def _alike(columns: tuple[tuple[float, float], ...], others: tuple[tuple[float, float], ...]) -> bool:
+    return len(columns) == len(others) and all(
+        abs(a - b) <= _NEAR for one, other in zip(columns, others) for a, b in zip(one, other))
 
 
 def _strings(letters: list[dict]) -> Iterator[list[dict]]:
@@ -448,7 +464,8 @@ class _Page(NamedTuple):
     readable: bool
     notes: list[str]
     table: TableBlock | None = None  # The table with the titles.
-    columns: tuple[float, ...] = ()
+    place: int = 0  # The block of its last part.
+    columns: tuple[tuple[float, float], ...] = ()  # Where most of its rows have their cells.
     words: frozenset[str] = frozenset()
 
 
@@ -456,8 +473,8 @@ def _plain(line: str) -> str:
     return re.sub(r"\d+", "#", line)
 
 
-def _page(page, last: _Page) -> _Page:
-    """The page's blocks from top to bottom."""
+def _page(page, last: _Page, start: int = 0) -> _Page:
+    """The page's blocks from top to bottom. start is the number of the first one in the file."""
     seen = page.cropbox  # What a viewer shows of the page.
     letters = [(_turns(letter), letter) for letter in _once(page.chars)
                if seen[0] <= (letter["x0"] + letter["x1"]) / 2 <= seen[2]
@@ -496,7 +513,7 @@ def _page(page, last: _Page) -> _Page:
 
     def goes_on(grid: _Grid) -> bool:
         """The same columns as the last table of the page before, and nothing new above them."""
-        return (len(grid.xs) == len(last.columns) and all(abs(a - b) <= _NEAR for a, b in zip(grid.xs, last.columns))
+        return (last.table is not None and any(_alike(row, last.columns) for row in _columns(grid))
                 and all(_plain(line.text) in last.words for line in words if line.bottom <= grid.ys[0] + _NEAR))
     found: list[tuple[_Grid, TableBlock, TableBlock | None]] = []
 
@@ -507,11 +524,15 @@ def _page(page, last: _Page) -> _Page:
         for part, grid in sorted(drawings, key=lambda drawing: drawing[1].size):
             if not has_text(grid.box):
                 continue
-            own = list(of_table(grid.box))
             before = last.table if goes_on(grid) else None
+            if before is None and len(grid.ys) < 3:
+                continue  # One row alone is a row of boxes. On the last page of a table it is a person.
+            own = list(of_table(grid.box))
             table = _table(*part, grid, own, before, gone)
             full = sum(sum(map(bool, row)) > 1 for row in table.rows)  # Rows with more than one text.
-            if len(table.rows) > 1 and table.width > 1 and (sure or full > 1):
+            if table.width > 1 and (before is not None or len(table.rows) > 1 and (sure or full > 1)):
+                if before is not None and not table.titled and table.width == before.width == len(last.columns):
+                    table = replace(table, goes_on=last.place)
                 found.append((grid, table, before))
                 taken = set(map(id, own))
                 free = [letter for letter in free if id(letter) not in taken]
@@ -537,21 +558,33 @@ def _page(page, last: _Page) -> _Page:
     if not found:
         return page_end
     grid, table, before = max(found, key=lambda item: item[0].ys[-1])
-    return page_end._replace(table=table if table.titled or before is None else before, columns=tuple(grid.xs),
-                             words=frozenset(_plain(line.text) for line in words))
+    new = table.titled or before is None
+    place = last.place  # A part that cannot be joined is passed over.
+    if new or table.goes_on is not None:
+        place = start + next(i for i, block in enumerate(page_end.blocks) if block is table)
+    return page_end._replace(table=table if new else before, place=place, words=frozenset(_plain(line.text) for line in words),
+                             columns=Counter(_columns(grid)).most_common(1)[0][0])
+
+
+def _may_be_the_rest(first: tuple[str, ...], last: tuple[str, ...]) -> bool:
+    """Whether the end of a page can have cut a row in two: a few texts that go on under other texts."""
+    above = [last[c] for c, text in enumerate(first) if text]
+    return 0 < 2 * len(above) <= sum(map(bool, last)) and all(text and not is_number(text) for text in above)
 
 
 def read_pdf(path) -> tuple[tuple[TextBlock | TableBlock, ...], tuple[str, ...]]:
     """Every page with text, a "Page 2" line between pages, and what is left out."""
-    blocks, notes, empty, last = [], [], [], _Page([], False, [])
+    blocks, notes, empty, cut, last = [], [], [], [], _Page([], False, [])
     try:
         with pdfplumber.open(path) as pdf:
             if len(pdf.pages) > EXTRACTION_MAX_JOB_PAGES:
                 raise PickError(f"This file has more than {EXTRACTION_MAX_JOB_PAGES} pages.")
             for number, page in enumerate(pdf.pages, 1):
-                last = _page(page, last)
                 if number > 1:
                     blocks.append(TextBlock("", label=f"Page {number}"))
+                last = _page(page, last, len(blocks))
+                cut += [str(number) for block in last.blocks if isinstance(block, TableBlock)
+                        and block.goes_on is not None and _may_be_the_rest(block.rows[0], blocks[block.goes_on].rows[-1])]
                 blocks += last.blocks
                 notes += last.notes
                 if not last.readable:
@@ -567,5 +600,8 @@ def read_pdf(path) -> tuple[tuple[TextBlock | TableBlock, ...], tuple[str, ...]]
         raise PickError("This PDF cannot be opened.") from None
     if len(empty) == total:
         raise PickError("There is no text here that can be selected. Scanned PDFs cannot be read.")
+    if cut:
+        where = f"pages {', '.join(cut[:-1])} and {cut[-1]}" if len(cut) > 1 else f"page {cut[0]}"
+        notes.append(f"The first row on {where} may be the rest of the row before it.")
     return tuple(blocks), (*dict.fromkeys(notes), *(
         f"Page {n} has no text that can be selected, so it is not shown." for n in empty))

@@ -14,7 +14,7 @@ from app.config.settings import Settings
 from app.widgets.pick_screen import PickScreen
 from app.workers.pick_worker import PickWorker
 from picking.session import Source
-from tests.picking.pdf_maker import timesheet, write_pdf
+from tests.picking.pdf_maker import table, timesheet, write_pdf
 
 LEFT = Qt.MouseButton.LeftButton
 
@@ -93,6 +93,24 @@ def test_a_timesheet_from_pdf_to_excel(screen, tmp_path, monkeypatch):
     assert "Pontaj: 12 rows, 2 columns" in screen._saved_text.text() and not screen.has_work()
     rows = [[c.value for c in row] for row in load_workbook(tmp_path / "out.xlsx")["Pontaj"].iter_rows()]
     assert rows == [["Nume", "Ore lucrate"]] + [[f"Exemplu Persoana{i + 1}", 150 + i] for i in range(12)]
+
+
+def test_one_click_joins_the_pages_of_a_table_with_titles_only_on_the_first(screen, tmp_path, monkeypatch):
+    people = [[str(i), f"Exemplu Ana{i}", str(150 + i)] for i in range(1, 14)]
+    pages = [[["Nr.", "Nume", "Ore"], *people[:6]], people[6:12], people[12:]]
+    screen.add_files((write_pdf(tmp_path / "Pontaj.pdf", [table(60, 760, [40, 110, 90], rows) for rows in pages]),))
+    page = screen._page
+    QTest.mouseClick(page.viewport(), LEFT, pos=page.button_point(0))
+    assert screen._session.tints(0).whole == {0} and "2 more tables have the same columns" in screen._hint.text()
+    QTest.mouseClick(screen._hint_btn, LEFT)
+    assert screen._session.tints(0).whole == {0, 2, 4} and screen._hint_btn.isHidden()
+    screen._undo_btn.click()
+    assert len(screen._session.sheet.rows) == 6
+    screen._hint_btn.click()
+    save_as(monkeypatch, tmp_path / "out.xlsx")
+    screen._save_btn.click()
+    rows = [[c.value for c in row] for row in load_workbook(tmp_path / "out.xlsx")["Pontaj"].iter_rows()]
+    assert rows == [["Nr.", "Nume", "Ore"]] + [[i, f"Exemplu Ana{i}", 150 + i] for i in range(1, 14)]
 
 
 def test_facts_from_two_contracts(screen, tmp_path, monkeypatch):

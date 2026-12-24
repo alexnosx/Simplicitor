@@ -55,7 +55,7 @@ def guidance(session: PickSession) -> Guidance:
         same = len(session.same_tables())
         if same:
             which = "1 more table has" if same == 1 else f"{same} more tables have"
-            return Guidance(f"{which} the same titles in your files.", "same", "Add their rows too")
+            return Guidance(f"{which} the same columns in your files.", "same", "Add their rows too")
         if tables:
             return Guidance("Click more titles to add columns, or click a title again to remove it. Then save.")
         return Guidance("Drag over words in this document. They go in a new sheet.")

@@ -255,6 +255,88 @@ def test_a_title_in_a_second_equal_table_adds_its_rows():
     assert len(s.sheet.rows) == 8 and names(s) == ["Numele"] and len(s.sheets) == 1
 
 
+def _over_pages(name="Lista.pdf", titled=True):
+    """One table over three pages, with titles only on the first one."""
+    people = [(str(i), f"Exemplu Ana{i}", str(150 + i)) for i in range(1, 7)]
+    head = (("Nr.", "Nume", "Ore"),) if titled else ()
+    return _document(name, TextBlock("Lista"), TableBlock((*head, *people[:3]), titled=titled), TextBlock("", label="Page 2"),
+                     TableBlock(tuple(people[3:5]), titled=False, goes_on=1), TextBlock("", label="Page 3"),
+                     TableBlock((people[5],), titled=False, goes_on=3))
+
+
+def _opened(*documents):
+    session = PickSession()
+    session.add_documents(documents)
+    return session
+
+
+@pytest.mark.parametrize("titled", [True, False])
+def test_a_table_that_goes_on_on_other_pages_adds_their_rows(titled):
+    s = _opened(_over_pages(titled=titled))
+    s.toggle_column(1, 1) if titled else s.take_table(1)
+    assert s.same_tables() == [(0, 3), (0, 5)] and guidance(s).label == "Add their rows too"
+    assert "2 more tables have the same columns in your files" in guidance(s).html
+    s.add_same_tables()
+    assert [row(s, r)[0 if titled else 1] for r in range(len(s.sheet.rows))] == [f"Exemplu Ana{i}" for i in range(1, 7)]
+    assert s.same_tables() == [] and guidance(s).action == ""
+    if titled:
+        s.toggle_column(1, 2)  # A title on page 1 is the title for all pages.
+        assert names(s) == ["Nume", "Ore"] and row(s, 5) == ["Exemplu Ana6", "156"]
+
+
+def test_a_page_without_titles_takes_them_from_the_page_before():
+    s = _opened(_over_pages())
+    s.take_table(3)
+    assert names(s) == ["Nr.", "Nume", "Ore"] and s.same_tables() == [(0, 1), (0, 5)]
+    s.take_table(5)
+    assert len(s.sheets) == 1 and [row(s, r)[0] for r in range(3)] == ["4", "5", "6"]
+    s = _opened(_over_pages())
+    s.pick_cells(3, 1, 2, 1, 2)
+    assert names(s) == ["Ore"] and row(s, 0) == ["155"]
+
+
+def test_the_same_table_in_other_files_brings_all_of_its_pages():
+    s = _opened(_over_pages("a.pdf"), _over_pages("b.pdf"), _over_pages("c.pdf", titled=False))
+    s.take_table(1)
+    assert s.same_tables() == [(0, 3), (0, 5), (1, 1), (1, 3), (1, 5)]
+    s.add_same_tables()
+    assert len(s.sheet.rows) == 12
+
+
+def test_the_titles_link_also_corrects_a_table_over_several_pages():
+    s = _opened(_over_pages())
+    s.take_table(1)
+    s.add_same_tables()
+    s.rename_column(2, "Total ore")
+    assert s.flip_titles(1) and names(s) == ["", "", "Total ore"]
+    assert [row(s, r)[0] for r in range(len(s.sheet.rows))] == ["Nr.", "1", "2", "3", "4", "5", "6"]
+    assert s.flip_titles(1) and names(s) == ["Nr.", "Nume", "Total ore"] and len(s.sheet.rows) == 6
+    assert s.flip_titles(3)  # The first row of page 2 holds titles: it leaves the rows.
+    assert names(s) == ["Nr.", "Nume", "Total ore"] and [row(s, r)[0] for r in range(5)] == ["1", "2", "3", "5", "6"]
+    s.undo()
+    assert len(s.sheet.rows) == 6 and not s.documents[0].blocks[3].titled
+
+
+def test_a_title_after_a_part_of_the_table_never_repeats_people(session):
+    session.pick_cells(1, 2, 1, 3, 2)
+    session.toggle_column(1, 3)
+    assert [len(sheet.rows) for sheet in session.sheets] == [2, 4] and names(session) == ["Ore lucrate"]
+
+
+def test_the_whole_table_is_taken_only_with_all_rows_and_columns(session):
+    session.pick_cells(1, 1, 0, 2, 4)
+    assert session.tints(0).whole == set()
+    session.undo()
+    session.take_table(1)
+    assert session.tints(0).whole == {1}
+    session.remove_column(2)
+    assert session.tints(0).whole == set()
+    s = _opened(_over_pages())
+    s.take_table(1)
+    s.add_same_tables()
+    assert s.tints(0).whole == {1, 3, 5}
+
+
 def test_a_different_table_gets_its_own_sheet():
     s = PickSession()
     s.add_documents((_pages(1),))

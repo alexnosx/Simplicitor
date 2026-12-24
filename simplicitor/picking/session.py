@@ -74,11 +74,15 @@ class Sheet:
 
 @dataclass(frozen=True)
 class Tints:
-    """Colours to show in one document: words, whole cells, words in cells, taken titles."""
+    """Colours to show in one document: words, whole cells, words in cells, taken titles.
+
+    whole lists the tables that were taken with all of their rows and columns.
+    """
     words: dict[int, list[tuple[int, int, int]]]
     cells: dict[tuple[int, int, int], int]
     cell_words: dict[tuple[int, int, int], list[tuple[int, int, int]]]
     titles: dict[tuple[int, int], int]
+    whole: set[int] = field(default_factory=set)
 
 
 def _name(title: str) -> str:
@@ -139,24 +143,28 @@ class PickSession:
     def flip_titles(self, block: int) -> bool:
         """The first rows of a table are data after all, or hold titles after all.
 
-        A sheet that was taken from this whole table follows. Returns whether one did.
+        A sheet with this whole table and nothing but its other pages follows. Returns whether one did.
         """
         self._remember()
-        document, part = self.documents[self.current], self._whole(self.current, block)
-        blocks = list(document.blocks)
-        old = blocks[block]
-        new = blocks[block] = replace(old, titled=not old.titled)
-        self.documents[self.current] = replace(document, blocks=tuple(blocks))
-        sheets = [sheet for sheet in self.sheets if sheet.kind == "table" and sheet.parts == [part]]
+        old, part = self.documents[self.current], self._whole(self.current, block)
+        blocks = list(old.blocks)
+        blocks[block] = replace(blocks[block], titled=not blocks[block].titled)
+        self.documents[self.current] = new = replace(old, blocks=tuple(blocks))
+        whole = self._whole(self.current, block)
+        joined = new if old.blocks[block].titled else old  # With titles of its own, a page begins a table.
+        begins = joined.beginning(block)
+        sheets = [sheet for sheet in self.sheets if sheet.kind == "table" and part in sheet.parts and all(
+            d == self.current and joined.beginning(b) == begins for d, b, *_ in sheet.parts)]
         for sheet in sheets:
-            whole = self._whole(self.current, block)
-            kept = [row for row in sheet.rows if row.place[2] >= whole[2]]
-            sheet.rows, sheet.parts, sheet.titles = [], [], new.titles
-            self._add_rows(whole, range(whole[2], part[2]), sheet)
-            sheet.rows += kept
-            for column, taken in zip(sheet.columns, sheet.taken):
-                if column.name == _name(old.titles[taken]):  # Not one that the user typed.
-                    column.name = _name(new.titles[taken])
+            first = next((i for i, row in enumerate(sheet.rows) if row.place[:2] == part[:2]), 0)
+            kept = [row for row in sheet.rows if row.place[:2] != part[:2] or row.place[2] >= whole[2]]
+            sheet.rows = kept[:first] + self._rows(sheet, whole, range(whole[2], part[2])) + kept[first:]
+            sheet.parts[sheet.parts.index(part)] = whole
+            if block == begins:
+                before, sheet.titles = sheet.titles, new.titles(block)
+                for column, taken in zip(sheet.columns, sheet.taken):
+                    if column.name == _name(before[taken]):  # Not one that the user typed.
+                        column.name = _name(sheet.titles[taken])
         return bool(sheets)
 
     # Picking
@@ -219,13 +227,19 @@ class PickSession:
         self._take(block, *self._whole(self.current, block)[2:], range(table.width))
 
     def same_tables(self) -> list[tuple[int, int]]:
-        """Tables in any file with this sheet's titles that have not given their rows yet."""
+        """What else belongs in this sheet: its table on other pages, and tables with its titles in any file.
+
+        Tables that have given rows already are left out.
+        """
         sheet = self.sheet
-        if sheet.kind != "table" or not any(sheet.titles):
+        if sheet.kind != "table":
             return []
+        taken = {part[:2] for part in sheet.parts}
+        begun = {(d, self.documents[d].beginning(b)) for d, b in taken}
         return [(d, b) for d, document in enumerate(self.documents) for b, table in enumerate(document.blocks)
-                if isinstance(table, TableBlock) and table.titled and same_titles(table.titles, sheet.titles)
-                and not any(part[:2] == (d, b) for part in sheet.parts)]
+                if isinstance(table, TableBlock) and (d, b) not in taken and (
+                    (d, document.beginning(b)) in begun
+                    or any(sheet.titles) and same_titles(document.titles(b), sheet.titles))]
 
     def add_same_tables(self) -> None:
         """Add the rows of those tables, with the columns taken so far."""
@@ -312,11 +326,13 @@ class PickSession:
                 for column, cell in zip(sheet.columns, row.cells):
                     if cell is not None and cell.source.document == document:
                         self._tint(tints, cell, column.color)
-            if any(sheet.titles):
-                for part in sheet.parts:
-                    if part[0] == document:
-                        tints.titles.update({(part[1], c): column.color
-                                             for c, column in zip(sheet.taken, sheet.columns)})
+            for part in sheet.parts:
+                if part[0] != document:
+                    continue
+                if any(sheet.titles):
+                    tints.titles.update({(part[1], c): column.color for c, column in zip(sheet.taken, sheet.columns)})
+                if part == self._whole(*part[:2]) and len(sheet.taken) == self.documents[document].blocks[part[1]].width:
+                    tints.whole.add(part[1])
         for marks in (*tints.words.values(), *tints.cell_words.values()):
             marks.sort()
         return tints
@@ -371,7 +387,7 @@ class PickSession:
                 above = self.documents[source.document].blocks[source.block - 1]
                 before = above.text if isinstance(above, TextBlock) and above.text.rstrip().endswith(":") else ""
             return suggest_name(before)
-        name = block.titles[source.column]
+        name = self.documents[source.document].titles(source.block)[source.column]
         if not name and source.column:
             left = block.rows[source.row][block.span(source.row, source.column - 1)[0]]
             name = "" if is_number(left) or len(left.split()) > 7 else left
@@ -436,12 +452,10 @@ class PickSession:
 
     def _take(self, block: int, first: int, last: int, columns: Iterable[int]) -> None:
         """Take table columns: into this sheet when it holds the same rows or titles."""
-        table = self.documents[self.current].blocks[block]
-        part = (self.current, block, first, last)
+        titles, part = self.documents[self.current].titles(block), (self.current, block, first, last)
         sheet = self.sheet
         if sheet.kind == "table" and part not in sheet.parts:
-            whole = part == self._whole(self.current, block)
-            if whole and table.titled and same_titles(table.titles, sheet.titles):
+            if part == self._whole(self.current, block) and part[:2] in self.same_tables():
                 self._add_rows(part)
             else:
                 sheet = None
@@ -453,27 +467,28 @@ class PickSession:
         sheet = self.sheet
         if sheet.kind == "empty":
             sheet.name = self._free_name(self.documents[self.current].path.stem)
-            sheet.kind, sheet.titles = "table", table.titles
+            sheet.kind, sheet.titles = "table", titles
             self._add_rows(part)
         before = len(sheet.columns)
         for column in columns:
             if column in sheet.taken:
                 continue
             sheet.taken.append(column)
-            sheet.columns.append(Column(_name(table.titles[column]), self._color()))
+            sheet.columns.append(Column(_name(titles[column]), self._color()))
             for row in sheet.rows:
                 row.cells.append(self._table_cell(*row.place, column))
         self.landed = (0, before, len(sheet.rows) - 1, len(sheet.columns) - 1)
         self.target = None
 
-    def _add_rows(self, part: tuple[int, int, int, int], rows: Iterable[int] | None = None,
-                  sheet: Sheet | None = None) -> None:
-        document, block, first, last = part
-        sheet = sheet or self.sheet
-        sheet.parts.append(part)
-        for r in range(first, last + 1) if rows is None else rows:
-            sheet.rows.append(Row(document, [self._table_cell(document, block, r, c) for c in sheet.taken],
-                                  (document, block, r)))
+    def _add_rows(self, part: tuple[int, int, int, int]) -> None:
+        self.sheet.parts.append(part)
+        self.sheet.rows += self._rows(self.sheet, part, range(part[2], part[3] + 1))
+
+    def _rows(self, sheet: Sheet, part: tuple[int, int, int, int], numbers: Iterable[int]) -> list[Row]:
+        """These rows of a document table, with the columns taken so far."""
+        document, block = part[:2]
+        return [Row(document, [self._table_cell(document, block, r, c) for c in sheet.taken], (document, block, r))
+                for r in numbers]
 
     def _table_cell(self, document: int, block: int, row: int, column: int) -> Cell | None:
         text = self.documents[document].blocks[block].rows[row][column]

@@ -10,7 +10,7 @@ from pypdf.generic import (
 )
 
 from picking import reading
-from picking.models import PickError, TableBlock, TextBlock
+from picking.models import PickError, TableBlock, TextBlock, join_lines
 from picking.reading import read_document, read_documents
 from picking.values import read_value
 from tests.picking.pdf_maker import box, line, table, text, timesheet, write_pdf
@@ -850,7 +850,15 @@ def test_lines_between_people_win_over_three_lines_in_each_day(tmp_path):
     rows = [["Nume", "Luni", "Marti"], ["Exemplu\nAna-Maria", "8:00\n16:30\n8", "8:00\n16:30\n8"],
             ["Test Bogdan", "9:00\n17:30\n8", "CO"], ["Model\nCristina-\nAlexandra", "8:00\n12:00\n4", "8:00\n16:30\n8"]]
     found, = _tables(read_document(write_pdf(tmp_path / "zile.pdf", [table(60, 760, [120, 80, 80], rows, height=45)])))
-    assert [row[0] for row in found.rows] == ["Nume", "Exemplu Ana-Maria", "Test Bogdan", "Model Cristina- Alexandra"]
+    assert [row[0] for row in found.rows] == ["Nume", "Exemplu Ana-Maria", "Test Bogdan", "Model Cristina-Alexandra"]
+
+
+@pytest.mark.parametrize("lines,joined", [
+    (("Exemplu Ana-", "Maria"), "Exemplu Ana-Maria"), (("Cluj-", "Napoca"), "Cluj-Napoca"), (("AB-", "1234"), "AB-1234"),
+    (("pre-", "și postnatal"), "pre- și postnatal"), (("Luni -", "Vineri"), "Luni - Vineri"), (("Total -", "5"), "Total - 5"),
+    (("Suma:", "- 5 lei"), "Suma: - 5 lei"), (("docu\u00ad", "ment"), "document"), (("Ana", "Maria"), "Ana Maria")])
+def test_a_name_broken_after_its_hyphen_is_whole_again(lines, joined):
+    assert join_lines(lines, [False] * len(lines)) == joined
 
 
 def test_text_wider_than_its_cell_stays_in_it(tmp_path):
@@ -891,6 +899,101 @@ def test_a_table_that_goes_on_has_no_titles_of_its_own(tmp_path):
     assert _tables(read_document(write_pdf(tmp_path / "alta.pdf", pages)))[1].titled
     pages[1] = head + table(60, 760, widths, [titles, *people[6:]])
     assert _tables(read_document(write_pdf(tmp_path / "titluri.pdf", pages)))[1].titles == tuple(titles)
+
+
+def _goes_on(result):
+    """For each table the number of the table that goes on in it."""
+    places = [i for i, block in enumerate(result.blocks) if isinstance(block, TableBlock)]
+    return [None if result.blocks[i].goes_on is None else places.index(result.blocks[i].goes_on) for i in places]
+
+
+WIDTHS, HEAD = [30, 150, 60, 60], ["Nr.", "Nume", "Ore", "CO"]
+
+
+def _people(first, last):
+    return [[str(i), f"Exemplu Ana{i}", str(150 + i), "2"] for i in range(first, last + 1)]
+
+
+def test_a_table_over_several_pages_is_one_table(tmp_path):
+    """Titles only on page 1. The last page can hold one person alone, or stand a bit further to the right."""
+    head, foot = text(60, 800, "EXEMPLU SRL, pagina 1"), text(60, 40, "Intocmit: Test Ioana")
+    pages = [head + table(60, 760, WIDTHS, [HEAD, *_people(1, 5)]) + foot, head + table(60, 760, WIDTHS, _people(6, 10)) + foot,
+             head + table(90, 760, WIDTHS, _people(11, 11)) + foot]
+    result = read_document(write_pdf(tmp_path / "lista.pdf", pages))
+    assert _goes_on(result) == [None, 0, 1] and [t.titled for t in _tables(result)] == [True, False, False]
+    assert [row[0] for t in _tables(result) for row in t.rows[t.title_rows:]] == [str(i) for i in range(1, 12)]
+    last = [i for i, block in enumerate(result.blocks) if isinstance(block, TableBlock)][-1]
+    assert result.titles(last) == tuple(HEAD) and result.beginning(last) == result.blocks.index(_tables(result)[0])
+    pages[2] = head + text(60, 780, "Alta lista") + table(60, 760, WIDTHS, _people(11, 14))
+    assert _goes_on(read_document(write_pdf(tmp_path / "alta.pdf", pages))) == [None, 0, None]
+    pages[2] = head + table(60, 760, [30, 110, 100, 60], _people(11, 14))
+    assert _goes_on(read_document(write_pdf(tmp_path / "alte.pdf", pages))) == [None, 0, None]
+    alone = [text(60, 800, "Cod numeric personal") + table(60, 760, [20] * 5, [list("19005")])]
+    assert not _tables(read_document(write_pdf(tmp_path / "cnp.pdf", alone)))  # One row of boxes is no table.
+
+
+def test_a_row_cut_in_two_by_the_end_of_a_page_is_named(tmp_path):
+    """Word does that with rows of several lines. The rest stays a row of its own, so a note says so."""
+    head = ["Nr.", "Nume", "Ore", "Observatii"]
+    def person(number, note=""):
+        return [str(number), f"Exemplu Ana{number}", str(150 + number), note]
+    pages = [[head, *map(person, range(1, 5)), person(5, "Lucreaza in")], [["", "", "", "tura de noapte"], *map(person, range(6, 9))],
+             [*map(person, range(9, 12)), person(12, "Lucreaza in")], [["", "13", "", "tura de noapte"], person(14)],
+             [["", "Total", "1.234", ""], person(15)]]
+    pages[2][-1][1] = "Exemplu Ana"
+    path = write_pdf(tmp_path / "taiat.pdf", [table(60, 760, [30, 110, 50, 120], rows) for rows in pages])
+    result = read_document(path)
+    assert _goes_on(result) == [None, 0, 1, 2, 3] and _tables(result)[1].rows[0] == ("", "", "", "tura de noapte")
+    assert result.notes == ("The first row on pages 2 and 4 may be the rest of the row before it.",)
+    two = read_document(write_pdf(tmp_path / "doua.pdf", [table(60, 760, [30, 110, 50, 120], rows) for rows in pages[:2]]))
+    assert two.notes == ("The first row on page 2 may be the rest of the row before it.",)
+
+
+def test_rows_with_other_borders_do_not_part_the_pages_of_a_table(tmp_path):
+    """The name of the table and the month above the titles, two lines close together, a total at the end."""
+    widths = [30, 100, 50, 4, 60, 60]  # The month begins inside the names. Two lines stand before the hours.
+    def cells(rows):
+        return [[a, b, "", "", c, d] for a, b, c, d in rows]
+    names = [(r, 2) for r in range(20)]
+    first = [["Foaie de prezenta", "", "", "", "", ""], ["Luna:", "", "septembrie 2026", "", "", ""], *cells([HEAD, *_people(1, 4)])]
+    across = [(0, c) for c in range(1, 6)] + [(1, 1), (1, 3), (1, 4), (1, 5)] + [(r, 2) for r in range(2, 7)]
+    last = [*cells(_people(9, 9)), ["TOTAL", "", "", "", "1.395", "18"]]
+    pages = [table(60, 760, widths, first, merged_across=across), table(60, 760, widths, cells(_people(5, 8)), merged_across=names),
+             table(60, 760, widths, last, merged_across=[*names, (1, 1), (1, 2), (1, 3)])]
+    result = read_document(write_pdf(tmp_path / "luna.pdf", pages))
+    assert _goes_on(result) == [None, 0, 1] and _tables(result)[0].titles == tuple(HEAD)
+    assert [row for t in _tables(result) for row in t.rows[t.title_rows:]] == [
+        *map(tuple, _people(1, 9)), ("TOTAL", "", "1.395", "18")]
+
+
+def test_a_total_in_bold_at_the_top_of_a_page_is_no_title(tmp_path):
+    def bold(writer):
+        for page in writer.pages:
+            page["/Resources"]["/Font"][NameObject("/F2")] = writer._add_object(DictionaryObject({
+                NameObject("/Type"): NameObject("/Font"), NameObject("/Subtype"): NameObject("/Type1"),
+                NameObject("/BaseFont"): NameObject("/Helvetica-Bold"), NameObject("/Encoding"): NameObject("/WinAnsiEncoding")}))
+
+    def page(first, others):
+        return table(60, 760, WIDTHS, [first]).replace(b"/F1", b"/F2") + table(60, 732, WIDTHS, others)
+    total = ["", "Total depozit", "765", "10"]
+    pages = [page(HEAD, _people(1, 5)), page(total, _people(6, 9))]
+    first, second = _tables(read_document(write_pdf(tmp_path / "total.pdf", pages, change=bold)))
+    assert first.titled and not second.titled and second.goes_on is not None and second.rows[0] == tuple(total)
+    pages[1] = table(60, 788, [300], [["Luna octombrie"]]) + page(HEAD, _people(6, 9))
+    third = _tables(read_document(write_pdf(tmp_path / "luni.pdf", pages, change=bold)))[1]
+    assert third.titles == tuple(HEAD) and third.title_rows == 2 and third.goes_on is None
+
+
+def test_items_without_lines_go_on_over_the_page(tmp_path):
+    def page(titles, items):
+        top = 760 - 28 * len(titles)
+        content = table(60, 760, WIDTHS, titles) if titles else line(60, 760, 360, 760)
+        for i, item in enumerate(items):
+            content += b"".join(text(x, top - 11 - 22 * i, value) for x, value in zip((64, 94, 244, 304), item))
+        bottom = top - 22 * len(items)
+        return content + b"".join(line(x, top, x, bottom) for x in (60, 90, 240, 300, 360)) + line(60, bottom, 360, bottom)
+    result = read_document(write_pdf(tmp_path / "factura.pdf", [page([HEAD], _people(1, 5)), page([], _people(6, 9))]))
+    assert _goes_on(result) == [None, 0] and _tables(result)[1].rows == tuple(map(tuple, _people(6, 9)))
 
 
 def test_what_a_pdf_page_shows_apart_from_its_text_is_named(tmp_path):

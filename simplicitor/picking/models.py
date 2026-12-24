@@ -11,6 +11,8 @@ from picking.values import is_number
 # "- text", "\u2022 text", "2) text" or "a. text": how the points of a list begin.
 _POINT = re.compile(r"\s*(?:[-\u2013\u2014]\s*[^\W\d]|[\u2022\u25aa\u25cf\u25e6\u00b7*]\s*\S"
                     r"|(?:\d{1,2}|[a-z])[.)]\s+\S)")
+# "Ana-" at the end of a line and "Maria" are one name. "pre-" before "și postnatal" is a word of its own.
+_BROKEN = re.compile(r"\w-\n(?!(?:și|şi|si|sau|ori|and|or)\b)\w", re.IGNORECASE)
 
 
 class PickError(ValueError):
@@ -32,12 +34,14 @@ class TableBlock:
     """A table with equally long rows.
 
     titled: the first rows hold the column titles, as many as heads says. wide lists the places
-    that the cell on their left covers too.
+    that the cell on their left covers too. goes_on is the block of the table on the page before
+    that goes on here, with the same columns.
     """
     rows: tuple[tuple[str, ...], ...]
     titled: bool = True
     heads: int = 1
     wide: frozenset[tuple[int, int]] = frozenset()
+    goes_on: int | None = None
 
     @property
     def width(self) -> int:
@@ -75,6 +79,15 @@ class PickDocument:
     def name(self) -> str:
         return self.path.name
 
+    def beginning(self, block: int) -> int:
+        """The block where this table begins: on an earlier page, or here when it has titles of its own."""
+        table = self.blocks[block]
+        return block if table.titled or table.goes_on is None else self.beginning(table.goes_on)
+
+    def titles(self, block: int) -> tuple[str, ...]:
+        """The titles of a table's columns, also when they stand on an earlier page."""
+        return self.blocks[self.beginning(block)].titles
+
 
 # 168 with a raised mark 1 must not read 1681.
 RAISED, LOWERED = (str.maketrans("0123456789", signs) for signs in (
@@ -87,14 +100,18 @@ def is_point(line: str) -> bool:
 
 
 def join_lines(lines: Sequence[str], points: Sequence[bool]) -> str:
-    """One text from its lines. A wrapped line goes on after a space. The points of a list keep
-    their own lines, and so do numbers under each other: 5 and 150,00 are not 5150. One point
-    alone is no list: "Monday" and "- Friday" are one line."""
+    """One text from its lines. A wrapped line goes on after a space, or at once after a hyphen.
+    The points of a list keep their own lines, and so do numbers under each other: 5 and 150,00
+    are not 5150. One point alone is no list: "Monday" and "- Friday" are one line."""
     text, last, several = "", "", sum(points) > 1
     for line, point in zip(lines, points):
         if line := line.strip():
             own = several and point or is_number(last) and is_number(line)
-            text, last = text + (("\n" if own else " ") if text else "") + line, line
+            if text.endswith("\u00ad"):  # A hyphen that only stands there because the line ends.
+                text = text[:-1]
+            elif text:
+                text += "\n" if own else "" if _BROKEN.match(f"{last[-2:]}\n{line}") else " "
+            text, last = text + line, line
     return text
 
 
@@ -112,8 +129,7 @@ def make_table(cells: Sequence[Sequence], texts: Mapping, is_bold: Callable, mar
     A cell that reaches down is repeated on each row, so that every row is complete. A cell that
     reaches across keeps its text in its first column. texts and is_bold are asked by cell.
     marked is how many rows the file itself calls titles. before is the table that goes on here
-    from the page before. Its titles can be repeated; else the first row is one only when it
-    stands out.
+    from the page before. When it has titles, only the same ones are titles here again.
     """
     width = max(map(len, cells))
     cells = _without_needless([[*row, *[None] * (width - len(row))] for row in cells], texts, thin_columns)
@@ -124,9 +140,10 @@ def make_table(cells: Sequence[Sequence], texts: Mapping, is_bold: Callable, mar
     rows = tuple(tuple("" if (r, c) in wide else texts.get(cell, "") for c, cell in enumerate(row))
                  for r, row in enumerate(cells))
     table = TableBlock(rows, False, 1, wide)
-    if before is not None and 0 < before.title_rows < len(rows) and all(
-            map(same_titles, rows, before.rows[:before.title_rows])):
-        return replace(table, titled=True, heads=before.title_rows)
+    for start in range(before.title_rows if before is not None else 0):  # All of its title rows, or the last ones.
+        again = before.rows[start:before.title_rows]
+        if len(again) < len(rows) and all(map(same_titles, rows, again)):
+            return replace(table, titled=True, heads=len(again))
 
     def bold(row: int) -> bool:
         marks = [is_bold(cell) for cell in dict.fromkeys(cells[row]) if texts.get(cell)]
@@ -165,7 +182,10 @@ def make_table(cells: Sequence[Sequence], texts: Mapping, is_bold: Callable, mar
             found.append(replace(table, heads=start + 1))
             continue
         titles = replace(table, titled=True, heads=end)
-        titled = proven or before is None and looks_titled((titles.titles, *rows[end:]), start in (over, 0))
+        if before is not None and before.titled:
+            titled = same_titles(titles.titles, before.titles)
+        else:
+            titled = proven or before is None and looks_titled((titles.titles, *rows[end:]), start in (over, 0))
         found.append(replace(titles, titled=titled and sum(map(bool, titles.titles)) > 1))
     return next((option for option in found if option.titled), found[0] if found else table)
 

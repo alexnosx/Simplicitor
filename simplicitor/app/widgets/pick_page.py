@@ -455,7 +455,7 @@ class PickPage(QAbstractScrollArea):
     def _draw_above_table(self, painter: QPainter, index: int) -> None:
         table = self._block(index)
         button, link = self._button_rect(index), self._link_rect(index)
-        taken = table.titled and all((index, c) in self._tints.titles for c in range(table.width))
+        taken = index in self._tints.whole
         hovered = self._hover.zone if self._hover and self._lines[self._hover.line] == (index, ABOVE_TABLE) else ""
         painter.setFont(self._small)
         painter.setPen(QColor(MUTED_TEXT_COLOR))
