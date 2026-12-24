@@ -147,7 +147,7 @@ DEFAULT_BACKUPS_SUBDIR = "Backups"
 DEFAULT_LOGS_SUBDIR = "Logs"
 
 # ── Logging ───────────────────────────────────────────────────────────────────
-LOG_FILE_PREFIX = "simplicitor_"
+LOG_FILE_NAME = "simplicitor.log"
 LOG_BACKUP_COUNT = 7
 
 # ── Backup ────────────────────────────────────────────────────────────────────

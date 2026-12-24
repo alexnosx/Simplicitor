@@ -97,6 +97,11 @@ class Settings:
         return str(self._data.get("logs_dir", ""))
 
     @property
+    def usual_logs_dir(self) -> str:
+        """Where the log files are unless the user chose another folder."""
+        return self._default_data()["logs_dir"]
+
+    @property
     def templates_dir(self) -> str:
         """Directory for PPTX templates (seeded defaults + user uploads)."""
         return str(self._data.get("templates_dir", ""))

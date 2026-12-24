@@ -58,6 +58,14 @@ Decided by Alex on 2026-12-23, after the AI extraction failed on his own files: 
 
 **No AI on this screen**, decided by Alex on 2026-12-24 ("Okay, no AI here"). This replaces "not in this version" in the design: it is not planned for later either. Tried first with Gemma 4 12B on invented texts: translating a cell, short versions, grouping, and reading scans. Its mistakes looked right, such as 163 hours for 183, so every value would need checking.
 
+**Decided by Alex on 2026-12-24, after the review of the new screen** ("Yes to all"):
+
+1. Old logs. Versions up to 2.5.1 could write text from PDFs into the app's own log files on the user's PC, and never deleted any, although 7 days were planned. 2.6.0 deletes those files when it starts, and keeps 7 days of its own.
+2. Struck-through text in Word, such as an old price, is left out, and a note says so. Before, it showed like any other text.
+3. A PDF table over several pages with titles only on the first one: **Add their rows too** joins the pages. Before, only pages that repeat the titles could be joined.
+4. A table inside a cell of another Word table shows as its own table under the outer one. Before, it was text inside that cell.
+5. The next value goes to the row last worked on, also when one file holds several people. Before, and in the mockup, it could go to the first row of that file.
+
 This replaces the Pull steps in [2.5.0 UI](#250-ui), one record per file, and the extraction parts of [help for smaller models](#260-help-for-smaller-models). That code is still in the application, out of reach, until Alex has tried the new screen on his own files. Then a separate change removes it with its model checks.
 
 **Accepted limits.** The user selects in every file. The view shows text and tables, not pictures or the printed page. A PDF table without lines between its columns is shown as text. Scanned PDFs are refused.
