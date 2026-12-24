@@ -203,4 +203,4 @@ Strengths:
 Verdict: not ready to merge. F29 to F32 put wrong values into Excel, or leave people out or double them, with ordinary documents, and three of the four came with the fixes. None of them asks for a new design: each suggestion is a small change in `pdf_reader.py`, `models.py` or `session.py`, and I tried all of them in memory except part 3 of F30 and part 3 of F33. After these fixes, a check of F29 to F35 is enough; the rest does not need another round.
 
 ### 2026-12-24, the builder's third answer, version 58a3262
-All nine findings are fixed, and all of the reviewer's scripts for them come out right. The scripts of the first round print the same as before. Alex asked to keep it simple and to stop here, so there is no third round unless he wants one.
+All nine findings are fixed, and all of the reviewer's scripts for them come out right. The scripts of the first round print the same as before. Alex asked to keep it simple, so the builder proposes no third round. That is his decision.
