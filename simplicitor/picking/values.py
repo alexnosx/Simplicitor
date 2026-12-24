@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 import re
+from typing import NamedTuple
 
 _CODES = ("AED ALL AUD BAM BGN BRL CAD CHF CNY CZK DKK EGP EUR GBP HKD HUF ILS INR ISK JPY KRW MDL MKD "
           "MXN NOK NZD PLN RON RSD SAR SEK SGD THB TRY UAH USD ZAR").replace(" ", "|")
@@ -18,6 +19,17 @@ _MONTH_FIRST = re.compile(r"([a-z]+)\.? +(\d{1,2})(?:st|nd|rd|th)?,? +(\d{4})", 
 _NUMERIC_DATE = re.compile(r"(\d{1,2})([./-])(\d{1,2})\2(\d{4})")
 _ISO = re.compile(r"(\d{4})-(\d{2})-(\d{2})")
 _ID_DIGITS = 10  # A phone, personal or account number, never an amount written like this.
+_FIXED = "\u00a0\u202f"  # Spaces that keep a number on one line.
+_GROUPED = re.compile(rf"(\d{{1,3}})([., {_FIXED}])(\d{{3}}(?:\2\d{{3}})*)(?:([.,])(\d+))?")
+_PLAIN = re.compile(r"(\d+)(?:([.,])(\d+))?")
+
+
+class Separators(NamedTuple):
+    """A file's thousands and decimal signs; an empty sign is not known. sure: numbers in the
+    file prove them, not only its language."""
+    thousands: str
+    decimal: str
+    sure: bool = False
 
 
 @dataclass(frozen=True)
@@ -28,26 +40,51 @@ class Value:
     shown: str
 
 
-def _number(text: str, separators: tuple[str, str]) -> tuple[int | Decimal, str] | None:
-    thousands, point = map(re.escape, separators)
-    money = re.sub(rf"^{MONEY} ?| ?{MONEY}$", "", text, count=1)
-    match = re.fullmatch(rf"([-\u2212\u2013]?)(\d+|\d{{1,3}}(?:{thousands}\d{{3}})+|\d{{1,3}}(?: \d{{3}})+)"
-                         rf"(?:{point}(\d+))?", money)
-    if match is None:
+def _parts(text: str, style: Separators, money: bool) -> tuple[str, str, str] | None:
+    """The whole digits, the decimal sign and the decimals, when the text can only be one number."""
+    if match := _PLAIN.fullmatch(text):
+        whole, sign, decimals = match[1], match[2] or "", match[3] or ""
+        if not sign:
+            return (whole, "", "") if len(whole) < _ID_DIGITS else None
+        if len(decimals) != 3 or len(whole) > 3 or whole == "0":
+            return (whole, sign, decimals) if style.decimal in (sign, "") or whole == "0" else None
+        if sign == style.thousands:  # 7.850 where the point parts thousands
+            return whole + decimals, "", ""
+        # 1,250 is one and a quarter only where the comma surely is the decimal sign, as in 32,50.
+        return (whole, sign, decimals) if style.sure and sign == style.decimal else None
+    match = _GROUPED.fullmatch(text)
+    if match is None or match[4] == match[2]:
         return None
-    sign, whole, decimals = "-" if match[1] else "", match[2], match[3] or ""
-    digits = re.sub(r"\D", "", whole)
-    if (len(digits) > 1 and digits[0] == "0"  # 00123 is a code.
-            or whole.isdigit() and len(digits) >= _ID_DIGITS
-            or " " in whole and not decimals and money == text  # "30 365" may be two numbers.
-            or whole.isdigit() and len(whole) <= 3 and len(decimals) == 3 and whole != "0"  # 7.850
-            or len((digits + decimals).strip("0")) > 15):
+    whole, mark, sign, decimals = match[1] + re.sub(r"\D", "", match[3]), match[2], match[4] or "", match[5] or ""
+    if mark in ".,":  # 1.250.000 and 4.250,00 have one meaning in every file.
+        return (whole, sign, decimals) if sign or mark == style.thousands or len(whole) < _ID_DIGITS else None
+    if sign and style.decimal not in (sign, ""):
         return None
-    shown = sign + digits + (separators[1] + decimals if decimals else "")
-    return (Decimal(f"{sign}{digits}.{decimals}") if decimals else int(sign + digits)), shown
+    # "30 365" may be two numbers. A fixed space, decimals or a currency make it one.
+    return (whole, sign, decimals) if mark in _FIXED or sign or money else None
+
+
+def _number(text: str, style: Separators) -> tuple[int | Decimal, str] | None:
+    bare = re.sub(rf"^{MONEY}[ {_FIXED}]?|[ {_FIXED}]?{MONEY}$", "", text, count=1)
+    minus = bare[:1] in ("-", "\u2212", "\u2013") and bare[:1] != ""
+    parts = _parts(bare[1:] if minus else bare, style, bare != text)
+    if parts is None:
+        return None
+    whole, sign, decimals = parts
+    if len(whole) > 1 and whole[0] == "0" or len((whole + decimals).strip("0")) > 15:
+        return None  # 00123 is a code, and Excel keeps 15 digits.
+    minus = "-" if minus else ""
+    number = Decimal(f"{minus}{whole}.{decimals}") if decimals else int(minus + whole)
+    return number, minus + whole + sign + decimals
 
 
 def _date(text: str, romanian: bool) -> date | None:
+    found = _any_date(text, romanian)
+    # Excel has no dates before 1900 and counts the first weeks of that year wrong.
+    return found if found is not None and found >= date(1900, 3, 1) else None
+
+
+def _any_date(text: str, romanian: bool) -> date | None:
     try:
         if match := _ISO.fullmatch(text):
             return date(*map(int, match.groups()))
@@ -66,17 +103,18 @@ def _date(text: str, romanian: bool) -> date | None:
     return None
 
 
-def read_value(text: str, separators: tuple[str, str]) -> Value:
-    """separators are the file's thousands and decimal signs, as in 7.850,00."""
-    text = "\n".join(" ".join(line.split()) for line in text.strip().splitlines())
-    if text.endswith("%"):
-        found = _number(text[:-1].rstrip(), separators)
-        if found is not None:
-            return Value("percent", Decimal(found[0]) / 100, found[1] + "%")
+def read_value(text: str, separators: tuple) -> Value:
+    """separators are the file's Separators, or only its thousands and decimal signs."""
+    style, found = Separators(*separators), text.strip()
+    text = "\n".join(" ".join(line.split()) for line in found.splitlines())
+    if found.endswith("%"):
+        number = _number(found[:-1].rstrip(), style)
+        if number is not None:
+            return Value("percent", Decimal(number[0]) / 100, number[1] + "%")
         return Value("text", text, text)
-    if (found := _number(text, separators)) is not None:
-        return Value("number", *found)
-    romanian = separators == (".", ",")
+    if (number := _number(found, style)) is not None:
+        return Value("number", *number)
+    romanian = style.decimal == ","
     if (day := _date(text, romanian)) is not None:
         return Value("date", day, day.strftime("%d.%m.%Y") if romanian else day.isoformat())
     return Value("text", text, text)

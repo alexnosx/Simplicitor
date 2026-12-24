@@ -5,6 +5,7 @@ import re
 from typing import Callable, Collection, Mapping, Sequence
 
 from editing.reading_view import Span
+from picking.values import is_number
 
 
 # "- text", "\u2022 text", "2) text" or "a. text": how the points of a list begin.
@@ -80,17 +81,18 @@ def is_point(line: str) -> bool:
 
 
 def join_lines(lines: Sequence[str], points: Sequence[bool]) -> str:
-    """One text from its lines. A wrapped line goes on after a space; the points of a list keep
-    their own lines. One point alone is no list: "Monday" and "- Friday" are one line."""
-    text, several = "", sum(points) > 1
+    """One text from its lines. A wrapped line goes on after a space. The points of a list keep
+    their own lines, and so do numbers under each other: 5 and 150,00 are not 5150. One point
+    alone is no list: "Monday" and "- Friday" are one line."""
+    text, last, several = "", "", sum(points) > 1
     for line, point in zip(lines, points):
-        if line.strip():
-            text += (("\n" if several and point else " ") if text else "") + line.strip()
+        if line := line.strip():
+            own = several and point or is_number(last) and is_number(line)
+            text, last = text + (("\n" if own else " ") if text else "") + line, line
     return text
 
 
-def make_table(cells: Sequence[Sequence], texts: Mapping, is_number: Callable[[str], bool],
-               is_bold: Callable, marked: int = 0,
+def make_table(cells: Sequence[Sequence], texts: Mapping, is_bold: Callable, marked: int = 0,
                thin_rows: Collection[int] = (), thin_columns: Collection[int] = ()) -> TableBlock:
     """A table from the cell that covers each place; None stands where a row has no cell.
 
@@ -140,7 +142,7 @@ def make_table(cells: Sequence[Sequence], texts: Mapping, is_number: Callable[[s
             found.append(replace(table, heads=start + 1))
             continue
         titles = replace(table, titled=True, heads=end)
-        found.append(replace(titles, titled=looks_titled((titles.titles, *rows[end:]), is_number, proven)))
+        found.append(replace(titles, titled=looks_titled((titles.titles, *rows[end:]), proven)))
     return next((option for option in found if option.titled), found[0] if found else table)
 
 
@@ -160,7 +162,7 @@ def _without_thin(cells: list[list], texts: Mapping, thin: Collection[int]) -> l
     return cells
 
 
-def looks_titled(rows: tuple[tuple[str, ...], ...], is_number, emphasized: bool) -> bool:
+def looks_titled(rows: tuple[tuple[str, ...], ...], emphasized: bool) -> bool:
     """Whether the first row names the columns.
 
     Yes when the file marks or bolds it, or when a word stands above a column of numbers. A

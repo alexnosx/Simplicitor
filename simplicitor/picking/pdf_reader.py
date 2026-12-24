@@ -24,6 +24,7 @@ _SIDES = itemgetter("x0", "top", "x1", "bottom")
 _NEAR = 3  # Lines this close are one line, and pieces of a line this close are joined.
 _THIN = 7  # A row or column thinner than this has no room for text.
 _GAP = 0.2  # Of the letter size: a wider gap parts two words, also in a file without spaces.
+_WIDE, _WIDE_IN_NUMBERS = 1.2, 0.5  # A gap this wide parts two columns: 5 and 150,00 are not 5150.
 _MOST_PLACES, _MOST_CROSSINGS = 20_000, 400_000  # Above these it is a drawing, not a table.
 # A font without a letter table comes out as "(cid:12)": selectable, but not readable.
 _CODES = re.compile(r"\(cid:\d+\)")
@@ -67,6 +68,16 @@ def _once(letters: Iterable[dict]) -> Iterator[dict]:
         yield letter
 
 
+def _spaced(words: list[dict]) -> str:
+    """The words of one line, with a tab where the page leaves a wide gap."""
+    text = words[0]["text"]
+    for last, word in pairwise(words):
+        limit = _WIDE_IN_NUMBERS if last["text"][-1].isdigit() and word["text"][0].isdigit() else _WIDE
+        wide = word["x0"] - last["x1"] > limit * (word["bottom"] - word["top"])
+        text += ("\t" if wide else " ") + word["text"]
+    return text
+
+
 def _lines(letters: list[dict]) -> list[tuple[float, str]]:
     """Letters written in any direction as lines of text, each with its top on the page."""
     found, ways = [], defaultdict(list)
@@ -79,7 +90,7 @@ def _lines(letters: list[dict]) -> list[tuple[float, str]]:
             own = [dict(letter, x0=a, top=b, x1=c, bottom=d, size=d - b)
                    for letter, (a, b, c, d) in zip(own, boxes)]
         for line in cluster_objects(extract_words(own, x_tolerance_ratio=_GAP), itemgetter("top"), _NEAR):
-            found.append((top if turns else line[0]["top"], " ".join(word["text"] for word in line)))
+            found.append((top if turns else line[0]["top"], _spaced(line)))
     return found
 
 
@@ -248,7 +259,7 @@ def _table(upright: Lines, level: Lines, grid: _Grid, letters: list[dict]) -> Ta
         return all("bold" in letter["fontname"].lower() for letter in inside[cell] if letter["text"].strip())
     texts = {cell: [text for _, text in own] for cell, own in lines.items()}
     return make_table(grid.cells, {cell: join_lines(own, list(map(is_point, own))) for cell, own in texts.items()},
-                      is_number, bold,
+                      bold,
                       thin_rows=[i for i, (a, b) in enumerate(pairwise(grid.ys)) if b - a < _THIN],
                       thin_columns=[i for i, (a, b) in enumerate(pairwise(grid.xs)) if b - a < _THIN])
 

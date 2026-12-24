@@ -5,29 +5,46 @@ import re
 from typing import Callable, Iterable, Sequence
 
 from app.config.defaults import EXTRACTION_MAX_FILE_BYTES
-from extraction.number_style import has_english_numbers, separators_in
 from picking.models import PickDocument, PickError, TableBlock, TextBlock
 from picking.pdf_reader import read_pdf
+from picking.values import MONEY, Separators
 from picking.word_reader import read_word
 
 logger = logging.getLogger(__name__)
 SUFFIXES = {".docx": read_word, ".pdf": read_pdf}
-_ROMANIAN = re.compile(r"[ăâîșțşţ]|\b(?:lei|ron)\b", re.IGNORECASE)
-_WITH_POINT, _WITH_COMMA = re.compile(r"\d+\.\d{1,2}"), re.compile(r"\d+,\d{1,2}")  # 7.5 and 7,5
+_LETTERS, _LEI = re.compile(r"[ăâîșțşţ]", re.IGNORECASE), re.compile(r"\b(?:lei|ron)\b", re.IGNORECASE)
+_BEFORE, _END = r"(?<![\d.,])", r"(?!\d|[.,]\d)"
+_PAID = rf" ?(?:%|{MONEY}(?!\w))"
+# What proves a decimal comma: 4.250,00 or 32,50. And a decimal point: 4,250.00, 32.50 lei or 145.90.
+# 12.05 alone can be a date, an hour or a section.
+_COMMA = re.compile(rf"{_BEFORE}(?:\d{{1,3}}(?:\.\d{{3}})+,\d{{1,2}}|\d+,\d{{2}}){_END}|{_BEFORE}\d+,\d{_PAID}")
+_POINT = re.compile(rf"{_BEFORE}(?:\d{{1,3}}(?:,\d{{3}})+\.\d{{1,2}}|\d{{3,}}\.\d{{2}}){_END}"
+                    rf"|{_BEFORE}\d+\.\d{{1,2}}{_PAID}|{MONEY} ?\d+\.\d{{1,2}}{_END}")
+_COMMA_CELL = re.compile(r"-?\d+,\d{1,2}(?: ?[^\W\d]{1,4}\.?)?")  # 7,5 or 7,5 kg
+_POINT_CELL = re.compile(r"-?\d+\.\d{1,2}(?: ?[^\W\d]{1,4}\.?)?")
+_ENGLISH = re.compile(rf"{_BEFORE}\d{{1,3}},\d{{3}}{_END}")
+_COMMA_PARTS = re.compile(rf"{_BEFORE}\d{{1,3}}(?:(?:,\d{{3}})+\.\d{{1,2}}|(?:,\d{{3}}){{2,}}){_END}")
 
 
-def number_style(blocks: Iterable[TextBlock | TableBlock]) -> tuple[str, str]:
-    """The file's thousands and decimal signs. A Romanian file writes 7.850 for 7850.
+def number_style(blocks: Iterable[TextBlock | TableBlock]) -> Separators:
+    """The file's thousands and decimal signs. Its own numbers decide, and only without them its language.
 
-    Unless its tables hold hours like 7.5: Excel with English settings prints them that way.
+    A Romanian file writes 7.850 for 7850. When it writes 32.50 lei or 7.5 hours as well, 7.850
+    has two meanings and stays text, unless a comma parts its thousands, as in 1,250.00.
     """
     blocks = tuple(blocks)
     cells = [cell.strip() for block in blocks if isinstance(block, TableBlock) for row in block.rows for cell in row]
     texts = [block.text for block in blocks if isinstance(block, TextBlock)] + cells
-    if separators_in(texts) == (",", ".") and not has_english_numbers(texts) and any(map(_ROMANIAN.search, texts)):
-        point = any(map(_WITH_POINT.fullmatch, cells)) and not any(map(_WITH_COMMA.fullmatch, cells))
-        return (",", ".") if point else (".", ",")
-    return separators_in(texts)
+    comma = any(map(_COMMA.search, texts)) or any(map(_COMMA_CELL.fullmatch, cells))
+    point = any(map(_POINT.search, texts))
+    if comma or point:
+        return Separators("", "") if comma and point else Separators(".", ",", True) if comma else (
+            Separators(",", ".", any(map(_COMMA_PARTS.search, texts))))
+    romanian = any(map(_LETTERS.search, texts)) or (
+        any(map(_LEI.search, texts)) and not any(map(_ENGLISH.search, texts)))
+    if any(map(_POINT_CELL.fullmatch, cells)):
+        return Separators("" if romanian else ",", ".")
+    return Separators(".", ",") if romanian else Separators(",", ".")
 
 
 def read_document(path: Path) -> PickDocument:

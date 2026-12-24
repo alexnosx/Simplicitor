@@ -24,6 +24,27 @@ def test_numbers(text, style, data, shown):
 
 
 @pytest.mark.parametrize("text,style,data,shown", [
+    ("1,250", (".", ",", True), Decimal("1.250"), "1,250"), ("2.000", (",", ".", True), Decimal("2.000"), "2.000"),
+    ("7.850", (".", ",", True), 7850, "7850"), ("4.250,00", EN, Decimal("4250.00"), "4250,00"),
+    ("1,250,000", RO, 1250000, "1250000"), ("12\u00a0345", RO, 12345, "12345"),
+    ("12\u202f345,50 lei", RO, Decimal("12345.50"), "12345,50"), ("85\u00a0lei", RO, 85, "85"),
+    ("7.5", ("", ".", False), Decimal("7.5"), "7.5"), ("7,5", ("", "", False), Decimal("7.5"), "7,5"),
+])
+def test_numbers_that_the_file_or_their_shape_makes_certain(text, style, data, shown):
+    assert read_value(text, style) == Value("number", data, shown)
+
+
+@pytest.mark.parametrize("text", ["5\t150,00", "5  150,00", "5\n150,00", "2 \t 345 lei", "450  390 lei"])
+def test_numbers_that_stand_apart_are_not_one(text):
+    assert read_value(text, RO).kind == "text"
+
+
+@pytest.mark.parametrize("text", ["9 mai 1877", "12.05.0206", "01.01.1900", "1850-03-01"])
+def test_dates_that_excel_cannot_hold_stay_text(text):
+    assert read_value(text, RO) == Value("text", text, text)
+
+
+@pytest.mark.parametrize("text,style,data,shown", [
     ("15%", RO, Decimal("0.15"), "15%"), ("5,5 %", RO, Decimal("0.055"), "5,5%"),
     ("0,05%", RO, Decimal("0.0005"), "0,05%"), ("7.25%", EN, Decimal("0.0725"), "7.25%"),
 ])
@@ -53,6 +74,7 @@ def test_a_slash_date_is_read_only_when_it_has_one_meaning():
     ("1900515990021", RO), ("0722123456", RO), ("+40722123456", RO), ("40722123456", EN), ("30 zile", RO),
     ("5 mld lei", RO), ("=1+1", EN), ("31.02.2026", RO), ("(45)", EN), ("10-20", EN), ("1.2.3", EN),
     ("5 MLD", RO), ("12.50", RO), ("1,2345.6", EN), ("15 %%", EN), ("%", EN), ("mai", RO), ("01.03.26", RO),
+    ("1,250", ("", ".", False)), ("7.850", ("", "", False)), ("7.850", (",", ".", False)), ("7.850", ("", ".", False)), ("12.05", (".", ",", True)),
     ("1234567,8901234567", RO), ("Exemplu Ana-Maria", RO), ("", RO), ("RO49AAAA1B31007593840000", RO),
 ])
 def test_everything_else_stays_text(text, style):

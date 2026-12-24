@@ -11,6 +11,7 @@ from pypdf.generic import (
 from picking import reading
 from picking.models import PickError, TableBlock, TextBlock
 from picking.reading import read_document, read_documents
+from picking.values import read_value
 from tests.picking.pdf_maker import line, table, text, timesheet, write_pdf
 
 W = nsdecls("w")
@@ -155,26 +156,53 @@ def test_a_picture_is_named_in_a_note(tmp_path):
     assert read_document(_save(document, tmp_path)).notes == ("Pictures are not shown.",)
 
 
-def test_the_number_style_comes_from_the_file(tmp_path):
-    romanian, english, plain = Document(), Document(), Document()
-    _table(romanian, [["Nume", "Salariu", "Oraș"], ["Ana", "8.500", "Iași"]])
-    english.add_paragraph("Total 12,500.00 for Ștefan")
-    plain.add_paragraph("Total 8.500")
-    assert read_document(_save(romanian, tmp_path, "a.docx")).separators == (".", ",")
-    assert read_document(_save(english, tmp_path, "b.docx")).separators == (",", ".")
-    assert read_document(_save(plain, tmp_path, "c.docx")).separators == (",", ".")
-
-
-@pytest.mark.parametrize("cells,separators", [
-    (["8", "7.5"], (",", ".")), (["7.50", "160.25"], (",", ".")), (["7,5", "8"], (".", ",")),
-    (["7,5", "1.1"], (".", ",")), (["7.850", "8"], (".", ",")), (["7.5", "1.250,00"], (".", ",")),
-    (["01.03.2026", "12.03.2026"], (".", ",")),
-])
-def test_romanian_words_do_not_overrule_a_decimal_point(tmp_path, cells, separators):
-    """Excel with English settings prints 7.5 hours into a Romanian timesheet."""
+def _numbers(tmp_path, cells, words="Situația plăților"):
+    """The values of a column in a file; None for what stays text."""
     document = Document()
-    _table(document, [["Nume", "Ore"], *[["Ștefan", cell] for cell in cells]])
-    assert read_document(_save(document, tmp_path)).separators == separators
+    document.add_paragraph(words)
+    _table(document, [["Denumire", "Valoare"], *[["Ciment", cell] for cell in cells]])
+    result = read_document(_save(document, tmp_path))
+    values = [read_value(row[1], result.separators) for row in _tables(result)[0].rows[1:]]
+    return [None if value.kind == "text" else float(value.data) for value in values]
+
+
+@pytest.mark.parametrize("cells,numbers", [
+    (["1,000", "2,000", "1,250", "32,50", "4.250,00"], [1, 2, 1.25, 32.5, 4250]),
+    (["2.000", "1.250", "32.50 lei", "65.00 lei"], [None, None, 32.5, 65]),
+    (["1.250 lei", "85.50 lei"], [None, 85.5]),
+    (["162.750", "7.5 h"], [None, None]),
+    (["7.459 lei", "338.04 lei", "1,250.00 lei"], [7.459, 338.04, 1250]),
+    (["2.000", "145.90"], [None, 145.9]),
+    (["2.000", "145.90", "1,250.00"], [2, 145.9, 1250]),
+    (["7.850", "12.300 lei"], [7850, 12300]),
+    (["7.850", "1,000"], [7850, None]),
+    (["8", "7.5", "160.5"], [8, 7.5, 160.5]),
+    (["12.300", "7.850", "1.1"], [None, None, 1.1]),
+    (["7,5", "12.300", "1.1"], [7.5, 12300, None]),
+    (["4.250,00", "4,250.00", "7.850", "1,000", "7,5", "7.5"], [4250, 4250, None, None, 7.5, 7.5]),
+    (["1250,000", "1.250.000", "0,125"], [1250, 1250000, .125]),
+])
+def test_numbers_in_a_romanian_file(tmp_path, cells, numbers):
+    """What proves the decimal sign decides. A single sign before three digits proves nothing."""
+    assert _numbers(tmp_path, cells) == numbers
+
+
+@pytest.mark.parametrize("words,cells,numbers", [
+    ("Foaie de prezenta, luna septembrie", ["160", "152,5", "147,5"], [160, 152.5, 147.5]),
+    ("Situatie cheltuieli", ["32,50", "1250,00", "1.325"], [32.5, 1250, 1325]),
+    ("Situatie cheltuieli", ["1.325", "12.400"], [None, None]),
+    ("Payroll in lei", ["7,850 lei", "12,400"], [7850, 12400]),
+    ("Payroll", ["7,850", "7.850", "7.5"], [7850, None, 7.5]),
+])
+def test_numbers_in_files_without_romanian_letters(tmp_path, words, cells, numbers):
+    assert _numbers(tmp_path, cells, words) == numbers
+
+
+def test_numbers_in_the_text_prove_the_style_too(tmp_path):
+    document = Document()
+    document.add_paragraph("Bon fiscal. Motorină 45.320 litri x 7.459 lei = 338.04 lei.")
+    style = read_document(_save(document, tmp_path)).separators
+    assert [read_value(text, style).kind for text in ("338.04 lei", "7.459 lei", "45.320")] == ["number", "text", "text"]
 
 
 def test_a_pdf_timesheet_gives_every_person_on_every_page(tmp_path):
@@ -456,6 +484,17 @@ def test_a_wide_page_turned_sideways_reads_like_an_upright_one(tmp_path, marked)
     assert _tables(result)[0].rows == tuple(map(tuple, rows)) and result.blocks == expected.blocks
 
 
+def test_two_numbers_apart_never_become_one(tmp_path):
+    """Under each other in a cell, or wide apart without a line between them."""
+    rows = [["Lucrare", "Cantitate si pret"], ["Montaj", "2\n150,50"], ["Zugraveli", ""], ["Suma", "12 345,50"]]
+    path = write_pdf(tmp_path / "apart.pdf", [table(60, 760, [110, 200], rows) + text(174, 693, "5")
+                                              + text(260, 693, "150,00") + text(60, 600, "Gresie 3") + text(160, 600, "150,00")])
+    result = read_document(path)
+    found = [row[1] for row in _tables(result)[0].rows[1:]]
+    assert found == ["2\n150,50", "5\t150,00", "12 345,50"] and _texts(result) == ["Gresie 3\t150,00"]
+    assert [read_value(cell, result.separators).kind for cell in found] == ["text", "text", "number"]
+
+
 def test_a_table_open_on_its_sides_keeps_its_outer_columns(tmp_path):
     rows = [["Nume", "Functia", "Ore"], ["Exemplu Ana", "Operator", "168"], ["Test Bogdan", "Sofer", "152"]]
     path = write_pdf(tmp_path / "open.pdf", [table(60, 760, [110, 90, 60], rows, sides=False)])
@@ -487,7 +526,7 @@ def test_rows_without_lines_between_them_are_rows(tmp_path):
 def test_two_numbers_in_a_cell_stay_in_it(tmp_path):
     rows = [["Nume", "1", "2"], ["Exemplu\nAna", "8\n2", "8\n0"], ["Test\nBogdan", "8\n1", "8\n3"]]
     found, = _tables(read_document(write_pdf(tmp_path / "ore.pdf", [table(60, 760, [110, 50, 50], rows)])))
-    assert found.rows[1:] == (("Exemplu Ana", "8 2", "8 0"), ("Test Bogdan", "8 1", "8 3"))
+    assert found.rows[1:] == (("Exemplu Ana", "8\n2", "8\n0"), ("Test Bogdan", "8\n1", "8\n3"))
 
 
 def test_the_points_of_a_list_in_a_pdf_cell_keep_their_own_lines(tmp_path):

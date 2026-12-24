@@ -305,7 +305,7 @@ class PickPage(QAbstractScrollArea):
         for column, text in enumerate(block.rows[row]):
             if self._repeats_below(block, row, column):
                 continue
-            if "\n" in text or metrics.horizontalAdvance(text) > self._cell_room(index, row, column):
+            if "\n" in text or "\t" in text or metrics.horizontalAdvance(text) > self._cell_room(index, row, column):
                 height = max(height, round(self._layout(index, row, column).boundingRect().height()))
         return height + 2 * PAD - 2
 

@@ -14,7 +14,6 @@ from docx.text.run import Run
 
 from editing.reading_view import Span, effective, heading_level, is_list_item, run_defaults
 from picking.models import PickError, TableBlock, TextBlock, make_table
-from picking.values import is_number
 
 _MC = "{http://schemas.openxmlformats.org/markup-compatibility/2006}"
 _A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
@@ -182,7 +181,7 @@ class _Reader:
         repeated = takewhile(lambda tr: _first(tr, "trPr", "tblHeader") is not None, _rows(element))
         widths = [column.get(qn("w:w")) or "" for column in element.iterfind(f"{qn('w:tblGrid')}/{qn('w:gridCol')}")]
         thin = [i for i, width in enumerate(widths) if width.isdigit() and 0 < int(width) < _THIN]
-        return make_table(cells, texts, is_number, bold, marked=len(list(repeated)), thin_columns=thin)
+        return make_table(cells, texts, bold, marked=len(list(repeated)), thin_columns=thin)
 
     def margins(self, kind: str) -> Iterator[TextBlock]:
         """Each different header or footer once."""

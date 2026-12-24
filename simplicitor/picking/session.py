@@ -79,7 +79,7 @@ class Tints:
 
 def suggest_name(before: str) -> str:
     """A column name from the words before the pick: "Salariat: " gives "Salariat"."""
-    sentence = re.split(r"[.;]\s+(?=\w)|\n", before)[-1].strip()
+    sentence = re.split(r"[.;]\s+(?=\w)|\n", before.replace("\t", " "))[-1].strip()
     sentence = re.sub(rf"(?:^|\s+){MONEY}$", "", sentence)  # "Total: EUR " is still "Total".
     if sentence.endswith(":"):
         return re.split(r",\s|:\s", sentence[:-1])[-1].strip()
