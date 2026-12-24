@@ -1,15 +1,15 @@
 ---
 description: "Windows desktop app for document extraction into Excel and editing Word documents."
 state: waiting
-last_worked_on: "2026-12-24T00:39:19+02:00"
+last_worked_on: "2026-12-24T11:32:23+02:00"
 last_assistant: Claude
 ---
 
 ## Status
-2.6.0 is on hold. A new screen without AI, where you select what goes into Excel, waits in draft pull request 3.
+2.6.0 is on hold. The new screen without AI, where you select what goes into Excel, was reviewed: 21 of 28 findings are fixed in draft pull request 3, and 5 wait for a decision.
 
 ## Next action
-Alex tries it on his own files, then Codex reviews it.
+Alex decides the 5 open points and tries the corrected screen on his own files.
 
 ## Sources
 - [New screen, draft pull request 3](https://github.com/alexnosx/Simplicitor/pull/3)
