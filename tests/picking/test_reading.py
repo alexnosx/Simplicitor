@@ -1,6 +1,7 @@
 """Everything readable in a file is shown, in order, and table columns never shift."""
 import pytest
 from docx import Document
+from docx.enum.style import WD_STYLE_TYPE
 from docx.enum.text import WD_BREAK
 from docx.oxml import parse_xml
 from docx.oxml.ns import nsdecls
@@ -114,15 +115,50 @@ def test_cells_merged_down_repeat_and_merged_across_do_not_shift(tmp_path):
                     ("Vânzări", "Dan", "152"), ("Total", "", "320"))
 
 
-def test_short_rows_are_padded_and_a_nested_table_stays_in_its_cell(tmp_path):
+def test_short_rows_are_padded(tmp_path):
     document = Document()
     table = _table(document, [["A", "B", "C"], ["1", "2", "3"], ["4", "5", "6"]])
     last = table.rows[2]._tr
     last.remove(last.tc_lst[-1])
-    inner = table.cell(1, 1).add_table(1, 2)
-    inner.cell(0, 0).text, inner.cell(0, 1).text = "x", "y"
-    rows = _tables(read_document(_save(document, tmp_path)))[0].rows
-    assert rows[2] == ("4", "5", "") and rows[1][1] == "2\nx y" and rows[1][2] == "3"
+    assert _tables(read_document(_save(document, tmp_path)))[0].rows[2] == ("4", "5", "")
+
+
+def _fill_table(table, rows):
+    for row, values in zip(table.rows, rows):
+        for cell, value in zip(row.cells, values):
+            cell.text = value
+
+
+def test_a_table_inside_a_cell_is_a_table_of_its_own(tmp_path):
+    items = [["Nr.", "Denumire", "Cantitate"], ["1", "Ciment", "10"], ["2", "Nisip", "5"]]
+    document = Document()
+    outer = _table(document, [["Factura EXM 7", "Exemplu Logistic SRL"], ["", ""], ["Semnat", "Test Ioana"]])
+    cell = outer.cell(1, 0)
+    _fill_table(cell.add_table(3, 3), items)
+    cell.add_paragraph("Total: 15")
+    deep = outer.cell(1, 1).add_table(1, 2)
+    deep.cell(0, 0).text = "Observații"
+    _fill_table(deep.cell(0, 1).add_table(2, 2), [["Zi", "Ore"], ["Luni", "8"]])
+    document.add_paragraph("După")
+    result = read_document(_save(document, tmp_path))
+    assert [table.rows for table in _tables(result)] == [
+        (("Factura EXM 7", "Exemplu Logistic SRL"), ("Total: 15", ""), ("Semnat", "Test Ioana")),
+        tuple(map(tuple, items)), (("Observații", ""),), (("Zi", "Ore"), ("Luni", "8"))]
+    assert _tables(result)[1].titled and result.blocks[-1].text == "După"
+
+
+def test_a_table_that_only_holds_others_in_place_is_not_shown(tmp_path):
+    document = Document()
+    outer = document.add_table(1, 2)
+    for column, rows in enumerate(([["Nume", "Ore"], ["Ana", "168"]], [["Zi", "Ore"], ["Luni", "8"]])):
+        _fill_table(outer.cell(0, column).add_table(2, 2), rows)
+    header = document.sections[0].header
+    letterhead = header.add_table(1, 1, 5000000)
+    letterhead.cell(0, 0).text = "Exemplu Logistic SRL"
+    _fill_table(letterhead.cell(0, 0).add_table(1, 2), [["Tel.", "0722 000 000"]])
+    result = read_document(_save(document, tmp_path))
+    assert [table.rows[1] for table in _tables(result)] == [("Ana", "168"), ("Luni", "8")]
+    assert _texts(result) == ["Exemplu Logistic SRL\nTel. 0722 000 000"]  # A header stays one text.
 
 
 @pytest.mark.parametrize("rows,bold,marked,titled", [
@@ -606,22 +642,94 @@ def test_a_raised_mark_does_not_join_its_number(tmp_path):
     assert [read_value(row[1], pdf.separators).kind for row in _tables(pdf)[0].rows[1:]] == ["text", "number", "text"]
 
 
-def test_hidden_and_struck_text_in_word(tmp_path):
+STRUCK = "Struck-through text is not shown."
+
+
+def test_struck_and_hidden_text_in_word_is_left_out(tmp_path):
     document = Document()
     price = document.add_paragraph("Preț: ")
     price.add_run("450").font.strike = True
     price.add_run("390 lei")
     table = _table(document, [["Produs", "Preț"], ["Masă", ""], ["Scaun", "85 lei"]])
     cell = table.cell(1, 1).paragraphs[0]
-    cell.add_run("450").font.strike = True
+    cell.add_run("450").font.double_strike = True
     cell.add_run(" 390 lei")
     secret = document.add_paragraph("Salariu: ")
     secret.add_run("5000").font.hidden = True
     secret.add_run("7850")
+    document.add_paragraph().add_run("Anulat").font.strike = True
     result = read_document(_save(document, tmp_path))
-    assert _texts(result)[1] == "Salariu: 7850"
-    assert read_value(_tables(result)[0].rows[1][1], result.separators).kind == "text"
-    assert read_value(_texts(result)[0][6:], result.separators).kind == "text"
+    assert _texts(result) == ["Preț: 390 lei", "Salariu: 7850"]
+    assert _tables(result)[0].rows == (("Produs", "Preț"), ("Masă", "390 lei"), ("Scaun", "85 lei"))
+    assert result.notes == (STRUCK,)
+
+
+@pytest.mark.parametrize("before,struck,after,shown", [
+    ("12", " 15 ", "30", "12  30"), ("1", "5", "68", "168"), ("Exemplu", " ", "Ana", "Exemplu Ana"),
+    ("Masă", " veche\n", "nouă", "Masă \nnouă")])
+def test_the_spaces_around_struck_text_stay(tmp_path, before, struck, after, shown):
+    """Else two numbers with a struck one between them would grow together."""
+    document = Document()
+    paragraph = document.add_paragraph(before)
+    paragraph.add_run(struck).font.strike = True
+    paragraph.add_run(after)
+    result = read_document(_save(document, tmp_path))
+    assert _texts(result) == [shown] and result.notes == ((STRUCK,) if struck.strip() else ())
+
+
+def test_a_style_can_strike_hide_or_raise_text(tmp_path):
+    """Programs that compare contracts mark deleted text with a style."""
+    document = Document()
+    for name, change in (("Deletion", "strike"), ("Note mark", "superscript"), ("Instruction", "hidden")):
+        setattr(document.styles.add_style(name, WD_STYLE_TYPE.CHARACTER).font, change, True)
+    document.styles.add_style("Old text", WD_STYLE_TYPE.PARAGRAPH).font.strike = True
+    paragraph = document.add_paragraph("Termen: ")
+    paragraph.add_run("30", style="Deletion")
+    paragraph.add_run("45", style="Instruction")
+    paragraph.add_run("60 de zile")
+    paragraph.add_run("1", style="Note mark")
+    paragraph.add_run(" lucrătoare", style="Deletion").font.strike = False
+    document.add_paragraph("Clauza veche", style="Old text")
+    result = read_document(_save(document, tmp_path))
+    assert _texts(result) == ["Termen: 60 de zile\u00b9 lucrătoare"] and result.notes == (STRUCK,)
+
+
+def _strike(row):
+    for cell in row.cells:
+        for run in cell.paragraphs[0].runs:
+            run.font.strike = True
+
+
+def test_a_row_that_is_struck_as_a_whole_is_left_out(tmp_path):
+    document = Document()
+    table = _table(document, [["Raion", "Produs", "Preț"], ["Raion", "Articol", "Preț vechi"], ["Mobilă", "Masă", "390"],
+                              ["Haine", "Palton", "250"], ["", "Fustă", "120"], ["Jucării", "Mașinuță", "45"]])
+    for row in table.rows[:2]:
+        row._tr.get_or_add_trPr().append(parse_xml(f"<w:tblHeader {W}/>"))
+    table.cell(3, 0).merge(table.cell(4, 0)).text = "Haine"
+    for row in (1, 3):
+        _strike(table.rows[row])
+    result, = _tables(read_document(_save(document, tmp_path)))
+    assert result.titles == ("Raion", "Produs", "Preț") and result.title_rows == 1
+    assert result.rows[1:] == (("Mobilă", "Masă", "390"), ("", "Fustă", "120"), ("Jucării", "Mașinuță", "45"))
+
+
+def test_struck_text_in_a_pdf_is_left_out(tmp_path):
+    """Word prints a thin box through the letters and Excel a line. Else 450 390 lei would be one number."""
+    rows = [["Produs", "Pret", "Buc."], ["Masa", "", "3"], ["Scaun", "", "12"], ["Dulap", "1.250 lei", "\n1"], ["", "", ""], ["Raft", "99 lei", "2"]]
+    content = table(60, 760, [110, 90, 23], rows)
+    for x, words, width in ((64, "Pat", 13), (174, "500 lei", 27.5), (264, "1", 5)):  # A row that is struck as a whole.
+        content += text(x, 637, words) + line(x, 639.3, x + width, 639.3)
+    content += text(174, 721, "450") + box(174, 723, 189, 723.5, "0 0 0") + text(191.5, 721, "390 lei")
+    content += text(174, 693, "85") + line(174, 695.3, 184, 695.3) + text(186.5, 693, "79 lei")
+    content += line(261.5, 667.5, 281.5, 667.5) + text(261.5, 665.2, "1500")  # As wide as its cell.
+    content += text(60, 600, "Oferta veche") + line(60, 602.3, 111, 602.3)
+    content += text(60, 580, "Oferta noua") + line(60, 579, 108, 579) + text(60, 560, "Total 5 lei") + line(40, 562.3, 300, 562.3)
+    content += text(60, 540, "Cota 4850") + line(83, 542.3, 114, 542.3) + line(50, 542.3, 78, 542.3)  # Lines of a drawing.
+    result = read_document(write_pdf(tmp_path / "taiat.pdf", [content]))
+    assert [row for row in _tables(result)[0].rows[1:]] == [
+        ("Masa", "390 lei", "3"), ("Scaun", "79 lei", "12"), ("Dulap", "1.250 lei", "1"), ("Raft", "99 lei", "2")]
+    assert _texts(result) == ["Oferta noua", "Total 5 lei", "Cota 4850"] and result.notes == (STRUCK,)
 
 
 def test_a_table_open_on_its_sides_keeps_its_outer_columns(tmp_path):
@@ -804,8 +912,13 @@ def test_what_a_pdf_page_shows_apart_from_its_text_is_named(tmp_path):
     assert result.notes == ("Pictures are not shown.", "What is filled in the form fields is not shown.")
 
 
-@pytest.mark.parametrize("kind,more", [("/FreeText", {}), ("/Stamp", {}), ("/Widget", {"/FT": NameObject("/Sig")})])
-def test_what_someone_put_on_top_of_a_pdf_is_named(tmp_path, kind, more):
+ON_TOP = "Stamps, signatures and text added on top of a page are not shown."
+
+
+@pytest.mark.parametrize("kind,more,note", [
+    ("/FreeText", {}, ON_TOP), ("/Stamp", {}, ON_TOP), ("/Widget", {"/FT": NameObject("/Sig")}, ON_TOP),
+    ("/StrikeOut", {}, "Text struck out with a PDF viewer shows like any other text.")])
+def test_what_someone_put_on_top_of_a_pdf_is_named(tmp_path, kind, more, note):
     def add(writer):
         writer.pages[0][NameObject("/Annots")] = ArrayObject([writer._add_object(DictionaryObject({
             NameObject("/Type"): NameObject("/Annot"), NameObject("/Subtype"): NameObject(kind),
@@ -813,7 +926,7 @@ def test_what_someone_put_on_top_of_a_pdf_is_named(tmp_path, kind, more):
             NameObject("/Rect"): ArrayObject(map(NumberObject, (100, 700, 300, 720))),
             **{NameObject(key): value for key, value in more.items()}}))])
     result = read_document(write_pdf(tmp_path / "top.pdf", [text(60, 780, "Cerere de concediu")], change=add))
-    assert result.notes == ("Stamps, signatures and text added on top of a page are not shown.",)
+    assert result.notes == (note,)
 
 
 def test_pictures_and_ticks_in_a_footer_comments_and_automatic_numbers_are_named(tmp_path):

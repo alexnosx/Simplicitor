@@ -4,6 +4,7 @@ python-docx skips content controls and tracked insertions, so this walks the XML
 what the user sees in Word must not be missing here without a note.
 """
 from itertools import takewhile
+import re
 from typing import Iterator
 
 from docx import Document
@@ -33,6 +34,7 @@ _NOT_SHOWN = (
     (qn("w:ddList"), "Check boxes and lists to choose from are not shown."),
     (qn("w:altChunk"), "A document placed inside this one is not shown."))
 _THIN = 150  # Twips, 2.6 mm: a table column with no room for text.
+_LOOKS = ("b", "i", "vanish", "strike", "dstrike")
 
 
 def _inside(element, wanted: str) -> Iterator:
@@ -62,21 +64,16 @@ def _first(element, *tags: str):
     return element
 
 
-def _on(run, tag: str) -> bool:
-    """Whether a property of the run itself is switched on."""
-    found = _first(run, "rPr", tag)
-    return found is not None and found.get(qn("w:val")) not in ("0", "false", "off")
-
-
-def _text(run) -> str:
-    """The text of a run as a reader takes it: no hidden text, and raised digits stay apart."""
-    if _on(run, "vanish"):
-        return ""
-    place, text = _first(run, "rPr", "vertAlign"), run.text
-    if place is not None and place.get(qn("w:val")) != "baseline":
-        text = text.translate(RAISED if place.get(qn("w:val")) == "superscript" else LOWERED)
-    # An old price struck through before the new one must not grow together with it.
-    return text + "\t" if text and (_on(run, "strike") or _on(run, "dstrike")) else text
+def _height(style) -> str | None:
+    """Whether a style, or one it is based on, raises or lowers its text."""
+    seen = set()
+    while style is not None and style.style_id not in seen:
+        seen.add(style.style_id)
+        found = _first(style.element, "rPr", "vertAlign")
+        if found is not None:
+            return found.get(qn("w:val"))
+        style = style.base_style
+    return None
 
 
 def _rows(table) -> Iterator:
@@ -96,88 +93,116 @@ class _Reader:
         self._document = document
         self._defaults = run_defaults(document)
         self._styles: dict[str | None, tuple[int, bool]] = {}
-        self._emphasis: dict[tuple, bool] = {}
+        self._looks: dict[tuple, dict] = {}
+        self._struck = 0  # How many struck pieces of text were left out.
         self.stories = [document.element.body]  # Everything that was read: body, headers, footers, notes.
 
-    def blocks(self, container, parent, label: str = "") -> Iterator[TextBlock | TableBlock]:
+    def blocks(self, container, label: str = "") -> Iterator[TextBlock | TableBlock]:
         for child in container:
             if child.tag == qn("w:p"):
-                yield from self._paragraph(child, parent, label)
+                yield from self._paragraph(child, label)
             elif child.tag == qn("w:tbl"):
-                table = self._table(child, parent)
-                if table is not None:
-                    yield table
+                yield from self._tables(child)
             elif child.tag in _THROUGH:
-                yield from self.blocks(child, parent, label)
+                yield from self.blocks(child, label)
 
-    def _style(self, element, parent) -> tuple[int, bool]:
+    def _bare(self, name: str | None) -> Paragraph:
+        """An empty paragraph with this style: what it says is what the style itself says."""
+        bare = Paragraph(parse_xml(f'<w:p {nsdecls("w")}><w:r/></w:p>'), self._document)
+        if name is not None:
+            bare._p.get_or_add_pPr().style = name
+        return bare
+
+    def _style(self, element) -> tuple[int, bool]:
         """Heading level, and whether the paragraph is a list item."""
         name = _style_id(element, "pPr", "pStyle")
         if name not in self._styles:
-            # A bare paragraph with this style: what remains is what the style itself says.
-            bare = Paragraph(parse_xml(f'<w:p {nsdecls("w")}/>'), parent)
-            if name is not None:
-                bare._p.get_or_add_pPr().style = name
-            style = bare.style
-            self._styles[name] = heading_level(style.name if style is not None else ""), is_list_item(bare)
+            bare = self._bare(name)
+            self._styles[name] = heading_level(bare.style.name if bare.style is not None else ""), is_list_item(bare)
         heading, listed = self._styles[name]
         direct = _first(element, "pPr", "numPr", "numId")
         return heading, listed if direct is None else direct.get(qn("w:val")) != "0"
 
-    def _bold_italic(self, run, element, parent) -> tuple[bool, bool]:
-        found = []
-        for tag in ("b", "i"):
-            if _first(run, "rPr", tag) is not None:
-                found.append(effective(Run(run, None), None, self._defaults, tag))
-                continue
-            key = _style_id(element, "pPr", "pStyle"), _style_id(run, "rPr", "rStyle"), tag
-            if key not in self._emphasis:
-                paragraph = Paragraph(element, parent)
-                self._emphasis[key] = effective(Run(run, paragraph), paragraph, self._defaults, tag)
-            found.append(self._emphasis[key])
-        return found[0], found[1]
+    def _look(self, run, paragraph) -> dict:
+        """What the styles of a run and the run itself say about its look, by the names in the file."""
+        key = _style_id(paragraph, "pPr", "pStyle"), _style_id(run, "rPr", "rStyle")
+        if key not in self._looks:
+            bare = self._bare(key[0])
+            plain = bare.runs[0]
+            if key[1] is not None:
+                plain._r.get_or_add_rPr().style = key[1]
+            self._looks[key] = {tag: effective(plain, bare, self._defaults, tag) for tag in _LOOKS}
+            self._looks[key]["vertAlign"] = _height(plain.style) or _height(bare.style)
+        look, own = self._looks[key], _first(run, "rPr")
+        if own is None:
+            return look
+        said = {tag: effective(Run(run, None), None, None, tag) for tag in _LOOKS if _first(own, tag) is not None}
+        if (height := _first(own, "vertAlign")) is not None:
+            said["vertAlign"] = height.get(qn("w:val"))
+        return {**look, **said}
 
-    def _paragraph(self, element, parent, label: str) -> Iterator[TextBlock | TableBlock]:
-        spans = tuple(Span(text, *self._bold_italic(run, element, parent))
-                      for run in _inside(element, qn("w:r")) if (text := _text(run)))
+    def _runs(self, paragraph) -> Iterator[tuple[str, dict]]:
+        """The text of each run as a reader takes it, and its look.
+
+        Hidden and struck text is left out. Raised digits stay apart from the number before them.
+        """
+        for run in _inside(paragraph, qn("w:r")):
+            text, look = run.text, self._look(run, paragraph)
+            if look["vanish"]:
+                continue
+            if (look["strike"] or look["dstrike"]) and text.strip():
+                self._struck += 1
+                text = re.sub(r"\S(?:.*\S)?", "", text, flags=re.DOTALL)  # The spaces around it still part two words.
+            if look["vertAlign"] in ("superscript", "subscript"):
+                text = text.translate(RAISED if look["vertAlign"] == "superscript" else LOWERED)
+            if text:
+                yield text, look
+
+    def _paragraph(self, element, label: str) -> Iterator[TextBlock | TableBlock]:
+        spans = tuple(Span(text, look["b"], look["i"]) for text, look in self._runs(element))
         text = "".join(span.text for span in spans)
         if text.strip():
-            heading, listed = self._style(element, parent)
+            heading, listed = self._style(element)
             yield TextBlock(text, heading, listed and not heading, spans, label)
         for box in _boxes(element):
-            yield from self.blocks(box, parent, "Text box")
+            yield from self.blocks(box, "Text box")
 
-    def _lines(self, container) -> Iterator[str]:
-        """The text of a cell, a header or a note; a nested table gives one line per row."""
+    def _lines(self, container, nested: list | None = None) -> Iterator[str]:
+        """The text of a cell, a header or a note. Tables inside it go to nested; without it, they
+        give one line per row."""
         for child in container:
             if child.tag == qn("w:p"):
-                text = "".join(map(_text, _inside(child, qn("w:r"))))
+                text = "".join(text for text, _ in self._runs(child))
                 if text.strip():
                     yield text
                 for box in _boxes(child):
-                    yield from self._lines(box)
+                    yield from self._lines(box, nested)
+            elif child.tag == qn("w:tbl") and nested is not None:
+                nested.append(child)
             elif child.tag == qn("w:tbl"):
-                cells, texts, _ = self._cells(child)
+                cells, texts, *_ = self._cells(child)
                 for row in cells:
                     yield " ".join(texts[cell] for cell in dict.fromkeys(row) if texts.get(cell))
             elif child.tag in _THROUGH:
-                yield from self._lines(child)
+                yield from self._lines(child, nested)
 
-    def _plain(self, container) -> str:
-        return "\n".join(self._lines(container)).strip()
+    def _plain(self, container, nested: list | None = None) -> str:
+        return "\n".join(self._lines(container, nested)).strip()
 
-    def _cells(self, element) -> tuple[list[list], dict, dict]:
-        """The cell that covers each place of a table, and the text and the XML of each cell.
+    def _cells(self, element, nested: list | None = None) -> tuple[list[list], dict, dict, int]:
+        """The cell that covers each place of a table, the text and the XML of each cell, and how
+        many rows the file marks as titles.
 
-        A cell is known by the row and column where it starts.
+        A cell is known by the row and column where it starts. A row in which everything is struck
+        through is left out.
         """
-        rows, texts, elements = [], {}, {}
+        rows, texts, elements, titles, gone = [], {}, {}, [], set()
         for tr in _rows(element):
-            skipped = _first(tr, "trPr", "gridBefore")
+            skipped, struck = _first(tr, "trPr", "gridBefore"), self._struck
             row = [None] * (int(skipped.get(qn("w:val"))) if skipped is not None else 0)
             for tc in _inside(tr, qn("w:tc")):
                 span, merge = _first(tc, "tcPr", "gridSpan"), _first(tc, "tcPr", "vMerge")
-                cell, text = (len(rows), len(row)), self._plain(tc)
+                cell, text = (len(rows), len(row)), self._plain(tc, nested)
                 above = rows[-1][len(row)] if rows and len(row) < len(rows[-1]) else None
                 if (merge is not None and merge.get(qn("w:val")) != "restart" and not text and above in elements
                         and _first(elements[above], "tcPr", "vMerge") is not None):
@@ -185,21 +210,27 @@ class _Reader:
                 else:
                     texts[cell], elements[cell] = text, tc
                 row += [cell] * max(1, int(span.get(qn("w:val"))) if span is not None else 1)
+            if self._struck > struck and not any(texts[cell] for cell in {*row} - {None} if cell[0] == len(rows)):
+                gone.add(len(rows))
+            titles.append(_first(tr, "trPr", "tblHeader") is not None)
             rows.append(row)
-        return rows, texts, elements
+        kept = [i for i in range(len(rows)) if i not in gone]
+        return [rows[i] for i in kept], texts, elements, len(list(takewhile(titles.__getitem__, kept)))
 
-    def _table(self, element, parent) -> TableBlock | None:
-        cells, texts, elements = self._cells(element)
-        if not any(cells):
-            return None
+    def _tables(self, element) -> Iterator[TableBlock]:
+        """A table, and under it the tables that stand inside its cells."""
+        nested: list = []
+        cells, texts, elements, marked = self._cells(element, nested)
 
         def bold(cell) -> bool:
-            return all(self._bold_italic(run, p, parent)[0] for p in elements[cell].iter(qn("w:p"))
-                       for run in _inside(p, qn("w:r")) if run.text.strip())
-        repeated = takewhile(lambda tr: _first(tr, "trPr", "tblHeader") is not None, _rows(element))
+            return all(look["b"] for p in _inside(elements[cell], qn("w:p")) for text, look in self._runs(p)
+                       if text.strip())
         widths = [column.get(qn("w:w")) or "" for column in element.iterfind(f"{qn('w:tblGrid')}/{qn('w:gridCol')}")]
         thin = [i for i, width in enumerate(widths) if width.isdigit() and 0 < int(width) < _THIN]
-        return make_table(cells, texts, bold, marked=len(list(repeated)), thin_columns=thin)
+        if any(cells) and (any(texts.values()) or not nested):  # Else it only holds others in place.
+            yield make_table(cells, texts, bold, marked=marked, thin_columns=thin)
+        for inner in nested:
+            yield from self._tables(inner)
 
     def margins(self, kind: str) -> Iterator[TextBlock]:
         """Each different header or footer once, without those that are switched off."""
@@ -237,6 +268,8 @@ class _Reader:
         for tag, note in _NOT_SHOWN:
             if any(next(story.iter(tag), None) is not None for story in self.stories):
                 yield note
+        if self._struck:
+            yield "Struck-through text is not shown."
         if any(next(parse_xml(part.blob).iter(qn("w:comment")), None) is not None for part in self._parts("comments")):
             yield "Comments are not shown."
         for number in self.stories[0].iterfind(f".//{qn('w:tc')}/{qn('w:p')}/{qn('w:pPr')}/{qn('w:numPr')}"):
@@ -253,7 +286,7 @@ def read_word(path) -> tuple[tuple[TextBlock | TableBlock, ...], tuple[str, ...]
         raise PickError("This file cannot be opened. Check that it is a Word file (.docx) "
                         "without a password.") from None
     reader = _Reader(document)
-    blocks = (*reader.margins("header"), *reader.blocks(document.element.body, document), *reader.notes(),
+    blocks = (*reader.margins("header"), *reader.blocks(document.element.body), *reader.notes(),
               *reader.margins("footer"))
     if not blocks:
         raise PickError("There is no text in this file.")

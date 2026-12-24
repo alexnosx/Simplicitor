@@ -27,6 +27,7 @@ _GAP = 0.2  # Of the letter size: a wider gap parts two words, also in a file wi
 _WIDE, _WIDE_IN_NUMBERS = 1.2, 0.5  # A gap this wide parts two columns: 5 and 150,00 are not 5150.
 _FREE = 0.35  # Of the line height: a free space this high parts two items of an invoice.
 _TOUCHING = 0.15  # Of the letter size: letters of one text follow each other this closely.
+_MIDDLE = 0.35, 0.68  # Of the letter's height from its top: a line here strikes it through, an underline is lower.
 _MOST_PLACES, _MOST_CROSSINGS = 20_000, 400_000  # Above these it is a drawing, not a table.
 # A font without a letter table comes out as "(cid:12)": selectable, but not readable.
 _CODES = re.compile(r"\(cid:\d+\)")
@@ -154,6 +155,36 @@ def _strokes(page) -> tuple[list[Box], list[Box]]:
                 drawn += [(min(xa, xb), min(ya, yb), max(xa, xb), max(ya, yb))
                           for (xa, ya), (xb, yb) in pairwise(shape["pts"])]
     return drawn, filled
+
+
+def _struck(letters: list[dict], drawn: list[Box]) -> tuple[set[int], set[int]]:
+    """The letters that are struck through, by id, and the lines that do it, by their place in drawn.
+
+    Such a line runs through the middle of letters, from the first to the last of them. A line of
+    a table or a drawing goes on where no letters stand.
+    """
+    level, struck, lines = defaultdict(list), set(), set()
+    for i, (x0, top, x1, bottom) in enumerate(drawn):
+        if bottom - top <= 1 and x1 - x0 > bottom - top:
+            level[round(top, 1)].append((x0, x1, i))
+    upright = sorted((letter for letter in letters if not letter["turns"]), key=lambda letter: letter["middle"][1])
+    middles = [letter["middle"][1] for letter in upright]
+    reach = 0.2 * max((letter["size"] for letter in upright), default=0)
+    for y, pieces in level.items():
+        near = sorted((letter for letter in upright[bisect_left(middles, y - reach):bisect_right(middles, y + reach)]
+                       if _MIDDLE[0] <= (y - letter["top"]) / max(1, letter["size"]) <= _MIDDLE[1]), key=itemgetter("x0"))
+        if not near:
+            continue
+        for start, end in _joined((x0, x1) for x0, x1, _ in pieces):
+            under = [letter for letter in near if start < letter["middle"][0] < end]
+            if not any(letter["text"].strip() for letter in under):
+                continue
+            size, ends = under[0]["size"], (under[0]["x0"] - start, end - under[-1]["x1"])
+            if all(-0.15 * size <= rest <= 0.7 * size for rest in ends) and all(
+                    b["x0"] - a["x1"] <= 1.5 * size for a, b in pairwise(under)):
+                struck |= set(map(id, under))
+                lines |= {i for x0, x1, i in pieces if start <= x0 and x1 <= end}
+    return struck, lines
 
 
 def _joined(pieces: Iterable[tuple[float, float]]) -> list[list[float]]:
@@ -368,7 +399,9 @@ def _cuts(grid: _Grid, lines: dict[int, list[_Line]]) -> list[float]:
             for above, below in pairwise(items)]
 
 
-def _table(upright: Lines, level: Lines, grid: _Grid, letters: list[dict], before: TableBlock | None) -> TableBlock:
+def _table(upright: Lines, level: Lines, grid: _Grid, letters: list[dict], before: TableBlock | None,
+           gone: list[dict]) -> TableBlock:
+    """gone holds the letters that are struck through. A row with nothing else is left out."""
     inside = _fill(grid, letters)
     lines = {cell: _lines(own) for cell, own in inside.items()}
     cuts = _cuts(grid, lines)
@@ -382,9 +415,12 @@ def _table(upright: Lines, level: Lines, grid: _Grid, letters: list[dict], befor
     def bold(cell: int) -> bool:
         return all("bold" in letter["fontname"].lower() for letter in inside[cell] if letter["text"].strip())
     texts = {cell: [line.text for line in own] for cell, own in lines.items()}
+    left, _, right, _ = grid.box
+    struck = [letter["middle"][1] for letter in gone if left < letter["middle"][0] < right]
     return make_table(grid.cells, {cell: join_lines(own, list(map(is_point, own))) for cell, own in texts.items()},
                       bold,
-                      thin_rows=[i for i, (a, b) in enumerate(pairwise(grid.ys)) if b - a < _THIN],
+                      thin_rows=[i for i, (a, b) in enumerate(pairwise(grid.ys))
+                                 if b - a < _THIN or any(a < y < b for y in struck)],
                       thin_columns=[i for i, (a, b) in enumerate(pairwise(grid.xs)) if b - a < _THIN], before=before)
 
 
@@ -400,8 +436,10 @@ def _added(page) -> list[str]:
     fields = any("Widget" in kind and "Sig" not in field for kind, field, _ in kinds)
     on_top = any(re.search("FreeText|Stamp|Ink|/'Text'", kind) or "Sig" in field and size
                  for kind, field, size in kinds)
+    struck = any("StrikeOut" in kind for kind, *_ in kinds)
     return ["What is filled in the form fields is not shown."] * fields + [
-        "Stamps, signatures and text added on top of a page are not shown."] * on_top
+        "Stamps, signatures and text added on top of a page are not shown."] * on_top + [
+        "Text struck out with a PDF viewer shows like any other text."] * struck
 
 
 class _Page(NamedTuple):
@@ -437,6 +475,11 @@ def _page(page, last: _Page) -> _Page:
             x0, top, x1, bottom = _turned(_SIDES(letter), main)
             free.append(dict(letter, x0=x0, top=top, x1=x1, bottom=bottom, upright=True, turns=(turns - main) % 4,
                              size=bottom - top, middle=((x0 + x1) / 2, (top + bottom) / 2)))
+    drawn, filled = ([_turned(box, main) for box in kind] for kind in _strokes(page))
+    struck, strikes = _struck(free, drawn)
+    gone = [letter for letter in free if id(letter) in struck]
+    free = [letter for letter in free if id(letter) not in struck]
+    drawn = [box for i, box in enumerate(drawn) if i not in strikes]
     words = _lines(free)
 
     def within(letter: dict, box: Box) -> bool:
@@ -466,13 +509,12 @@ def _page(page, last: _Page) -> _Page:
                 continue
             own = list(of_table(grid.box))
             before = last.table if goes_on(grid) else None
-            table = _table(*part, grid, own, before)
+            table = _table(*part, grid, own, before, gone)
             full = sum(sum(map(bool, row)) > 1 for row in table.rows)  # Rows with more than one text.
             if len(table.rows) > 1 and table.width > 1 and (sure or full > 1):
                 found.append((grid, table, before))
                 taken = set(map(id, own))
                 free = [letter for letter in free if id(letter) not in taken]
-    drawn, filled = ([_turned(box, main) for box in kind] for kind in _strokes(page))
     columns = [x for x, _, _ in _upright(drawn)]
     # A shaded row or cell ends on the lines of its table. A highlight does not.
     shaded = [box for box in filled if all(any(abs(x - line) <= _NEAR for line in columns) for x in (box[0], box[2]))]
@@ -489,6 +531,7 @@ def _page(page, last: _Page) -> _Page:
     notes = [note for note, there in (
         ("Pictures are not shown.", any(i["width"] > 10 and i["height"] > 10 for i in page.images)),
         ("Slanted text, such as a watermark, is not shown.", slanted),
+        ("Struck-through text is not shown.", any(letter["text"].strip() for letter in gone)),
         ("Some letters cannot be read. They show as codes, such as (cid:40).", "(cid:" in text)) if there]
     page_end = _Page([block for _, block in sorted(shown, key=itemgetter(0))], True, notes + _added(page))
     if not found:
