@@ -311,10 +311,31 @@ def test_the_titles_link_also_corrects_a_table_over_several_pages():
     assert s.flip_titles(1) and names(s) == ["", "", "Total ore"]
     assert [row(s, r)[0] for r in range(len(s.sheet.rows))] == ["Nr.", "1", "2", "3", "4", "5", "6"]
     assert s.flip_titles(1) and names(s) == ["Nr.", "Nume", "Total ore"] and len(s.sheet.rows) == 6
-    assert s.flip_titles(3)  # The first row of page 2 holds titles: it leaves the rows.
-    assert names(s) == ["Nr.", "Nume", "Total ore"] and [row(s, r)[0] for r in range(5)] == ["1", "2", "3", "5", "6"]
-    s.undo()
-    assert len(s.sheet.rows) == 6 and not s.documents[0].blocks[3].titled
+
+
+def test_the_titles_link_takes_another_table_out_of_the_sheet():
+    """The user says that page 2 begins a table of its own. Its rows do not stay under the titles of page 1."""
+    s = _opened(_over_pages())
+    s.take_table(1)
+    s.add_same_tables()
+    assert s.flip_titles(3) and [row(s, r)[0] for r in range(len(s.sheet.rows))] == ["1", "2", "3"]
+    assert s.same_tables() == [] and s.documents[0].titles(5) == ("4", "Exemplu Ana4", "154")  # Page 3 goes along.
+    s.take_table(3)
+    s.add_same_tables()
+    assert len(s.sheets) == 2 and names(s) == ["4", "Exemplu Ana4", "154"] and len(s.sheet.rows) == 2
+    assert s.flip_titles(3) and names(s) == ["Nr.", "Nume", "Ore"] and [row(s, r)[0] for r in range(3)] == ["4", "5", "6"]
+    for _ in range(5):
+        s.undo()
+    assert len(s.sheets) == 1 and s.same_tables() == [(0, 3), (0, 5)] and not s.documents[0].blocks[3].titled
+
+
+def test_titles_that_stand_alone_on_the_page_before_name_the_columns():
+    people = tuple((str(i), f"Exemplu Ana{i}", str(150 + i)) for i in range(1, 4))
+    s = _opened(_document("Lista.pdf", TextBlock("Nr. Nume Ore"), TextBlock("", label="Page 2"), TableBlock(people, titled=False, above=("Nr.", "Nume", "Ore")),
+                          TextBlock("", label="Page 3"), TableBlock(people[:1], titled=False, goes_on=2)))
+    s.take_table(2)
+    s.add_same_tables()
+    assert names(s) == ["Nr.", "Nume", "Ore"] and len(s.sheet.rows) == 4
 
 
 @pytest.mark.parametrize("join_first", [True, False])

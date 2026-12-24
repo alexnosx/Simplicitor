@@ -16,7 +16,9 @@ import pdfplumber
 from pdfplumber.utils import cluster_objects, extract_words
 
 from app.config.defaults import EXTRACTION_MAX_JOB_PAGES
-from picking.models import RAISED, PickError, TableBlock, TextBlock, is_point, join_lines, make_table
+from picking.models import (
+    RAISED, PickError, TableBlock, TextBlock, is_point, join_lines, looks_titled, make_table,
+)
 from picking.values import is_number
 
 Box = tuple[float, float, float, float]  # x0, top, x1, bottom, in points
@@ -516,8 +518,8 @@ def _cuts(grid: _Grid, lines: dict[int, list[_Line]]) -> list[float]:
             for above, below in pairwise(items)]
 
 
-def _table(upright: Lines, level: Lines, grid: _Grid, letters: list[dict], before: TableBlock | None,
-           gone: list[dict]) -> TableBlock:
+def _table(upright: Lines, level: Lines, grid: _Grid, letters: list[dict], gone: list[dict],
+           before: TableBlock | None = None, apart: bool = False) -> TableBlock:
     """gone holds the letters that are struck through. A row with nothing else is left out."""
     inside = _fill(grid, letters)
     lines = {cell: _lines(own) for cell, own in inside.items()}
@@ -541,7 +543,8 @@ def _table(upright: Lines, level: Lines, grid: _Grid, letters: list[dict], befor
                       bold,
                       thin_rows=[i for i, (a, b) in enumerate(pairwise(grid.ys))
                                  if b - a < _THIN or i in halves or any(a < y < b for y in struck)],
-                      thin_columns=[i for i, (a, b) in enumerate(pairwise(grid.xs)) if b - a < _THIN], before=before)
+                      thin_columns=[i for i, (a, b) in enumerate(pairwise(grid.xs)) if b - a < _THIN],
+                      before=before, apart=apart)
 
 
 # Pages
@@ -562,21 +565,28 @@ def _added(page) -> list[str]:
         "Text struck out with a PDF viewer shows like any other text."] * struck
 
 
+class _Part(NamedTuple):
+    """A table as the next page needs it to go on."""
+    table: TableBlock  # The part with the titles.
+    place: int  # The block of the last part.
+    columns: tuple[tuple[float, float], ...]  # Where most of the rows have their cells.
+
+
 class _Page(NamedTuple):
-    """What a page shows, what it does not, and how its last table can go on on the next page."""
+    """What a page shows, what it does not, and what can go on on the next page."""
     blocks: list[TextBlock | TableBlock]
     readable: bool
     notes: list[str]
-    table: TableBlock | None = None  # The table with the titles.
-    place: int = 0  # The block of its last part.
-    columns: tuple[tuple[float, float], ...] = ()  # Where most of its rows have their cells.
+    parts: tuple[_Part, ...] = ()  # Its tables from top to bottom.
+    alone: tuple[_Part, ...] = ()  # The last row of cells that stands alone, such as titles without a table.
     words: frozenset[str] = frozenset()
 
 
 def _plain(line: str) -> str:
-    """A line as it stands on every page: without the page number, and empty when it is nothing else."""
+    """A line as it stands on every page: without numbers, and empty when it only says that a page goes on."""
     line = re.sub(r"\d+", "#", line)
-    return "" if re.fullmatch(r"\W*(?:(?:page|pagina|pag|p)\b\.?)?\W*#(?:\s*(?:/|of|din)\s*#)?\W*", line, re.IGNORECASE) else line
+    return "" if re.search(r"\bcontinu", line, re.IGNORECASE) or re.fullmatch(
+        r"\W*(?:(?:page|pagina|pag|p)\b\.?)?\W*#(?:\s*(?:/|of|din)\s*#)?\W*", line, re.IGNORECASE) else line
 
 
 def _seen(page) -> Box:
@@ -632,29 +642,38 @@ def _page(page, last: _Page, start: int = 0) -> _Page:
             begins = within(string[0], box)
             yield from (letter for letter in string if begins or within(letter, box))
 
-    def goes_on(grid: _Grid) -> bool:
-        """The same columns as the last table of the page before, and nothing new above them."""
-        return (last.table is not None and any(_alike(row, last.columns) for row in _columns(grid))
-                and all(_plain(line.text) in last.words for line in words if line.bottom <= grid.ys[0] + _NEAR))
-    found: list[tuple[_Grid, TableBlock, TableBlock | None]] = []
+    def like(grid: _Grid, parts: Iterable[_Part]) -> _Part | None:
+        """The last of these tables with the same columns."""
+        rows = _columns(grid)
+        return next((part for part in reversed([*parts]) if any(_alike(row, part.columns) for row in rows)), None)
+    found: list[tuple[_Grid, TableBlock, _Part | None]] = []  # With the table before that it can belong to.
+    rows_alone: list[tuple[_Grid, tuple[Lines, Lines]]] = []
 
     def add_tables(strokes: list[Box], sure: bool) -> None:
         nonlocal free
-        drawings = [(part, grid) for part in _parts(strokes) if (grid := _grid(*part, has_text)) is not None]
+        drawings = [(lines, grid) for lines in _parts(strokes) if (grid := _grid(*lines, has_text)) is not None]
         # A table inside a cell of another one comes first and keeps its text.
-        for part, grid in sorted(drawings, key=lambda drawing: drawing[1].size):
+        for lines, grid in sorted(drawings, key=lambda drawing: drawing[1].size):
             if not has_text(grid.box):
                 continue
-            before = last.table if goes_on(grid) else None
-            if before is None and len(grid.ys) < 3:
-                continue  # One row alone is a row of boxes. On the last page of a table it is a person.
-            own = list(of_table(grid.box))
-            table = _table(*part, grid, own, before, gone)
+            apart = any(_plain(line.text) not in last.words for line in words if line.bottom <= grid.ys[0] + _NEAR)
+            part, titles = like(grid, last.parts), None
+            if len(grid.ys) < 3 and (part is None or apart):
+                rows_alone.append((grid, lines))  # A row of boxes. On the last page of a table it is a person.
+                continue
+            if part is None and not apart:
+                titles = like(grid, last.alone)
+            own, before = list(of_table(grid.box)), part.table if part else titles and replace(titles.table, titled=True)
+            table = _table(*lines, grid, own, gone, before, apart)
             full = sum(sum(map(bool, row)) > 1 for row in table.rows)  # Rows with more than one text.
-            if table.width > 1 and (before is not None or len(table.rows) > 1 and (sure or full > 1)):
-                if before is not None and not table.titled and table.width == before.width == len(last.columns):
-                    table = replace(table, goes_on=last.place)
-                found.append((grid, table, before))
+            if table.width > 1 and (part or len(table.rows) > 1 and (sure or full > 1)):
+                if before and not table.titled and not apart and table.width == before.width:
+                    if part and table.width == len(part.columns):
+                        table = replace(table, goes_on=part.place)
+                    elif titles and looks_titled((before.titles, *table.rows)) and not any(
+                            text and text in column for text, column in zip(before.titles, zip(*table.rows))):
+                        table = replace(table, above=before.titles)
+                found.append((grid, table, None if apart else part))
                 taken = set(map(id, own))
                 free = [letter for letter in free if id(letter) not in taken]
     columns = [x for x, _, _ in _upright(drawn)]
@@ -675,18 +694,22 @@ def _page(page, last: _Page, start: int = 0) -> _Page:
         ("Slanted text, such as a watermark, is not shown.", slanted),
         ("Struck-through text is not shown.", any(letter["text"].strip() for letter in gone)),
         ("Some letters cannot be read. They show as codes, such as (cid:40).", "(cid:" in text)) if there]
-    page_end = _Page([block for _, block in sorted(shown, key=itemgetter(0))], True, notes + _added(page))
-    if not found:
-        return page_end
-    grid, table, before = max(found, key=lambda item: item[0].ys[-1])
-    new = table.titled or before is None
-    place = last.place  # A part that cannot be joined is passed over.
-    if new or table.goes_on is not None:
-        place = start + next(i for i, block in enumerate(page_end.blocks) if block is table)
-    # On a page with few rows, the name of a group can be as frequent as a person.
-    columns = max(Counter(_columns(grid)).items(), key=lambda item: (item[1], len(item[0])))[0]
-    return page_end._replace(table=table if new else before, place=place, columns=columns if before is None else last.columns,
-                             words=frozenset({"", *(_plain(line.text) for line in words)}))
+    blocks, parts, alone = [block for _, block in sorted(shown, key=itemgetter(0))], [], []
+    for grid, table, part in sorted(found, key=lambda item: item[0].ys[-1]):
+        place = start + next(i for i, block in enumerate(blocks) if block is table)
+        if part and table.goes_on is not None:
+            parts.append(part._replace(place=place))
+        elif part and not table.titled:
+            parts.append(part)  # A part that cannot be joined is passed over.
+        else:  # On a page with few rows, the name of a group can be as frequent as a person.
+            columns = max(Counter(_columns(grid)).items(), key=lambda item: (item[1], len(item[0])))[0]
+            parts.append(_Part(table, place, columns))
+    if rows_alone:
+        grid, lines = max(rows_alone, key=lambda item: item[0].ys[0])
+        if not found or grid.ys[0] >= max(g.ys[-1] for g, *_ in found) - _NEAR:
+            alone = [_Part(_table(*lines, grid, list(of_table(grid.box)), gone), 0, _columns(grid)[0])]
+    return _Page(blocks, True, notes + _added(page), tuple(parts), tuple(alone),
+                 frozenset({"", *(_plain(line.text) for line in words)}))
 
 
 def _may_be_the_rest(first: tuple[str, ...], last: tuple[str, ...]) -> bool:

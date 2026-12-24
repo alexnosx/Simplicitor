@@ -1165,13 +1165,79 @@ def test_rows_with_other_borders_do_not_part_the_pages_of_a_table(tmp_path):
         *map(tuple, _people(1, 4)), ("Sectia 2", "", "", ""), *map(tuple, _people(5, 9)), ("TOTAL", "", "1.395", "18")]
 
 
-def test_a_total_in_bold_at_the_top_of_a_page_is_no_title(tmp_path):
-    def bold(writer):
-        for page in writer.pages:
-            page["/Resources"]["/Font"][NameObject("/F2")] = writer._add_object(DictionaryObject({
-                NameObject("/Type"): NameObject("/Font"), NameObject("/Subtype"): NameObject("/Type1"),
-                NameObject("/BaseFont"): NameObject("/Helvetica-Bold"), NameObject("/Encoding"): NameObject("/WinAnsiEncoding")}))
+def bold(writer):
+    """Letters in the font F2 are bold."""
+    for page in writer.pages:
+        page["/Resources"]["/Font"][NameObject("/F2")] = writer._add_object(DictionaryObject({
+            NameObject("/Type"): NameObject("/Font"), NameObject("/Subtype"): NameObject("/Type1"),
+            NameObject("/BaseFont"): NameObject("/Helvetica-Bold"), NameObject("/Encoding"): NameObject("/WinAnsiEncoding")}))
 
+
+def _two_pages(tmp_path, first, second, strong=(), above=b"", widths=(150, 90, 90)):
+    """Two tables with equally wide columns, each on its own page. strong says whose first row is bold."""
+    pages = []
+    for number, rows in enumerate((first, second)):
+        head = table(60, 760, widths, rows[:1])
+        pages.append((head.replace(b"/F1", b"/F2") if number in strong else head) + table(60, 732, widths, rows[1:]) + above * number)
+    return read_document(write_pdf(tmp_path / "doua.pdf", pages, change=bold))
+
+
+MONEY_ROWS = [["Vanzari", "120.000", "135.000"], ["Servicii", "30.000", "35.000"], ["Chirii", "5.000", "4.500"]]
+PEOPLE_ROWS = [["Exemplu Ana", "Operator", "168"], ["Test Bogdan", "Sofer", "152"], ["Model Dan", "Operator", "CO"]]
+
+
+@pytest.mark.parametrize("first,second,rows,strong", [
+    (["Venituri", "2025", "2026"], ["Cheltuieli", "2025", "2026"], MONEY_ROWS, (0, 1)),
+    (["Venituri", "2023", "2024"], ["Cheltuieli", "2025", "2026"], MONEY_ROWS, (0, 1)),
+    (["Venituri", "2025", "2026"], ["Cheltuieli", "2025", "2026"], MONEY_ROWS, ()),
+    (["", "Ianuarie", "Februarie"], ["", "Martie", "Aprilie"], MONEY_ROWS, (0, 1)),
+    (["", "Ianuarie", "Februarie"], ["", "Martie", "Aprilie"], MONEY_ROWS, ()),
+    (["Nume", "Functia", "Ore"], ["Material", "Furnizor", "Pret"], PEOPLE_ROWS, ()),
+])
+def test_another_table_at_the_top_of_a_page_is_not_joined(tmp_path, first, second, rows, strong):
+    """Costs must not land under income. Word gives all tables with three columns the same widths."""
+    result = _two_pages(tmp_path, [first, *rows], [second, *rows], strong)
+    one, other = _tables(result)
+    assert one.titles == tuple(first) and other.titles == tuple(second) and other.goes_on is None
+
+
+@pytest.mark.parametrize("row,strong", [
+    (["Fictiv Irina", "Operator", "CO"], ()), (["Fictiv Irina", "Operator", "concediu"], ()), (["Fictiv Irina", "Director", "CIC"], ()),
+    (["Fictiv Irina", "Operator", "Concediu medical"], ()), (["Fictiv Irina", "Director", "160"], (1,)), (["Total depozit", "", "488"], (1,)),
+    (["Sectia 2", "", ""], (1,)), (["Fictiv Irina", "Operator", "CO"], (1,))])
+def test_a_first_row_of_the_same_table_is_never_a_title(tmp_path, row, strong):
+    result = _two_pages(tmp_path, [["Nume", "Functia", "Ore"], *PEOPLE_ROWS], [row, *PEOPLE_ROWS], strong)
+    assert _goes_on(result) == [None, 0] and _tables(result)[1].rows[0] == tuple(row)
+
+
+def test_a_table_goes_on_beside_a_ruled_footer_or_a_continuation_line(tmp_path):
+    """The lowest table of each page is the box at its foot. Words only, so a person must not become a title."""
+    widths, people = [200, 130, 130], [[f"Exemplu Ana{i}", "Operator Sofer Contabil".split()[i % 3], "Iasi Cluj".split()[i % 2]] for i in range(12)]
+    foot = [table(60, 90, [230, 230], [["Cod: PO-07", "Editia 1"], ["Intocmit: Model Cristina", f"Pagina {n} din 3"]]) for n in (1, 2, 3)]
+    parts = [[["Nume", "Functia", "Orasul"], *people[:4]], people[4:8], people[8:]]
+    result = read_document(write_pdf(tmp_path / "subsol.pdf", [table(60, 760, widths, rows) + box for rows, box in zip(parts, foot)]))
+    assert _goes_on(result) == [None, None, 0, 1, 2, 3] or _goes_on(result)[2] == 0 and _goes_on(result)[4] == 2
+    assert not _tables(result)[2].titled and not _tables(result)[4].titled
+    result = read_document(write_pdf(tmp_path / "continuare.pdf", [
+        table(60, 760, widths, parts[0]), text(60, 800, "Lista de personal (continuare)") + table(60, 760, widths, parts[1])]))
+    assert _goes_on(result) == [None, 0]
+    result = read_document(write_pdf(tmp_path / "antet.pdf", [
+        table(60, 760, widths, parts[0]), text(60, 800, "Anexa la pontaj") + table(60, 760, widths, parts[1])]))
+    assert _goes_on(result) == [None, None] and not _tables(result)[1].titled
+
+
+@pytest.mark.parametrize("titles,row", [
+    (["Nume", "Functia", "Orasul"], ["Exemplu Ana", "Operator", "Iasi"]), (["Nr.", "Nume", "Ore"], ["1", "Exemplu Ana", "168"])])
+def test_titles_alone_at_the_end_of_a_page_name_the_columns_of_the_next(tmp_path, titles, row):
+    rows = [row, [*row[:1], *row[1:]], ["2", "Test Bogdan", "152"] if row[0] == "1" else ["Test Bogdan", "Sofer", "Iasi"]]
+    pages = [text(60, 780, "Prevederi generale") + table(60, 100, [150, 90, 90], [titles]) + text(60, 30, "Pagina 1"),
+             table(60, 780, [150, 90, 90], rows) + text(60, 30, "Pagina 2")]
+    result = read_document(write_pdf(tmp_path / "singur.pdf", pages))
+    place, = [i for i, block in enumerate(result.blocks) if isinstance(block, TableBlock)]
+    assert not result.blocks[place].titled and result.titles(place) == tuple(titles) and len(result.blocks[place].rows) == 3
+
+
+def test_a_total_in_bold_at_the_top_of_a_page_is_no_title(tmp_path):
     def page(first, others):
         return table(60, 760, WIDTHS, [first]).replace(b"/F1", b"/F2") + table(60, 732, WIDTHS, others)
     total = ["", "Total depozit", "765", "10"]

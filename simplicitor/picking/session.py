@@ -143,8 +143,9 @@ class PickSession:
     def flip_titles(self, block: int) -> bool:
         """The first rows of a table are data after all, or hold titles after all.
 
-        The same titles on its next pages follow. So does a sheet with this whole table and nothing
-        but its other pages. Returns whether one did.
+        The same titles on its next pages follow, and so does a sheet with this whole table. A page
+        with other titles than the sheet it was joined to is a table of its own: its rows leave that
+        sheet. Returns whether a sheet changed.
         """
         if not self.documents[self.current].blocks[block].can_flip:
             return False
@@ -160,22 +161,29 @@ class PickSession:
                     blocks[i] = replace(table, titled=titled, heads=1)
                 if again or not table.titled:
                     pages.add(i)
-        wholes = {i: self._whole(self.current, i) for i in sorted(pages) if blocks[i] is not old.blocks[i]}
+        wholes = {i: self._whole(self.current, i) for i in sorted(pages)}
         self.documents[self.current] = new = replace(old, blocks=tuple(blocks))
-        joined = old if titled else new  # With titles of its own, a page begins a table.
-        begins = joined.beginning(block)
-        sheets = [sheet for sheet in self.sheets if sheet.kind == "table" and wholes[block] in sheet.parts and all(
-            d == self.current and joined.beginning(b) == begins for d, b, *_ in sheet.parts)]
-        for sheet in sheets:
+        changed = False
+        for sheet in self.sheets:
+            if sheet.kind != "table" or wholes[block] not in sheet.parts:
+                continue
+            others = [part for part in sheet.parts if part[0] != self.current or part[1] not in pages]
+            if others and not same_titles(titles, sheet.titles):
+                if titled:
+                    sheet.rows = [row for row in sheet.rows if row.place[0] != self.current or row.place[1] not in pages]
+                    sheet.parts = others
+                    changed = True
+                continue
             for i, part in wholes.items():
-                if part in sheet.parts:
+                if part in sheet.parts and part != self._whole(self.current, i):
                     self._begin_at(sheet, part, self._whole(self.current, i))
-            if block == begins:
+            if not others:
                 before, sheet.titles = sheet.titles, new.titles(block)
                 for column, taken in zip(sheet.columns, sheet.taken):
                     if column.name == _name(before[taken]):  # Not one that the user typed.
                         column.name = _name(sheet.titles[taken])
-        return bool(sheets)
+            changed = True
+        return changed
 
     def _begin_at(self, sheet: Sheet, part: tuple[int, int, int, int], whole: tuple[int, int, int, int]) -> None:
         """Give a sheet the rows of this table from another row on."""

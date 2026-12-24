@@ -36,13 +36,15 @@ class TableBlock:
 
     titled: the first rows hold the column titles, as many as heads says. wide lists the places
     that the cell on their left covers too. goes_on is the block of the table on the page before
-    that goes on here, with the same columns.
+    that goes on here, with the same columns. above holds the titles when they stand alone at the
+    end of the page before.
     """
     rows: tuple[tuple[str, ...], ...]
     titled: bool = True
     heads: int = 1
     wide: frozenset[tuple[int, int]] = frozenset()
     goes_on: int | None = None
+    above: tuple[str, ...] = ()
 
     @property
     def width(self) -> int:
@@ -92,7 +94,8 @@ class PickDocument:
 
     def titles(self, block: int) -> tuple[str, ...]:
         """The titles of a table's columns, also when they stand on an earlier page."""
-        return self.blocks[self.beginning(block)].titles
+        first = self.blocks[self.beginning(block)]
+        return first.above if first.above and not first.titled else first.titles
 
 
 # 168 with a raised mark 1 must not read 1681.
@@ -129,14 +132,14 @@ def same_titles(titles: Sequence[str], others: Sequence[str]) -> bool:
 
 def make_table(cells: Sequence[Sequence], texts: Mapping, is_bold: Callable, marked: int = 0,
                thin_rows: Collection[int] = (), thin_columns: Collection[int] = (),
-               before: TableBlock | None = None) -> TableBlock:
+               before: TableBlock | None = None, apart: bool = False) -> TableBlock:
     """A table from the cell that covers each place; None stands where a row has no cell.
 
     A cell that reaches down is repeated on each row, so that every row is complete. A cell that
     reaches across keeps its text in its first column. texts and is_bold are asked by cell.
-    marked is how many rows the file itself calls titles. before is the table that goes on here
-    from the page before. Its titles are the titles here too, unless a bold row has a word for
-    every column.
+    marked is how many rows the file itself calls titles. before is the table with the same columns
+    on the page before. Its titles are the titles here too, unless another table begins. With
+    apart, new text stands between the two.
     """
     width = max(map(len, cells))
     cells = _without_needless([[*row, *[None] * (width - len(row))] for row in cells], texts, thin_columns)
@@ -167,10 +170,8 @@ def make_table(cells: Sequence[Sequence], texts: Mapping, is_bold: Callable, mar
             len({*cells[row + 1][first:last + 1]} - {None}) > 1 for first, last in spans)
 
     def names_columns(row: int) -> bool:
-        """Whether a row can be the titles: its words stand nowhere below them, and its numbers count on, like days or years."""
-        numbers = [text.strip() for text in rows[row] if is_number(text)]
-        return all(n.isdigit() for n in numbers) and all(int(b) == int(a) + 1 for a, b in pairwise(numbers)) and (
-            len(numbers) != 1 or 1990 <= int(numbers[0]) <= 2100) and not any(
+        """Whether a row can be the titles: its words stand nowhere below it, and its numbers are days or years."""
+        return _counts_on([text for text in rows[row] if is_number(text)]) and not any(
             text and text == other[c] and not is_number(text) for other in rows[row + 1:] for c, text in enumerate(rows[row]))
     marked, last = marked if marked < len(rows) else 0, min(4, len(rows) - 1)
     # Rows such as the name of the table or "Month: September" can stand above the titles.
@@ -194,18 +195,50 @@ def make_table(cells: Sequence[Sequence], texts: Mapping, is_bold: Callable, mar
         merged = end - start > 1 and all(
             not text or not rows[start + 1][c] or cells[start][c] == cells[start + 1][c] or (start, c + 1) in wide
             for c, text in enumerate(rows[start]))
-        proven = merged or marked > 0 or all(map(bold, range(start, end))) and not bold(end)
+        proven = merged or marked > 0 or all(map(bold, range(start, end))) and (
+            not bold(end) or names_columns(end - 1) and not names_columns(end))
         if end - start > 1 and not proven:  # A group of rows, not a title.
             found.append(replace(table, heads=start + 1))
             continue
         titles = replace(table, titled=True, heads=end)
         if before is None:
             titled = proven or looks_titled((titles.titles, *rows[end:]), start in (over, 0))
-        else:  # A total or the name of a group can be bold as well.
-            titled = same_titles(titles.titles, before.titles) or (
-                proven and all(titles.titles) and not any(map(is_number, titles.titles)))
+        else:
+            titled = same_titles(titles.titles, before.titles) or _begins_anew(titles.titles, rows[end:], before, proven, apart)
         found.append(replace(titles, titled=titled and sum(map(bool, titles.titles)) > 1))
     return next((option for option in found if option.titled), found[0] if found else table)
+
+
+def _counts_on(numbers: Sequence[str]) -> bool:
+    """Whether numbers can be titles: days that count on, 1 2 3, or years. Amounts and hours are data."""
+    whole = [text.strip() for text in numbers]
+    return all(text.isdigit() for text in whole) and all(int(b) == int(a) + 1 for a, b in pairwise(whole)) and (
+        len(whole) != 1 or 1990 <= int(whole[0]) <= 2100)
+
+
+def _begins_anew(titles: Sequence[str], below: Sequence[tuple[str, ...]], before: TableBlock, proven: bool, apart: bool) -> bool:
+    """Whether the first rows of a page hold the titles of another table with the same columns.
+
+    Costs must not land under income. But a person, a total or the name of a group at the top of a
+    page is no title: their words stand among the values too, or in other places than the titles
+    before, or their numbers are amounts.
+    """
+    titles, theirs = [text.strip() for text in titles], [text.strip() for text in before.titles]
+    if len(titles) != len(theirs):
+        return False
+    columns = [[row[c].strip() for row in (*below, *before.rows[before.title_rows:]) if row[c].strip()] for c in range(len(titles))]
+    numbers = {c: text for c, text in enumerate(titles) if is_number(text)}
+    if any(bool(text) != bool(theirs[c]) and any(theirs) or not text and not any(theirs) or text in columns[c] and c not in numbers
+           for c, text in enumerate(titles)):
+        return False
+    if any(text != theirs[c] for c, text in numbers.items()) and not (len(numbers) > 1 and _counts_on([*numbers.values()])):
+        return False
+    counted = [c for c, own in enumerate(columns) if 2 * sum(map(is_number, own)) > len(own)]
+    if proven or not counted:
+        # Words over words: where jobs or towns repeat, a word that is none of them can be a title.
+        return proven or apart and any(len(own) > 3 and 2 * len(set(own)) <= len(own) for own in columns)
+    words = [titles[c] for c in counted if titles[c] and c not in numbers]
+    return len(titles) > 2 and all(word[0].isupper() and not (word.isupper() and len(word) < 4) for word in words)
 
 
 def _informs(row: Sequence[str]) -> bool:
@@ -241,9 +274,10 @@ def looks_titled(rows: tuple[tuple[str, ...], ...], words_count: bool = True) ->
     """Whether the first row names the columns, when nothing in the file says so.
 
     Yes when a word stands above a column of numbers, unless it is a code such as CO that also
-    stands among the numbers. A first row with a number like those below it is data, and so is
-    one that counts on, 13 above 14, or has labels such as "Name:". With words_count, text above
-    text counts from three columns on; two columns are often a form with labels on the left.
+    stands among the numbers, or when years stand above amounts. A first row with a number like
+    those below it is data, and so is one that counts on, 13 above 14, or has labels such as
+    "Name:". With words_count, text above text counts from three columns on; two columns are often
+    a form with labels on the left.
     """
     first = [title.strip() for title in rows[0]]
     if len(rows) < 2 or sum(map(bool, first)) < 2 or _informs(first):
@@ -257,6 +291,9 @@ def looks_titled(rows: tuple[tuple[str, ...], ...], words_count: bool = True) ->
     if any(labels) and not all(labels):
         return False  # "Name:" and its value.
     if any(numbers and title and title not in codes and not is_number(title) for title, numbers in zip(first, counted)):
+        return True
+    years = [title for title in first if is_number(title)]
+    if len(years) > 1 and years[0] != first[0] and _counts_on(years) and 1990 <= int(years[0]) <= 2100:
         return True
     return words_count and len(first) >= 3 and not any(labels) and not any(
         is_number(title) or title in codes for title in first)
