@@ -1411,7 +1411,9 @@ requirements.txt
 - def is_point(line: str) -> bool: Whether a line begins like a point of a list.
 - def join_lines(lines: Sequence[str], points: Sequence[bool]) -> str: One text from its lines. A wrapped line goes on after a space, or at once after a hyphen.
 - def same_titles(titles: Sequence[str], others: Sequence[str]) -> bool: Whether two tables have the same titles; spaces, line breaks and capitals do not count.
-- def make_table(cells: Sequence[Sequence], texts: Mapping, is_bold: Callable, marked: int=0, thin_rows: Collection[int]=(), thin_columns: Collection[int]=(), before: TableBlock | None=None) -> TableBlock: A table from the cell that covers each place; None stands where a row has no cell.
+- def make_table(cells: Sequence[Sequence], texts: Mapping, is_bold: Callable, marked: int=0, thin_rows: Collection[int]=(), thin_columns: Collection[int]=(), before: TableBlock | None=None, apart: bool=False) -> TableBlock: A table from the cell that covers each place; None stands where a row has no cell.
+- def _counts_on(numbers: Sequence[str]) -> bool: Whether numbers can be titles: days that count on, 1 2 3, or years. Amounts and hours are data.
+- def _begins_anew(titles: Sequence[str], below: Sequence[tuple[str, ...]], before: TableBlock, proven: bool, apart: bool) -> bool: Whether the first rows of a page hold the titles of another table with the same columns.
 - def _informs(row: Sequence[str]) -> bool: Whether a row only tells about the table, such as "Month: September". Titles do not read like that.
 - def _turn(cells: list[list]) -> list[list]
 - def _without_thin(cells: list[list], texts: Mapping, thin: Collection[int], needless: bool=False) -> list[list]: Drop columns too thin to hold text, unless a text stands only there. With needless, drop
@@ -1442,12 +1444,18 @@ requirements.txt
 - def _columns(grid: _Grid) -> list[tuple[tuple[float, float], ...]]: For each row where its cells stand, counted from the left side of the table. Cells too thin
 - def _alike(columns: tuple[tuple[float, float], ...], others: tuple[tuple[float, float], ...]) -> bool
 - def _strings(letters: list[dict]) -> Iterator[list[dict]]: Letters as the program wrote them, one text after another.
+- def _said(letters: list[dict]) -> str
+- def _apart(strings: list[list[dict]], column: Callable[[float], int]) -> Iterator[list[dict]]: Texts of neighbouring cells that touch each other, one by one.
+- def _written_at_once(strings: list[list[dict]], column: Callable[[float], int]) -> set[int]: The letters of whole rows that a program wrote as one text and filled up with spaces, by id.
 - def _fill(grid: _Grid, letters: list[dict]) -> dict[int, list[dict]]: Give every letter to the cell it stands in. A text wider than its cell stays whole.
+- def _counts(texts: list[str]) -> bool
 - def _cuts(grid: _Grid, lines: dict[int, list[_Line]]) -> list[float]: Heights between rows that have no line between them, as in most invoices.
-- def _table(upright: Lines, level: Lines, grid: _Grid, letters: list[dict], before: TableBlock | None, gone: list[dict]) -> TableBlock: gone holds the letters that are struck through. A row with nothing else is left out.
+- def _table(upright: Lines, level: Lines, grid: _Grid, letters: list[dict], gone: list[dict], before: TableBlock | None=None, apart: bool=False) -> TableBlock: gone holds the letters that are struck through. A row with nothing else is left out.
 - def _added(page) -> list[str]: Notes for what is kept apart from the page: form fields, and what someone put on top of it.
-- class _Page(NamedTuple): What a page shows, what it does not, and how its last table can go on on the next page.
-- def _plain(line: str) -> str
+- class _Part(NamedTuple): A table as the next page needs it to go on.
+- class _Page(NamedTuple): What a page shows, what it does not, and what can go on on the next page.
+- def _plain(line: str) -> str: A line as it stands on every page: without numbers, and empty when it only says that a page goes on.
+- def _seen(page) -> Box: What a viewer shows of the page. The library turns the page, but not this part of it.
 - def _page(page, last: _Page, start: int=0) -> _Page: The page's blocks from top to bottom. start is the number of the first one in the file.
 - def _may_be_the_rest(first: tuple[str, ...], last: tuple[str, ...]) -> bool: Whether the end of a page can have cut a row in two: a few texts that go on under other texts.
 - def read_pdf(path) -> tuple[tuple[TextBlock | TableBlock, ...], tuple[str, ...]]: Every page with text, a "Page 2" line between pages, and what is left out.
@@ -1966,6 +1974,8 @@ requirements.txt
 ### tests/picking/pdf_maker.py
 
 - def text(x, y, value, angle=0, size=9)
+- def width(value, size=9): How wide a text is.
+- def marked(number, content): Content with the mark that Office gives to the text of each cell.
 - def line(x1, y1, x2, y2)
 - def box(x1, y1, x2, y2, colour='1 1 0'): A filled box without an outline, such as a highlight or a shaded cell.
 - def table(x, top, widths, rows, merged_down=(), merged_across=(), sides=True, height=ROW): A ruled table, one piece of line per cell side.
@@ -2019,6 +2029,8 @@ requirements.txt
 - def _information(tmp_path, above, bold=False): Titles and people below rows such as "Luna: septembrie 2026"; above holds (columns, text).
 - def test_rows_with_information_above_the_titles(tmp_path, above, bold)
 - def test_information_above_a_table_of_words(tmp_path): One title with a colon is still a title, so the first person never goes into the titles.
+- def test_a_bold_line_below_the_titles_stays_a_row(tmp_path, rows, bold): A total, the manager or an offer in bold. The titles above have an empty place.
+- def test_a_bold_person_in_a_table_without_titles_stays_a_row(tmp_path)
 - def test_a_title_row_with_an_empty_corner_stays_the_title_row(tmp_path)
 - def test_a_border_moved_by_hand_does_not_split_a_column(tmp_path, shift): Word adds a grid line for the moved border. Every row still has its three cells.
 - def test_vertical_text_reads_in_its_own_direction(tmp_path)
@@ -2026,7 +2038,7 @@ requirements.txt
 - def test_a_letter_on_the_same_letter_by_chance_is_no_second_print(tmp_path): The hidden end of a long name runs under the next cell.
 - def test_letters_printed_twice_one_by_one_count_once(tmp_path)
 - def test_a_watermark_stays_out_of_the_values(tmp_path)
-- def test_a_wide_page_turned_sideways_reads_like_an_upright_one(tmp_path, marked): Turning leaves tiny rounding differences in long lines. They once cost most of the rows.
+- def test_a_wide_page_turned_sideways_reads_like_an_upright_one(tmp_path, angle, marked): Turning leaves tiny rounding differences in long lines. They once cost most of the rows.
 - def test_two_numbers_apart_never_become_one(tmp_path): Under each other in a cell, or wide apart without a line between them.
 - def test_a_raised_mark_does_not_join_its_number(tmp_path)
 - def test_struck_and_hidden_text_in_word_is_left_out(tmp_path)
@@ -2035,6 +2047,9 @@ requirements.txt
 - def _strike(row)
 - def test_a_row_that_is_struck_as_a_whole_is_left_out(tmp_path)
 - def test_struck_text_in_a_pdf_is_left_out(tmp_path): Word prints a thin box through the letters and Excel a line. Else 450 390 lei would be one number.
+- def test_a_thick_line_below_the_titles_is_a_line(tmp_path, thick): Word prints thick borders as filled boxes. A highlight looks the same, but has text in it.
+- def test_a_marker_and_a_cross_in_a_box_strike_nothing(tmp_path)
+- def test_a_name_typed_over_the_line_of_a_form_stays(tmp_path): The text goes on beyond the line. A strike ends exactly where its letters end, also inside a word.
 - def test_a_table_open_on_its_sides_keeps_its_outer_columns(tmp_path)
 - def test_a_line_to_write_on_does_not_split_a_cell(tmp_path)
 - def test_rows_without_lines_between_them_are_rows(tmp_path): The usual invoice has lines between its columns only.
@@ -2042,13 +2057,25 @@ requirements.txt
 - def test_the_points_of_a_list_in_a_pdf_cell_keep_their_own_lines(tmp_path)
 - def test_a_highlight_does_not_change_the_table(tmp_path, boxes)
 - def test_a_table_of_coloured_cells_is_a_table_and_a_marked_paragraph_is_not(tmp_path)
-- def _invoice(tmp_path, items, place, gap=8, pitch=11): Items without lines between them; numbers at the top, the middle or the bottom of their item.
+- def _invoice(tmp_path, items, place, gap=8, pitch=11, totals=(('', 'Total', '', '9.400,00'),)): Items without lines between them; numbers at the top, the middle or the bottom of their item.
 - def test_each_text_stays_beside_its_own_numbers(tmp_path, place)
 - def test_two_items_and_a_heading_between_items(tmp_path)
+- def test_several_totals_do_not_keep_the_items_in_one_row(tmp_path, totals)
+- def test_a_line_through_the_days_off_does_not_double_a_person(tmp_path, days)
 - def test_items_printed_tightly_stay_whole_when_nothing_parts_them(tmp_path): The second line can belong to the item above or below. Then nothing is cut, and nothing lands wrong.
 - def test_lines_between_people_win_over_three_lines_in_each_day(tmp_path)
 - def test_a_name_broken_after_its_hyphen_is_whole_again(lines, joined)
 - def test_text_wider_than_its_cell_stays_in_it(tmp_path)
+- def _sheet(tmp_path, edges, rows, marks=False): A table whose texts stand where rows say, each as (x, text), as a spreadsheet prints them: a text wider than its
+- def test_a_name_that_ends_where_the_next_text_begins_stays_apart(tmp_path, kind, gap): Spreadsheets hide the end of a long name under the next cell. It must not melt with the text there.
+- def test_a_name_over_an_empty_cell_is_never_cut_where_texts_of_that_column_begin(tmp_path)
+- def test_the_hidden_rest_of_a_name_stays_with_it(tmp_path)
+- def test_a_hidden_name_that_begins_like_a_job_stays_hidden(tmp_path): "Andreea" stands by chance where the jobs begin. But that cell has a text of its own.
+- def test_a_row_written_at_once_with_spaces_goes_to_its_columns(tmp_path): Some programs write each row as one text and fill it up with spaces.
+- def test_letters_on_the_same_hidden_letters_stay(tmp_path): Two letters of a job can lie on the same two letters of a hidden name. Only whole words are printed twice.
+- def test_marks_in_the_file_part_texts_that_touch(tmp_path): Office marks the text of each cell in the PDFs it saves.
+- def test_codes_in_tight_day_columns_stay_apart(tmp_path, free)
+- def test_cells_without_any_padding_stay_apart(tmp_path)
 - def test_a_centred_text_wider_than_its_cell_and_numbers_side_by_side(tmp_path, cut)
 - def test_a_line_printed_as_one_text_over_several_columns_is_parted_at_its_numbers(tmp_path)
 - def test_a_table_that_goes_on_has_no_titles_of_its_own(tmp_path): The second page begins with a person, also in a table with words only.
@@ -2056,14 +2083,23 @@ requirements.txt
 - def _people(first, last)
 - def test_a_table_over_several_pages_is_one_table(tmp_path): Titles only on page 1. The last page can hold one person alone, or stand a bit further to the right.
 - def test_a_row_cut_in_two_by_the_end_of_a_page_is_named(tmp_path): Word does that with rows of several lines. The rest stays a row of its own, so a note says so.
+- def test_a_page_number_that_begins_on_page_2_does_not_part_a_table(tmp_path, number)
 - def test_rows_with_other_borders_do_not_part_the_pages_of_a_table(tmp_path): The name of the table and the month above the titles, two lines close together, a total at the end.
+- def bold(writer): Letters in the font F2 are bold.
+- def _two_pages(tmp_path, first, second, strong=(), above=b'', widths=(150, 90, 90)): Two tables with equally wide columns, each on its own page. strong says whose first row is bold.
+- def test_another_table_at_the_top_of_a_page_is_not_joined(tmp_path, first, second, rows, strong): Costs must not land under income. Word gives all tables with three columns the same widths.
+- def test_a_first_row_of_the_same_table_is_never_a_title(tmp_path, row, strong)
+- def test_numbers_that_count_on_by_chance_are_no_titles(tmp_path, number, days): Person 9 with 10 days.
+- def test_two_columns_of_words_below_another_header_stay_rows(tmp_path)
+- def test_a_table_goes_on_beside_a_ruled_footer_or_a_continuation_line(tmp_path): The lowest table of each page is the box at its foot. Words only, so a person must not become a title.
+- def test_titles_alone_at_the_end_of_a_page_name_the_columns_of_the_next(tmp_path, titles, row)
 - def test_a_total_in_bold_at_the_top_of_a_page_is_no_title(tmp_path)
 - def test_items_without_lines_go_on_over_the_page(tmp_path)
 - def test_what_a_pdf_page_shows_apart_from_its_text_is_named(tmp_path)
 - def test_what_someone_put_on_top_of_a_pdf_is_named(tmp_path, kind, more, note)
 - def test_pictures_and_ticks_in_a_footer_comments_and_automatic_numbers_are_named(tmp_path)
 - def test_a_header_that_is_switched_off_is_not_shown(tmp_path)
-- def test_text_outside_the_visible_part_of_a_page_is_left_out(tmp_path)
+- def test_text_outside_the_visible_part_of_a_page_is_left_out(tmp_path, turn, origin)
 - def test_ticks_and_check_boxes_in_word_are_named(tmp_path)
 
 ### tests/picking/test_session.py
@@ -2100,6 +2136,8 @@ requirements.txt
 - def test_a_page_without_titles_takes_them_from_the_page_before()
 - def test_the_same_table_in_other_files_brings_all_of_its_pages()
 - def test_the_titles_link_also_corrects_a_table_over_several_pages()
+- def test_the_titles_link_takes_another_table_out_of_the_sheet(): The user says that page 2 begins a table of its own. Its rows do not stay under the titles of page 1.
+- def test_titles_that_stand_alone_on_the_page_before_name_the_columns()
 - def test_titles_that_come_again_on_every_page_follow_the_titles_link(join_first): Two columns of words look like a form, so the user has to say that the first row holds titles.
 - def test_a_table_of_one_row_cannot_be_all_titles(): The last page can hold one person alone.
 - def test_a_title_after_a_part_of_the_table_never_repeats_people(session)
@@ -3255,7 +3293,7 @@ requirements.txt
 - LICENSE_NOTICE.md: md, 11 lines
 - PRD.md: md, 212 lines
 - README.md: md, 139 lines
-- REVIEW.md: md, 134 lines
+- REVIEW.md: md, 203 lines
 - SECURITY.md: md, 15 lines
 - assets/icons/simplicitor.ico: ico (binary)
 - assets/icons/simplicitor_128.png: png (binary)
