@@ -1,6 +1,8 @@
 # Changelog
 
-## v2.6.0 (unreleased)
+## v2.6.0, 2026-12-25
+
+Published as [v2.6.0](https://github.com/alexnosx/Simplicitor/releases/tag/v2.6.0) and verified as Latest with MSI, portable ZIP, checksums and the tagged release notes as its body. Verification: [docs/releases/v2.6.0.json](docs/releases/v2.6.0.json).
 
 - **Pull information into Excel** no longer uses AI. The document is shown beside the Excel table, and the user selects what goes into it: column titles, a whole table, cells or words, from several Word files and PDFs. Every value shows where it came from. See the [design](docs/superpowers/specs/2026-12-23-pick-from-document-design.md).
 - The AI extraction it replaces cannot be reached any more. The three items below about it stay in the code until it is removed.

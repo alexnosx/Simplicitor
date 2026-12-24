@@ -1,0 +1,129 @@
+{
+  "verified_at": "2026-12-24T22:11:00.338027+00:00",
+  "run_url": "https://github.com/alexnosx/Simplicitor/actions/runs/51669187720",
+  "source_commit": "cb91509bffd4593aac70c2ef5c52bfb5c504865c",
+  "conclusion": "success",
+  "workflow_event": "workflow_dispatch",
+  "publication": "skipped",
+  "artifact_bundle": {
+    "name": "Simplicitor-windows",
+    "id": 17805205435,
+    "bytes": 140385108,
+    "api_reported_sha256": "f5064aed5b704fb3d4a6a938f83ebbb5dad12663647671ae7f4e32f7dcf4df83",
+    "download_url": "https://github.com/alexnosx/Simplicitor/actions/runs/51669187720/artifacts/17805205435"
+  },
+  "artifacts": [
+    {
+      "name": "SHA256SUMS.json",
+      "bytes": 69347,
+      "sha256": "bca71cf14bc716bd9889908990cd8f56f2ff4dc718d6a0412e4ab6e28b09a96e"
+    },
+    {
+      "name": "Simplicitor-2.6.0.msi",
+      "bytes": 62972520,
+      "sha256": "821325128e7441d20f6cfa5d355c9780e4122164fe7e66258bbc920d8c12517f"
+    },
+    {
+      "name": "Simplicitor-portable.zip",
+      "bytes": 77832679,
+      "sha256": "42d2c7ebc74625ce2b895ac3229c34c46fcdbe61d6b68dd59161961d540338a3"
+    },
+    {
+      "name": "installer-qualification.json",
+      "bytes": 3157,
+      "sha256": "048e1093929e5be42168711b21d723b902ed68d1435fd080d704ae460c6644b4"
+    }
+  ],
+  "qualification": {
+    "status": "passed",
+    "source_commit": "cb91509bffd4593aac70c2ef5c52bfb5c504865c",
+    "run_id": "51669187720",
+    "run_url": "https://github.com/alexnosx/Simplicitor/actions/runs/51669187720",
+    "runner_os": "10.0.26100.0",
+    "runner_image": "20261213.340.1",
+    "msi_version": "2.6.0",
+    "executable_version": "2.6.0.0",
+    "upgrade_probe_msi_version": "2.6.1",
+    "checks": [
+      "No Simplicitor product before qualification",
+      "Intended MSI exists: Simplicitor-2.6.0.msi",
+      "Artifact hash matches: Simplicitor-2.6.0.msi",
+      "Artifact hash matches: Simplicitor-portable.zip",
+      "Ollama endpoint is unavailable",
+      "MSI refuses to install over Simplicitor 2.0.0",
+      "Refused install left no files",
+      "Refused install registered nothing",
+      "Silent MSI install succeeded",
+      "Install: exactly one Simplicitor product",
+      "Install: product version 2.6.0",
+      "Install: install location",
+      "Install: executable present",
+      "Install: executable version 2.6.0.0",
+      "Install: executable matches built payload",
+      "Install: shortcut exists",
+      "Install: shortcut target",
+      "Install: shortcut exists",
+      "Install: shortcut target",
+      "Install: app stays running for 20 seconds without Ollama",
+      "Repair target is inside the verified test installation",
+      "Same-version repair succeeded",
+      "Repair restored the removed file",
+      "Repair: exactly one Simplicitor product",
+      "Repair: product version 2.6.0",
+      "Repair: install location",
+      "Repair: executable present",
+      "Repair: executable version 2.6.0.0",
+      "Repair: executable matches built payload",
+      "Repair: shortcut exists",
+      "Repair: shortcut target",
+      "Repair: shortcut exists",
+      "Repair: shortcut target",
+      "Settings survive repair",
+      "Upgrade probe 2.6.1 is newer than 2.6.0",
+      "Upgrade probe package built",
+      "Upgrade probe package validated",
+      "Major upgrade to 2.6.1 succeeded",
+      "Upgrade: exactly one Simplicitor product",
+      "Upgrade: product version 2.6.1",
+      "Upgrade: install location",
+      "Upgrade: executable present",
+      "Upgrade: executable version 2.6.0.0",
+      "Upgrade: executable matches built payload",
+      "Upgrade: shortcut exists",
+      "Upgrade: shortcut target",
+      "Upgrade: shortcut exists",
+      "Upgrade: shortcut target",
+      "Upgrade replaced the previous ProductCode",
+      "Previous product no longer registered",
+      "Upgrade: app stays running for 20 seconds without Ollama",
+      "Settings survive upgrade",
+      "Silent uninstall succeeded",
+      "No Simplicitor product after uninstall",
+      "Install folder removed, including subfolders",
+      "Desktop shortcut removed",
+      "Start Menu shortcut removed",
+      "Settings survive uninstall"
+    ],
+    "artifacts": {
+      "Simplicitor-2.6.0.msi": "821325128e7441d20f6cfa5d355c9780e4122164fe7e66258bbc920d8c12517f",
+      "Simplicitor-portable.zip": "42d2c7ebc74625ce2b895ac3229c34c46fcdbe61d6b68dd59161961d540338a3"
+    },
+    "limitations": [
+      "Hosted-runner lifecycle check; not a native UI walkthrough or downloaded-file SmartScreen qualification."
+    ]
+  },
+  "hosted_source_suite": {
+    "passed": 2174,
+    "seconds": 622.72
+  },
+  "local_suite": {
+    "passed": 2174
+  },
+  "packaged_app_check": {
+    "result": "passed",
+    "how": "The portable app of this build ran in its real window on Alex's PC with an empty profile of its own. Opened an invented PDF and an invented Word file with the Windows file window, took both tables, joined the pages of the PDF, saved to Excel and closed.",
+    "compared": "Every cell of the saved file: 62 of 62 rows from the PDF and 9 of 9 from Word, none different.",
+    "log": "No document text and no error in the app's log.",
+    "not_checked": "Writing and editing documents with a model in the packaged app."
+  }
+}
