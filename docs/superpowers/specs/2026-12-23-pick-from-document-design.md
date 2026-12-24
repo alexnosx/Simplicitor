@@ -14,7 +14,9 @@ The AI way makes one row per file. A timesheet with 12 people gives the first pe
 
 **Goals:** copy exactly what was selected; bring several files into one table; show where every value came from; stay fast on large tables.
 
-**Not in this version:** repeating a selection on other files by itself; AI suggestions; typing values into the table; pictures and exact page layout; scanned PDFs.
+**Not in this version:** repeating a selection on other files by itself; typing values into the table; pictures and exact page layout; scanned PDFs.
+
+**Never on this screen:** AI. Decided by Alex on 2026-12-24, see the [PRD](../../../PRD.md#260-pick-from-the-document).
 
 **It has failed if** a value is wrong or missing without the user being able to see it.
 

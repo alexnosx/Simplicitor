@@ -54,11 +54,13 @@ Decided by Alex on 2026-12-23, after the AI extraction failed on his own files: 
 - A value becomes a number, percentage or date only when that is certain. Otherwise it stays text as in the document. Text never becomes a formula.
 - Clicking a value shows its place in the document and changes nothing. Undo goes back step by step.
 - Content that cannot be shown is named. A file that cannot be read is named, and the others open.
-- Save a new `.xlsx`, read it back and compare it before it replaces anything. Never change or replace a source file.
+- Save a new `.xlsx`, read it back and compare it before it replaces anything. Long texts wrap inside their cell. Never change or replace a source file.
+
+**No AI on this screen**, decided by Alex on 2026-12-24 ("Okay, no AI here"). This replaces "not in this version" in the design: it is not planned for later either. Tried first with Gemma 4 12B on invented texts: translating a cell, short versions, grouping, and reading scans. Its mistakes looked right, such as 163 hours for 183, so every value would need checking.
 
 This replaces the Pull steps in [2.5.0 UI](#250-ui), one record per file, and the extraction parts of [help for smaller models](#260-help-for-smaller-models). That code is still in the application, out of reach, until Alex has tried the new screen on his own files. Then a separate change removes it with its model checks.
 
-**Accepted limits.** The user selects in every file. The view shows text and tables, not pictures or the printed page. A PDF table without lines is shown as text. Scanned PDFs are refused.
+**Accepted limits.** The user selects in every file. The view shows text and tables, not pictures or the printed page. A PDF table without lines between its columns is shown as text. Scanned PDFs are refused.
 
 ## 2.6.0 Help for smaller models
 
