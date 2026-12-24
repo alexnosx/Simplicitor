@@ -88,5 +88,5 @@ A value becomes a number, a percentage or a date only when that is certain. Othe
 - Ticks drawn as symbols, check boxes, comments and filled-in form fields are named in a note, not shown.
 - In a PDF, a word broken inside a very narrow cell keeps a space at the break, except after a hyphen: `Ana-Maria`.
 - When the end of a page cuts a tall row in two, as Word does, the rest is a row of its own on the next page. A note names those pages.
-- A page of a table with nothing but its total, or the name of a group, shows it as text.
+- A page of a table with nothing but its total, or the name of a group, shows it as text, and the table ends there.
 - Text that someone struck out later with a PDF viewer shows like any other text. A note says so.
