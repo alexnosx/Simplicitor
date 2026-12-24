@@ -432,6 +432,61 @@ def test_a_long_group_of_rows_offers_its_first_row_as_titles(tmp_path):
     assert not found.titled and found.heads == 1
 
 
+@pytest.mark.parametrize("rows", [
+    [["13", "Exemplu Ana", "8", "CO", "8"], ["14", "Test Bogdan", "8", "8", "8"], ["15", "Model Dan", "CO", "8", "8"]],
+    [["Exemplu Ana", "CO", "8"], ["Test Bogdan", "8", "CO"], ["Model Dan", "8", "8"], ["Test Ioana", "8", "8"],
+     ["Fictiv Dan", "8", "8"], ["Model Irina", "8", "8"]],
+])
+def test_a_person_with_a_code_among_hours_is_no_title(tmp_path, rows):
+    """The second page of a timesheet begins with a person. CO above hours is no title."""
+    document = Document()
+    _table(document, rows)
+    found, = _tables(read_document(_save(document, tmp_path)))
+    assert not found.titled and found.rows == tuple(map(tuple, rows))
+
+
+def _information(tmp_path, above, bold=False):
+    """Titles and people below rows such as "Luna: septembrie 2026"; above holds (columns, text)."""
+    document = Document()
+    titles = [(1, value) for value in ("Nr.", "Nume", "1", "2", "Total")]
+    people = [[(1, value) for value in (str(i), f"Exemplu Ana{i}", "8", "8", str(150 + i))] for i in range(1, 8)]
+    _word_grid(document, [900] * 5, [*above, titles, *people])
+    table = document.tables[0]
+    if bold:
+        for cell in table.rows[len(above)].cells:
+            cell.paragraphs[0].runs[0].bold = True
+    return _tables(read_document(_save(document, tmp_path)))[0]
+
+
+@pytest.mark.parametrize("above,bold", [(above, bold) for bold in (False, True) for above in (
+    [[(5, "FOAIE DE PREZENTA")]], [[(5, "FOAIE DE PREZENTA")], [(1, "Luna:"), (4, "septembrie 2026")]],
+    [[(3, "Unitatea: EXEMPLU SRL"), (2, "Luna: septembrie 2026")]],
+)] + [([[(1, "Unitatea"), (2, "EXEMPLU SRL"), (1, "Luna"), (1, "septembrie 2026")]], True)])
+def test_rows_with_information_above_the_titles(tmp_path, above, bold):
+    found = _information(tmp_path, above, bold)
+    assert found.titled and found.title_rows == len(above) + 1 and found.titles == ("Nr.", "Nume", "1", "2", "Total")
+    assert [row[1] for row in found.rows[found.title_rows:]] == [f"Exemplu Ana{i}" for i in range(1, 8)]
+
+
+def test_a_title_row_with_an_empty_corner_stays_the_title_row(tmp_path):
+    document = Document()
+    _table(document, [["", "Ianuarie", "Februarie"], ["Ana", "100", "200"], ["Dan", "110", "210"]])
+    _table(document, [["Nume", "", "Orasul"], ["Ana", "Operator", "Iasi"], ["Dan", "Sofer", "Cluj"]])
+    first, second = _tables(read_document(_save(document, tmp_path)))
+    assert first.titles == ("", "Ianuarie", "Februarie") and second.titles == ("Nume", "", "Orasul")
+
+
+@pytest.mark.parametrize("shift", [60, 170, 450, 850])
+def test_a_border_moved_by_hand_does_not_split_a_column(tmp_path, shift):
+    """Word adds a grid line for the moved border. Every row still has its three cells."""
+    document = Document()
+    rows = [["Nume", "Ore", "Zile"], ["Ana", "168", "0"], ["Dan", "152", "2"], ["Ion", "176", "0"], ["Total", "496"]]
+    spans = [(1, 2, 1), (1, 2, 1), (2, 1, 1), (1, 2, 1), (1, 3)]
+    _word_grid(document, [4000, shift, 2000 - shift, 2000], [list(zip(*pair)) for pair in zip(spans, rows)])
+    found, = _tables(read_document(_save(document, tmp_path)))
+    assert found.rows == (*map(tuple, rows[:4]), ("Total", "496", "")) and found.span(4, 1) == (1, 2)
+
+
 def test_vertical_text_reads_in_its_own_direction(tmp_path):
     rows = [["Nr.", "Nume", "", "", ""], ["1", "Exemplu Ana", "160", "4", "2"], ["2", "Test Bogdan", "152", "", "1"]]
     path = write_pdf(tmp_path / "vertical.pdf", [

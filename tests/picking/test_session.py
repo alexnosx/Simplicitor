@@ -437,3 +437,14 @@ def test_the_points_of_a_list_keep_their_own_lines():
              for first, start, last in ((0, 0, 2), (3, 0, 5), (3, 10, 5), (4, 0, 4), (5, 0, 6))]
     assert texts == ["Sarcini:\nPredă echipamentul\nSemnează fișa", "- Analiza stocurilor din depozit\n- Planul de livrări",
                      "stocurilor din depozit\n- Planul de livrări", "din depozit", "- Planul de livrări Rest"]
+
+
+@pytest.mark.parametrize("other", ["Nume și\nprenume", "Nume  și prenume", "Nume\u00a0și prenume", "NUME ȘI PRENUME"])
+def test_titles_are_the_same_with_other_spaces_and_capitals(other):
+    session = PickSession()
+    session.add_documents([PickDocument(Path(f"{name}.docx"), (TableBlock(((title, "Ore"), (person, "168"))),), (".", ","))
+                           for name, title, person in (("a", "Nume și prenume", "Ana"), ("b", other, "Dan"))])
+    session.take_table(0)
+    assert guidance(session).action == "same"
+    session.add_same_tables()
+    assert _shown(session) == [["Nume și prenume", "Ore"], ["Ana", "168"], ["Dan", "168"]]

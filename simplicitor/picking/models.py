@@ -98,39 +98,46 @@ def join_lines(lines: Sequence[str], points: Sequence[bool]) -> str:
 
 
 def make_table(cells: Sequence[Sequence], texts: Mapping, is_bold: Callable, marked: int = 0,
-               thin_rows: Collection[int] = (), thin_columns: Collection[int] = ()) -> TableBlock:
+               thin_rows: Collection[int] = (), thin_columns: Collection[int] = (),
+               goes_on: bool = False) -> TableBlock:
     """A table from the cell that covers each place; None stands where a row has no cell.
 
     A cell that reaches down is repeated on each row, so that every row is complete. A cell that
     reaches across keeps its text in its first column. texts and is_bold are asked by cell.
-    marked is how many rows the file itself calls titles.
+    marked is how many rows the file itself calls titles. goes_on: the table began on the page
+    before, so its first row is a title only when it stands out.
     """
     width = max(map(len, cells))
-    cells = _without_thin([[*row, *[None] * (width - len(row))] for row in cells], texts, thin_columns)
+    cells = _without_needless([[*row, *[None] * (width - len(row))] for row in cells], texts, thin_columns)
     if thin_rows:
         cells = _turn(_without_thin(_turn(cells), texts, thin_rows))
     wide = frozenset((r, c) for r, row in enumerate(cells) for c in range(1, len(row))
                      if row[c] is not None and row[c] == row[c - 1])
     rows = tuple(tuple("" if (r, c) in wide else texts.get(cell, "") for c, cell in enumerate(row))
                  for r, row in enumerate(cells))
-
     table = TableBlock(rows, False, 1, wide)
 
     def bold(row: int) -> bool:
         marks = [is_bold(cell) for cell in dict.fromkeys(cells[row]) if texts.get(cell)]
         return bool(marks) and all(marks)
 
+    def has_label(row: int) -> bool:
+        return any(text.rstrip().endswith(":") for text in rows[row])
+
     def stands_over(row: int) -> bool:
         """Whether each text covers several cells of the next row, as the name of a table does."""
         spans = [table.span(row, c) for c, text in enumerate(rows[row]) if text]
-        return bool(spans) and not any(text.rstrip().endswith(":") for text in rows[row]) and all(
+        return bool(spans) and not has_label(row) and all(
             len({*cells[row + 1][first:last + 1]} - {None}) > 1 for first, last in spans)
-    marked = marked if marked < len(rows) else 0
-    over = 0
-    while over < len(rows) - 1 and stands_over(over):
-        over += 1
+    marked, last = marked if marked < len(rows) else 0, min(4, len(rows) - 1)
+    # Rows such as the name of the table or "Month: September" can stand above the titles.
+    over = next((r for r in range(last) if not stands_over(r)), last)
+    labels = next((r for r in range(over, last) if not (stands_over(r) or has_label(r))), last)
+    strong = next((r for r in range(last) if all(rows[r])), None)  # The first row with a text in every column.
+    if strong is None or not bold(strong) or bold(strong + 1):
+        strong = over
     found = []
-    for start in dict.fromkeys((over, 0)):
+    for start in dict.fromkeys((strong, over, labels, 0)):
         end = start + 1
         while end < len(rows) and any(cell is not None and cell == above
                                       for cell, above in zip(cells[end], cells[end - 1])):
@@ -147,7 +154,8 @@ def make_table(cells: Sequence[Sequence], texts: Mapping, is_bold: Callable, mar
             found.append(replace(table, heads=start + 1))
             continue
         titles = replace(table, titled=True, heads=end)
-        found.append(replace(titles, titled=looks_titled((titles.titles, *rows[end:]), proven)))
+        titled = proven or not goes_on and looks_titled((titles.titles, *rows[end:]), start in (over, 0))
+        found.append(replace(titles, titled=titled and sum(map(bool, titles.titles)) > 1))
     return next((option for option in found if option.titled), found[0] if found else table)
 
 
@@ -155,35 +163,45 @@ def _turn(cells: list[list]) -> list[list]:
     return [list(row) for row in zip(*cells)]
 
 
-def _without_thin(cells: list[list], texts: Mapping, thin: Collection[int]) -> list[list]:
-    """Drop columns too thin to hold text, unless a text stands only there.
-
-    A border moved by a hair in one row makes such a column, and would split the values below.
-    """
-    for column in sorted((column for column in thin if column < len(cells[0])), reverse=True):
-        only = {row[column] for row in cells if row[column] not in (row[:column] + row[column + 1:])}
-        if len(cells[0]) > 1 and not any(texts.get(cell) for cell in only):
+def _without_thin(cells: list[list], texts: Mapping, thin: Collection[int], needless: bool = False) -> list[list]:
+    """Drop columns too thin to hold text, unless a text stands only there. With needless, drop
+    every column in which no cell stands alone."""
+    for column in range(len(cells[0]) - 1, -1, -1):
+        if len(cells[0]) == 1:
+            break
+        alone = {row[column] for row in cells if row[column] is not None and row[column] not in (
+            row[column - 1] if column else None, row[column + 1] if column + 1 < len(row) else None)}
+        if needless and not alone or column in thin and not any(map(texts.get, alone)):
             cells = [row[:column] + row[column + 1:] for row in cells]
     return cells
 
 
-def looks_titled(rows: tuple[tuple[str, ...], ...], emphasized: bool) -> bool:
-    """Whether the first row names the columns.
+def _without_needless(cells: list[list], texts: Mapping, thin: Collection[int]) -> list[list]:
+    """The columns that the rows need. A border moved by hand in one row makes a column in which
+    no cell stands alone, and it would split the values below."""
+    return _without_thin(cells, texts, thin, needless=True)
 
-    Yes when the file marks or bolds it, or when a word stands above a column of numbers. A
-    first row with a number like those below it is data, and so is one with labels such as
-    "Name:". Text above text counts from three columns on, because two columns are often a
-    form with labels on the left.
+
+def looks_titled(rows: tuple[tuple[str, ...], ...], words_count: bool = True) -> bool:
+    """Whether the first row names the columns, when nothing in the file says so.
+
+    Yes when a word stands above a column of numbers, unless it is a code such as CO that also
+    stands among the numbers. A first row with a number like those below it is data, and so is
+    one that counts on, 13 above 14, or has labels such as "Name:". With words_count, text above
+    text counts from three columns on; two columns are often a form with labels on the left.
     """
-    if len(rows) < 2 or sum(bool(cell.strip()) for cell in rows[0]) < 2:
+    first = [title.strip() for title in rows[0]]
+    if len(rows) < 2 or sum(map(bool, first)) < 2:
         return False
-    if emphasized:
+    if first[0].isdigit() and rows[1][0].strip() == str(int(first[0]) + 1):
+        return False
+    columns = [[row[c].strip() for row in rows[1:] if row[c].strip()] for c in range(len(first))]
+    counted = [bool(below) and sum(map(is_number, below)) >= 0.8 * len(below) for below in columns]
+    codes = {text for below, numbers in zip(columns, counted) if numbers for text in below if not is_number(text)}
+    labels = [title.endswith(":") for title in first if title]
+    if any(labels) and not all(labels):
+        return False  # "Name:" and its value.
+    if any(numbers and title and title not in codes and not is_number(title) for title, numbers in zip(first, counted)):
         return True
-    numbers, labels = False, any(title.rstrip().endswith(":") for title in rows[0])
-    for column, title in enumerate(rows[0]):
-        below = [row[column] for row in rows[1:] if row[column].strip()]
-        mostly = bool(below) and sum(map(is_number, below)) >= 0.8 * len(below)
-        if mostly and title.strip() and not is_number(title) and (not labels or title.rstrip().endswith(":")):
-            return True
-        numbers = numbers or is_number(title)
-    return len(rows[0]) >= 3 and not numbers and not labels
+    return words_count and len(first) >= 3 and not any(labels) and not any(
+        is_number(title) or title in codes for title in first)
