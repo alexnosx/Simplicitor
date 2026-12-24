@@ -66,6 +66,17 @@ def test_the_footer_says_that_no_ai_is_used(window):
     assert (window._footer_privacy.text(), window._footer_model.text()) == (before[0], "other:8b")
 
 
+def test_the_advice_about_ai_models_is_not_shown_here(window):
+    window.show()
+    window._current_model = "synthetic:3b"
+    window._on_model_params_ready("synthetic:3b", 3_000_000_000)
+    assert window._capability_banner.isVisible()
+    window._show_mode("pick")
+    assert not window._capability_banner.isVisible()
+    window._show_mode("create")
+    assert window._capability_banner.isVisible()
+
+
 def test_going_back_keeps_write_as_it_was(window):
     window._create_screen._prompt_edit.setPlainText("A letter")
     window._create_screen._pull_option.click()

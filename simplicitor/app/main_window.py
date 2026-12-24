@@ -112,7 +112,11 @@ class MainWindow(QMainWindow):
 
         # Non-blocking selected-model recommendation.
         self._capability_banner = CapabilityBanner()
-        root_layout.addWidget(self._capability_banner)
+        self._model_advice = QWidget()  # Hidden on the pick screen, which uses no model.
+        advice = QVBoxLayout(self._model_advice)
+        advice.setContentsMargins(0, 0, 0, 0)
+        advice.addWidget(self._capability_banner)
+        root_layout.addWidget(self._model_advice)
 
         # Retain disabled legacy handlers/imports, without mounting Edit in the workspace.
         self._edit_panel = EditPanel(self._settings, self)
@@ -207,6 +211,7 @@ class MainWindow(QMainWindow):
                 return
             self._pick_page.reset()
         self._modes.setCurrentWidget({"edit": self._edit_page, "pick": self._pick_page}.get(mode, self._create_screen))
+        self._model_advice.setVisible(mode != "pick")
         self._top_bar.set_mode(mode)
         self._update_footer()
 

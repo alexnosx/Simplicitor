@@ -18,7 +18,7 @@ from app.config.defaults import (
 )
 from picking.models import PickDocument, TableBlock, TextBlock
 from picking.session import Source, Tints
-from picking.values import is_number
+from picking.values import MONEY, is_number
 
 TEXT, ABOVE_TABLE = -1, -2  # Line kinds; a line from 0 on is that row of a table.
 TAKE_TABLE, TABLE_TAKEN = "Take the whole table", "\u2713  Whole table taken"
@@ -28,8 +28,13 @@ CLICK_SLACK = 4  # Pixels the hand may move during a click.
 _INK, _GRID, _TITLE_BG = "#1B1B1B", "#8D99A8", "#EFF2F6"
 _SELECTION, _HOVER = "#A9CBFF", "#DCE8FF"
 _NO_TINTS = Tints({}, {}, {}, {})
-# A date, a signed number with its percent sign, or a word: never picked by half.
-_TOKEN = re.compile(r"(?<!\d)\d{1,4}([./-])\d{1,2}\1\d{1,4}(?!\d)|(?<!\w)[-\u2212]?\d+(?:[.,]\d+)*%?|\w+")
+# A date, a signed number with its percent sign, or a word: never picked by half. A space parts
+# thousands when it is a fixed one, or when decimals or a currency follow: 12 345,50, but not 0722 123 456.
+_TOKEN = re.compile(
+    r"(?<!\d)\d{1,4}([./-])\d{1,2}\1\d{1,4}(?!\d)"
+    r"|(?<![\w.,])[-\u2212]?\d{1,3}(?:[\u00a0\u202f]\d{3})+(?:[.,]\d+)?(?!\d)"
+    rf"|(?<![\w.,])[-\u2212]?\d{{1,3}}(?: \d{{3}})+(?:[.,]\d+(?!\d)|(?= ?{MONEY}(?!\w)))"
+    r"|(?<!\w)[-\u2212]?\d+(?:[.,]\d+)*%?|\w+")
 _ABBREVIATION = re.compile(r"(?:\b\w\.){2,}$")
 _QUOTES = "\"'\u201c\u201d\u201e\u2018\u2019\u00ab\u00bb"
 

@@ -13,6 +13,7 @@ from PySide6.QtWidgets import QDialog, QFileDialog, QLineEdit
 from app.config.settings import Settings
 from app.widgets.pick_screen import PickScreen
 from app.workers.pick_worker import PickWorker
+from picking.session import Source
 from tests.picking.pdf_maker import timesheet, write_pdf
 
 LEFT = Qt.MouseButton.LeftButton
@@ -242,6 +243,49 @@ def test_while_busy_nothing_can_be_changed(screen, tmp_path):
     assert screen._splitter.isEnabled()
     screen.set_busy(True, "read")
     assert not screen._cancel_btn.isHidden()
+
+
+def test_a_new_name_can_be_undone_with_the_button(screen, tmp_path, qtbot):
+    screen.add_files((contract(tmp_path / "A.docx", "Exemplu Ana", "Operator", "7.850"),))
+    drag(screen, 1, "Exemplu Ana")
+    edit = screen._table.findChild(QLineEdit)
+    edit.setFocus()
+    edit.selectAll()
+    qtbot.keyClicks(edit, "Angajat")
+    screen._undo_btn.click()
+    assert screen._table._titles[0].findChild(QLineEdit).text() == "Salariat" and screen._session.has_picks
+
+
+def test_saving_leaves_no_message_behind(screen, tmp_path, monkeypatch):
+    screen.add_files((contract(tmp_path / "A.docx", "Exemplu Ana", "Operator", "7.850"),))
+    drag(screen, 1, "Exemplu Ana")
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a: (str(tmp_path / "out.xlsx"), ""))
+    screen._save_btn.click()
+    assert screen._pages.currentWidget() is screen._saved_page and screen._status.isHidden()
+
+
+def test_cancel_answers_at_once_also_beside_open_files(screen, tmp_path):
+    screen.add_files((contract(tmp_path / "A.docx", "Exemplu Ana", "Operator", "7.850"),))
+    asked = []
+    screen.cancel_requested.connect(lambda: asked.append(True))
+    screen.set_busy(True, "read")
+    assert not screen._cancel_btn.isHidden() and screen._pages.currentWidget() is screen._work_page
+    screen._cancel_btn.click()
+    assert asked and screen._status.text() == "Cancelling..." and not screen._cancel_btn.isEnabled()
+    screen.set_busy(False)
+    assert screen._cancel_btn.isHidden() and screen._cancel_btn.isEnabled()
+
+
+def test_the_names_of_many_files_stay_readable(screen, tmp_path):
+    names = [tmp_path / f"Contract munca Exemplu Ana {i}.docx" for i in range(10)]
+    screen.add_files(tuple(contract(name, "Exemplu Ana", "Operator", "7.850") for name in names))
+    assert min(screen._files.tabRect(i).width() for i in range(10)) >= 110
+    screen.add_files((contract(tmp_path / "Exemplu & Fiii.docx", "Test Dan", "Sofer", "7.850"),))
+    drag(screen, 1, "Exemplu Ana")
+    screen._session.open_document(9)
+    screen._session.pick_words(Source(9, 1, 10, 21))
+    screen._refresh()
+    assert "&" not in screen._hint_btn.text().replace("&&", "")
 
 
 def test_undo_by_keyboard_leaves_a_name_being_typed_alone(screen, tmp_path, qtbot):

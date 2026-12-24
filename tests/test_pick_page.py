@@ -303,6 +303,9 @@ def test_a_large_table_opens_fast(qtbot):
     ("nr. 112/2026 din", 4, 7, "112"), ("10-20 zile", 3, 5, "20"), ("(treizeci) zile", 0, 9, "treizeci"),
     ("30 (treizeci) de", 0, 13, "30 (treizeci)"), ("MODEL S.R.L., CUI", 0, 13, "MODEL S.R.L."),
     ("SC MODEL S.A. și", 3, 13, "MODEL S.A."), ("  Ana  ", 0, 7, "Ana"), ("a, b", 1, 3, ""), ("„Ana”", 0, 5, "Ana"),
+    ("Total 12 345,50 lei", 11, 12, "12 345,50"), ("Total 12\u00a0345 buc", 6, 7, "12\u00a0345"),
+    ("de 1 250 000 lei", 6, 7, "1 250 000"), ("tel. 0722 123 456", 11, 12, "123"), ("CNP 190 051 599", 9, 10, "051"),
+    ("Rest: -1 250,00 lei", 9, 10, "-1 250,00"), ("Gresie 3\t150,00", 11, 12, "150,00"),
     ("RO49AAAA1B31", 4, 6, "RO49AAAA1B31"), ("2026-03-01", 5, 7, "2026-03-01"), ("1,250.00 USD", 3, 5, "1,250.00"),
 ])
 def test_snapping(text, start, end, expected):

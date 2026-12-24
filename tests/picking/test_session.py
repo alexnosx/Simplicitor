@@ -448,3 +448,54 @@ def test_titles_are_the_same_with_other_spaces_and_capitals(other):
     assert guidance(session).action == "same"
     session.add_same_tables()
     assert _shown(session) == [["Nume și prenume", "Ore"], ["Ana", "168"], ["Dan", "168"]]
+
+
+def _people(titled=True):
+    session = PickSession()
+    rows = (("Exemplu Ana", "Operator", "Iași"), ("Test Bogdan", "Șofer", "Cluj"), ("Model Dan", "Contabil", "Arad"))
+    session.add_documents([PickDocument(Path("Lista.docx"), (TableBlock(rows, titled=titled),), (".", ","))])
+    return session
+
+
+def test_the_titles_link_corrects_a_table_that_was_taken():
+    session = _people()
+    session.take_table(0)
+    session.rename_column(2, "Orașul")
+    session.remove_row(1)
+    assert session.flip_titles(0)
+    assert _shown(session) == [["", "", "Orașul"], ["Exemplu Ana", "Operator", "Iași"], ["Test Bogdan", "Șofer", "Cluj"]]
+    session.undo()
+    assert _shown(session) == [["Exemplu Ana", "Operator", "Orașul"], ["Test Bogdan", "Șofer", "Cluj"]]
+    assert session.documents[0].blocks[0].titled  # The document shows its titles again.
+    session.flip_titles(0)
+    session.toggle_column(0, 0)
+    assert [len(sheet.columns) for sheet in session.sheets] == [2]  # The same sheet, not a second one.
+
+
+def test_the_titles_link_can_find_titles_after_all():
+    session = _people(titled=False)
+    session.take_table(0)
+    session.flip_titles(0)
+    assert _shown(session) == [["Exemplu Ana", "Operator", "Iași"], ["Test Bogdan", "Șofer", "Cluj"], ["Model Dan", "Contabil", "Arad"]]
+
+
+def test_a_new_name_is_a_step_of_its_own():
+    session = _people()
+    session.take_table(0)
+    for text in ("A", "An", "Angajat"):
+        session.rename_column(0, text)
+    session.rename_column(1, "Funcția")
+    session.undo()
+    assert [c.name for c in session.sheet.columns] == ["Angajat", "Operator", "Iași"]
+    session.undo()
+    assert [c.name for c in session.sheet.columns] == ["Exemplu Ana", "Operator", "Iași"]
+    session.undo()
+    assert session.sheet.kind == "empty"
+
+
+def test_a_file_added_later_stays_after_undo():
+    session = _people()
+    session.take_table(0)
+    session.add_documents([PickDocument(Path("b.docx"), (TextBlock("Alt fișier"),), (".", ","))])
+    session.undo()
+    assert [document.name for document in session.documents] == ["Lista.docx", "b.docx"]

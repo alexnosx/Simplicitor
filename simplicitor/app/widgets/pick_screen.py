@@ -69,7 +69,12 @@ class PickScreen(QWidget):
             self._pages.addWidget(page)
         layout.addWidget(self._pages, 1)
         self._status = StatusBanner()
-        layout.addWidget(self._status)
+        self._cancel_btn = self._button("Cancel", self._cancel)
+        self._cancel_btn.hide()
+        bottom = QHBoxLayout()
+        bottom.addWidget(self._status, 1)
+        bottom.addWidget(self._cancel_btn)
+        layout.addLayout(bottom)
         self._undo_keys = QShortcut(QKeySequence.StandardKey.Undo, self)
         self._undo_keys.activated.connect(self._undo_with_keys)
         self._show_page(self._start_page)
@@ -115,8 +120,6 @@ class PickScreen(QWidget):
         inner.addStretch()
         outer.addStretch()
         outer.addWidget(self._drop, alignment=Qt.AlignmentFlag.AlignHCenter)
-        self._cancel_btn = self._button("Cancel", self.cancel_requested.emit)
-        outer.addWidget(self._cancel_btn, alignment=Qt.AlignmentFlag.AlignHCenter)
         outer.addStretch()
         return page
 
@@ -152,7 +155,7 @@ class PickScreen(QWidget):
         card, layout = self._card()
         row = QHBoxLayout()
         row.setContentsMargins(8, 6, 8, 0)
-        self._files = self._tab_bar()
+        self._files = self._tab_bar(90)  # With many files the tabs scroll, so their names stay readable.
         self._files.setIconSize(QSize(18, 18))
         self._files.setAccessibleName("Your files")
         self._files.currentChanged.connect(self._open_file)
@@ -261,7 +264,7 @@ class PickScreen(QWidget):
         return card, layout
 
     @staticmethod
-    def _tab_bar() -> QTabBar:
+    def _tab_bar(least: int = 0) -> QTabBar:
         bar = QTabBar()
         bar.setExpanding(False)
         bar.setUsesScrollButtons(True)
@@ -269,7 +272,7 @@ class PickScreen(QWidget):
         bar.setElideMode(Qt.TextElideMode.ElideMiddle)
         bar.setStyleSheet(
             f"QTabBar::tab {{ background: transparent; color: {MUTED_TEXT_COLOR}; border: none; "
-            "border-bottom: 3px solid transparent; padding: 6px 14px 6px 10px; max-width: 220px; }"
+            f"border-bottom: 3px solid transparent; padding: 6px 14px 6px 10px; max-width: 220px; min-width: {least}px; }}"
             f"QTabBar::tab:selected {{ color: {SUCCESS_COLOR}; border-bottom: 3px solid {SUCCESS_COLOR}; "
             "font-weight: 600; }"
             f"QTabBar::tab:hover:!selected {{ background: {INFO_BANNER_BG_COLOR}; }}"
@@ -346,7 +349,7 @@ class PickScreen(QWidget):
         self._change(self._session.pick_words, replace(source, document=self._session.current))
 
     def _flip_titles(self, block: int) -> None:
-        self._session.flip_titles(block)
+        self._unsaved = self._session.flip_titles(block) or self._unsaved
         self._refresh()
 
     def _cell_clicked(self, row: int, column: int) -> None:
@@ -360,6 +363,7 @@ class PickScreen(QWidget):
     def _rename(self, column: int, name: str) -> None:
         self._session.rename_column(column, name)
         self._unsaved = True
+        self._undo_btn.setEnabled(self._session.can_undo)
         self._show_hint()
 
     def _hint_clicked(self) -> None:
@@ -457,6 +461,7 @@ class PickScreen(QWidget):
                  for sheet in self._session.sheets if sheet.columns]
         self._saved_text.setText("\n".join([Path(path).name, "", *lines, "", "Your documents are not changed."]))
         self._saved_text.setToolTip(path)
+        self._status.hide_message()
         self._show_page(self._saved_page)
 
     def _open_saved(self) -> None:
@@ -467,6 +472,12 @@ class PickScreen(QWidget):
             self.show_failure("Could not open the saved file. Open it from its folder.")
 
     # The rest of the window
+
+    def _cancel(self) -> None:
+        """The file being read is finished first, so say at once that the click has arrived."""
+        self._cancel_btn.setEnabled(False)
+        self._status.show_message("Cancelling...")
+        self.cancel_requested.emit()
 
     @Slot(str)
     def show_failure(self, message: str) -> None:
@@ -482,6 +493,7 @@ class PickScreen(QWidget):
         """Hold everything still while a file is read or saved; only reading can be cancelled."""
         self._busy = busy
         self._cancel_btn.setVisible(busy and action == "read")
+        self._cancel_btn.setEnabled(True)
         for control in (self._browse_btn, self._add_btn, self._back_btn, self._splitter, self._hint_btn,
                         self._open_btn, self._table_btn, self._again_btn):
             control.setEnabled(not busy)
@@ -547,5 +559,4 @@ class PickScreen(QWidget):
     def _show_page(self, page: QWidget) -> None:
         self._pages.setCurrentWidget(page)
         self._steps.set_current((self._start_page, self._work_page, self._saved_page).index(page))
-        self._cancel_btn.setVisible(self._busy)
         self._apply_split()

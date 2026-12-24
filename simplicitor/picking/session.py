@@ -77,6 +77,10 @@ class Tints:
     titles: dict[tuple[int, int], int]
 
 
+def _name(title: str) -> str:
+    return " ".join(title.split())
+
+
 def suggest_name(before: str) -> str:
     """A column name from the words before the pick: "Salariat: " gives "Salariat"."""
     sentence = re.split(r"[.;]\s+(?=\w)|\n", before.replace("\t", " "))[-1].strip()
@@ -100,6 +104,7 @@ class PickSession:
         self.looked_at: tuple[int, int] | None = None
         self.landed: tuple[int, int, int, int] | None = None
         self._past: list[tuple] = []
+        self._renaming: int | None = None  # The column whose name is being typed.
 
     @property
     def sheet(self) -> Sheet:
@@ -127,12 +132,28 @@ class PickSession:
         self.sheet_index, self.looked_at, self.landed = index, None, None
         self.target = self._free_cell(self.sheet, self.current)
 
-    def flip_titles(self, block: int) -> None:
-        """The first rows of a table are data after all, or hold titles after all."""
-        document = self.documents[self.current]
+    def flip_titles(self, block: int) -> bool:
+        """The first rows of a table are data after all, or hold titles after all.
+
+        A sheet that was taken from this whole table follows. Returns whether one did.
+        """
+        self._remember()
+        document, part = self.documents[self.current], self._whole(self.current, block)
         blocks = list(document.blocks)
-        blocks[block] = replace(blocks[block], titled=not blocks[block].titled)
+        old = blocks[block]
+        new = blocks[block] = replace(old, titled=not old.titled)
         self.documents[self.current] = replace(document, blocks=tuple(blocks))
+        sheets = [sheet for sheet in self.sheets if sheet.kind == "table" and sheet.parts == [part]]
+        for sheet in sheets:
+            whole = self._whole(self.current, block)
+            kept = [row for row in sheet.rows if row.place[2] >= whole[2]]
+            sheet.rows, sheet.parts, sheet.titles = [], [], new.titles
+            self._add_rows(whole, range(whole[2], part[2]), sheet)
+            sheet.rows += kept
+            for column, taken in zip(sheet.columns, sheet.taken):
+                if column.name == _name(old.titles[taken]):  # Not one that the user typed.
+                    column.name = _name(new.titles[taken])
+        return bool(sheets)
 
     # Picking
 
@@ -246,7 +267,14 @@ class PickSession:
         return None
 
     def rename_column(self, column: int, name: str) -> None:
+        """Typing a name is one step for undo, however many letters it has."""
+        if self._renaming != column:
+            self._remember()
+            self._renaming = column
         self.sheet.columns[column].name = name
+        if self._past[-1][0][self.sheet_index].columns[column].name == name:
+            self._past.pop()  # Typed and taken back again.
+            self._renaming = None
 
     def remove_column(self, column: int) -> None:
         self._remember()
@@ -269,8 +297,9 @@ class PickSession:
 
     def undo(self) -> None:
         if self._past:
-            self.sheets, self.sheet_index, self.target, self.current = self._past.pop()
-            self.looked_at = self.landed = None
+            self.sheets, self.sheet_index, self.target, self.current, documents = self._past.pop()
+            self.documents[:len(documents)] = documents  # Files added since then stay.
+            self.looked_at = self.landed = self._renaming = None
 
     def tints(self, document: int) -> Tints:
         tints = Tints({}, {}, {}, {})
@@ -308,8 +337,9 @@ class PickSession:
     # Inside
 
     def _remember(self) -> None:
-        self.looked_at = self.landed = None
-        self._past.append(([s.copy() for s in self.sheets], self.sheet_index, self.target, self.current))
+        self.looked_at = self.landed = self._renaming = None
+        self._past.append(([s.copy() for s in self.sheets], self.sheet_index, self.target, self.current,
+                           list(self.documents)))
         del self._past[:-_UNDO_STEPS]
 
     def _cell(self, source: Source, text: str) -> Cell:
@@ -420,19 +450,20 @@ class PickSession:
             if column in sheet.taken:
                 continue
             sheet.taken.append(column)
-            name = " ".join(table.titles[column].split()) if table.titled else ""
-            sheet.columns.append(Column(name, self._color()))
+            sheet.columns.append(Column(_name(table.titles[column]), self._color()))
             for row in sheet.rows:
                 row.cells.append(self._table_cell(*row.place, column))
         self.landed = (0, before, len(sheet.rows) - 1, len(sheet.columns) - 1)
         self.target = None
 
-    def _add_rows(self, part: tuple[int, int, int, int]) -> None:
+    def _add_rows(self, part: tuple[int, int, int, int], rows: Iterable[int] | None = None,
+                  sheet: Sheet | None = None) -> None:
         document, block, first, last = part
-        self.sheet.parts.append(part)
-        for r in range(first, last + 1):
-            self.sheet.rows.append(Row(document, [self._table_cell(document, block, r, c)
-                                                  for c in self.sheet.taken], (document, block, r)))
+        sheet = sheet or self.sheet
+        sheet.parts.append(part)
+        for r in range(first, last + 1) if rows is None else rows:
+            sheet.rows.append(Row(document, [self._table_cell(document, block, r, c) for c in sheet.taken],
+                                  (document, block, r)))
 
     def _table_cell(self, document: int, block: int, row: int, column: int) -> Cell | None:
         text = self.documents[document].blocks[block].rows[row][column]
