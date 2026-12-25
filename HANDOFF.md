@@ -1,18 +1,19 @@
 ---
 description: "Windows desktop app for document extraction into Excel and editing Word documents."
 state: waiting
-last_worked_on: "2026-12-25T00:53:23+02:00"
+last_worked_on: "2026-12-25T10:17:38+02:00"
 last_assistant: Claude
 ---
 
 ## Status
-2.6.0 is published and checked. Pull information into Excel now works without AI: you see the document and select what goes into the table.
+2.6.0 is published: Pull information into Excel works without AI. Since then, main also lost the old AI extraction code and a Cancel button that never worked; both go out with the next release.
 
 ## Next action
-Alex says whether Claude may remove the old AI extraction code, which nobody can reach any more. Alex's Mac colleague still has to try the Mac pilot.
+Alex's Mac colleague tries the Mac pilot. Alex says when he wants the next release.
 
 ## Sources
 - [Windows v2.6.0 release](https://github.com/alexnosx/Simplicitor/releases/tag/v2.6.0)
+- [Removal of the AI extraction, pull request 4](https://github.com/alexnosx/Simplicitor/pull/4)
 - [New screen, pull request 3](https://github.com/alexnosx/Simplicitor/pull/3)
 - [Help for smaller models, pull request 2](https://github.com/alexnosx/Simplicitor/pull/2)
 - [Pilot status at 66a9f45](https://github.com/alexnosx/Simplicitor/blob/66a9f45078d29fcd5f1f2093848a4233b1cf16b2/docs/PROJECT_STATUS.md)
