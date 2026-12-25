@@ -20,7 +20,7 @@ The four large files scored 6/10, 9/10, 8/10, and 10/10. Their 32 correctly extr
 
 ## Method and scope
 
-Exactly one --full-pipeline run used the existing 32-file [manifest](../../tests/extraction/fixtures/full-pipeline-manifest.json), production extraction/sectioning, saved candidates, reopened Data/Evidence, and the existing value scorer. No sectioned fixtures were added. All workbooks saved/reopened and all reader-emitted units were processed; no failed/excluded units, request errors, or reader warnings were reported. Each large DOCX used five requests; each large PDF three.
+Exactly one --full-pipeline run used the existing 32-file [manifest](https://github.com/alexnosx/Simplicitor/blob/v2.6.0/tests/extraction/fixtures/full-pipeline-manifest.json), production extraction/sectioning, saved candidates, reopened Data/Evidence, and the existing value scorer. No sectioned fixtures were added. All workbooks saved/reopened and all reader-emitted units were processed; no failed/excluded units, request errors, or reader warnings were reported. Each large DOCX used five requests; each large PDF three.
 
 Selected original profile: qwen3:8b, actual model qwen3:8b-q4_K_M, reported 8.2B, Q4_K_M. Settings stayed num_ctx=16384, num_predict=4096, temperature=0, seed=0, think=false, timeout 180 seconds. SYSTEM_PROMPT, request format, fixture files, labels, columns, profiles/settings, dependencies, and LICENSE are unchanged.
 

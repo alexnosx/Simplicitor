@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Remove the code of the AI extraction, with its model checks and test files. Nobody could reach it since 2.6.0, and nothing on the screens changes. The app still deletes the work folders that 2.0.0 to 2.5.1 may have left behind.
+
 ## v2.6.0, 2026-12-25
 
 Published as [v2.6.0](https://github.com/alexnosx/Simplicitor/releases/tag/v2.6.0) and verified as Latest with MSI, portable ZIP, checksums and the tagged release notes as its body. Verification: [docs/releases/v2.6.0.json](docs/releases/v2.6.0.json).

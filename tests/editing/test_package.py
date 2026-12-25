@@ -122,15 +122,14 @@ def _first_page_header(document, text):
     section.first_page_header.paragraphs[0].text = text
 
 
-@pytest.mark.parametrize("body, header, merged, refused", [
-    (900_000, 0, 0, False),
-    (900_001, 0, 0, True),
-    (899_500, 1_000, 0, True),
-    (0, 0, 451_000, False),
+@pytest.mark.parametrize("body, header, merged, pages", [
+    (900_000, 0, 0, 300),
+    (900_001, 0, 0, 301),
+    (899_500, 1_000, 0, 301),
+    (0, 0, 451_000, 151),  # a merged cell counts once
 ])
-def test_page_limit_counts_exactly_like_extraction(tmp_path, body, header, merged, refused):
+def test_page_limit_counts_text_headers_and_merged_cells_once(tmp_path, body, header, merged, pages):
     from docx import Document
-    from extraction.source_readers import _read_docx
     document = Document()
     if body:
         document.add_paragraph("x" * body)
@@ -142,8 +141,8 @@ def test_page_limit_counts_exactly_like_extraction(tmp_path, body, header, merge
     path = tmp_path / "limit.docx"
     document.save(path)
     from editing.package import _page_cost
-    assert _page_cost(Document(path)) == _read_docx(path, "x").page_cost
-    if refused:
+    assert _page_cost(Document(path)) == pages
+    if pages > 300:
         with pytest.raises(EditError, match="over 300 pages"):
             open_document(path)
     else:

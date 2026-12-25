@@ -9,28 +9,22 @@ import pytest
 
 from app.services.ollama_client import OllamaConnectionError
 from app.workers.edit_worker import EditSetup, EditWorker
-from app.workers.extraction_worker import ExtractionSetup, ExtractionWorker
 from app.workers.generate_worker import GenerateWorker
 from app.workers.manipulate_worker import ManipulateWorker
 from app.workers.template_worker import TemplateGenerateWorker
-from extraction.models import ExtractionProfile
 from templates_engine.manifest import load_manifest
 
 
 def _worker(kind, outcome, tmp_path, monkeypatch):
     """Use real worker processing, replacing only the model or template-engine boundary."""
-    if kind in ("edit", "extraction"):
+    if kind == "edit":
         source = tmp_path / "synthetic.docx"
         document = Document()
         document.add_paragraph("Synthetic amount 90.")
         document.save(source)
         if outcome == "failure":
             source.write_bytes(b"not a DOCX package")
-        if kind == "edit":
-            worker = EditWorker("open", EditSetup(path=source))
-        else:
-            worker = ExtractionWorker("inspect", ExtractionSetup(
-                (source,), "", (), ExtractionProfile("synthetic:8b")), None)
+        worker = EditWorker("open", EditSetup(path=source))
         if outcome == "cancelled":
             worker.cancel()
         return worker, (worker.finished,), Qt.ConnectionType.DirectConnection
@@ -72,7 +66,6 @@ def _worker(kind, outcome, tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("kind,outcome", [
     ("edit", "success"), ("edit", "failure"), ("edit", "cancelled"),
-    ("extraction", "success"), ("extraction", "failure"), ("extraction", "cancelled"),
     ("generate", "success"), ("generate", "failure"), ("generate", "unknown-type"),
     ("generate", "missing-prompt"), ("generate", "retry-success"),
     ("generate", "retry-failure"),

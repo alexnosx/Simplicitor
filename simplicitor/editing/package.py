@@ -143,7 +143,7 @@ def open_document(path: Path) -> OpenedDocument:
 
 
 def _page_cost(document) -> int:
-    """Page equivalents counted exactly as extraction.source_readers._read_docx counts them:
+    """Page equivalents by text length:
     the body and each distinct header/footer part (all variants), paragraph text and the text
     of each physical table cell (its paragraphs joined by newlines)."""
     containers = [document]

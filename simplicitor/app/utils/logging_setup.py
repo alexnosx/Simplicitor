@@ -9,7 +9,7 @@ from app.config.defaults import LOG_BACKUP_COUNT, LOG_FILE_NAME
 logger = logging.getLogger(__name__)
 # Only these write details. A library can put document text into its own: pdfminer logs every
 # word of a PDF, which also makes reading ten times slower.
-_OWN = ("app", "editing", "extraction", "picking", "templates_engine")
+_OWN = ("app", "editing", "picking", "templates_engine")
 _OLD_LOG = re.compile(r"simplicitor_app\.log(?:\.\d{8})?")  # Its name up to 2.5.1.
 
 

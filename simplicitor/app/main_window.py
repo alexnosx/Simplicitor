@@ -1,12 +1,12 @@
 # simplicitor/app/main_window.py
 import logging
 import re
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QThread, QTimer, Qt, Signal, Slot
 from PySide6.QtGui import QCloseEvent, QFontMetrics, QIcon
-from PySide6.QtWidgets import QDialog, QFileDialog, QLabel, QHBoxLayout, QMainWindow, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QDialog, QLabel, QHBoxLayout, QMainWindow, QStackedWidget, QVBoxLayout, QWidget
 
 from app.config.defaults import (
     APP_NAME, BACKGROUND_COLOR, OLLAMA_BASE_URL, MUTED_TEXT_COLOR, FONT_SIZE_BODY_PT,
@@ -14,9 +14,10 @@ from app.config.defaults import (
     WINDOW_DEFAULT_WIDTH, WINDOW_DEFAULT_HEIGHT,
     FILE_TYPE_EXTENSIONS, TEMPLATE_FILE_TYPE,
     LEGACY_EDIT_DISABLED_MESSAGE,
-    EXTRACTION_SAVE_FILTER, MODEL_TOO_BIG_WARNING,
+    MODEL_TOO_BIG_WARNING,
 )
 from app.utils.file_utils import resource_path, truncate_path
+from app.utils.old_jobs import remove_old_jobs
 from app.version import __version__
 from app.config.settings import Settings
 from app.services.ollama_client import OllamaClient
@@ -32,11 +33,8 @@ from app.workers.generate_worker import GenerateWorker
 from app.workers.manipulate_worker import ManipulateWorker
 from app.workers.ollama_worker import OllamaWorker
 from app.workers.template_worker import TemplateGenerateWorker
-from app.workers.extraction_worker import ExtractionSetup, ExtractionWorker
 from app.workers.edit_worker import EditSetup, EditWorker
 from app.workers.pick_worker import PickSetup, PickWorker
-from extraction.jobs import cleanup_old_jobs, create_job, discard_job, same_path
-from extraction.models import Candidate
 from templates_engine.config import ensure_default_templates, get_app_data_dir
 
 logger = logging.getLogger(__name__)
@@ -49,7 +47,7 @@ class MainWindow(QMainWindow):
     """Root application window.
 
     Hosts Create and selective Word editing screens.
-    Ollama discovery, extraction, and generation run on worker threads.
+    Ollama discovery, picking, editing and generation run on worker threads.
     """
 
     # Internal signal: emitting this triggers an immediate Ollama connectivity
@@ -66,20 +64,16 @@ class MainWindow(QMainWindow):
         self._current_model = ""
         self._banner_dismissed_for = ""
         self._size_warning_needed = False
-        self._generating = self._closing = self._cancel_pending = False
+        self._generating = self._closing = False
         self._ollama_stop_pending = False
-        self._extraction_thread = self._extraction_worker = None
         self._edit_thread = self._edit_worker = None
         self._pick_thread = self._pick_worker = None
         self._edit_epoch = 0
         self._edit_cancel_pending = self._edit_save_again = False
         self._close_failed = False
-        self._extraction_job: Path | None = None
-        self._progress_shown = False  # a worker progress line is on screen
-        self._app_data = get_app_data_dir()
         self._cleanup_error = False
         try:
-            cleanup_old_jobs(self._app_data, datetime.now(timezone.utc))
+            remove_old_jobs(get_app_data_dir())
         except OSError:
             self._cleanup_error = True
         self._build_ui()
@@ -182,12 +176,6 @@ class MainWindow(QMainWindow):
             (screen.template_cleared, self._on_template_cleared),
             (screen.file_type_changed, self._on_file_type_changed),
             (screen.retry_requested, self._recheck_connection.emit),
-            (screen.inspect_requested, lambda setup: self._start_extraction("inspect", setup)),
-            (screen.propose_requested, lambda setup: self._start_extraction("propose", setup)),
-            (screen.extract_requested, lambda setup: self._start_extraction("extract", setup)),
-            (screen.cancel_requested, self._cancel_extraction),
-            (screen.save_requested, self._on_extraction_save_requested),
-            (screen.setup_changed, self._discard_review_job),
             (screen.busy_changed, self._set_modes_enabled),
         )
         for signal, handler in self._screen_connections:
@@ -356,8 +344,7 @@ class MainWindow(QMainWindow):
         self._capability_banner.hide_banner()
 
     def _operation_busy(self) -> bool:
-        return (self._generating or self._extraction_thread is not None or self._edit_thread is not None
-                or self._pick_thread is not None)
+        return self._generating or self._edit_thread is not None or self._pick_thread is not None
 
     def _on_edit_open_requested(self, path: Path) -> None:
         self._start_edit("open", EditSetup(path=path))
@@ -547,159 +534,6 @@ class MainWindow(QMainWindow):
         self._resume_discovery_after_failed_close()
         self._close_when_idle()
 
-    def _discard_review_job(self) -> None:
-        if self._extraction_job is not None and self._extraction_thread is None:
-            try:
-                discard_job(self._extraction_job)
-                self._extraction_job = None
-            except OSError:
-                self._create_screen.show_status("Could not clear the temporary job. "
-                                                   "Close any open temporary workbook and retry.", True)
-
-    def _start_extraction(self, action: str, setup: ExtractionSetup, **kwargs) -> None:
-        if (self._create_screen.route() != "pull" or self._operation_busy() or self._closing):
-            return
-        panel = self._create_screen
-        if action != "save":
-            panel.clear_review()
-            self._discard_review_job()
-            if self._extraction_job is not None:
-                return
-        if action == "extract":
-            if not panel.columns_confirmed():
-                panel.show_status("Confirm the columns before extracting.", True)
-                return
-            try:
-                self._extraction_job = create_job(self._app_data)
-            except OSError:
-                panel.show_status("Could not create a temporary job. Check application-data access.", True)
-                return
-            kwargs["job_dir"] = self._extraction_job
-        self._cancel_pending = False
-        worker = ExtractionWorker(action, setup, self._ollama_client, **kwargs)
-        thread = QThread(self)
-        self._extraction_worker, self._extraction_thread = worker, thread
-        worker.moveToThread(thread)
-        thread.started.connect(worker.run)
-        worker.progress.connect(self._on_extraction_progress)
-        worker.source_progress.connect(self._on_source_progress)
-        worker.inspection_ready.connect(self._on_inspection_ready)
-        worker.columns_ready.connect(self._on_columns_ready)
-        worker.candidate_ready.connect(self._on_candidate_ready)
-        worker.failed.connect(self._on_extraction_failed)
-        worker.cancelled.connect(self._on_extraction_cancelled)
-        worker.saved.connect(self._on_extraction_saved)
-        worker.finished.connect(thread.quit, Qt.ConnectionType.DirectConnection)
-        thread.finished.connect(worker.deleteLater)
-        thread.finished.connect(self._on_extraction_thread_finished)
-        panel.set_busy(True, saving=action == "save", action=action)
-        self._top_bar._model_combo.setEnabled(False)
-        thread.start()
-
-    @Slot(str)
-    def _on_extraction_progress(self, message: str) -> None:
-        if self._create_screen.route() != "pull":
-            return
-        self._progress_shown = True
-        self._create_screen.show_progress(message)
-
-    @Slot(str, int, int)
-    def _on_source_progress(self, source_id: str, done: int, total: int) -> None:
-        if (self._create_screen.route() == "pull"
-                and not self._cancel_pending and not self._closing):
-            self._create_screen.show_source_progress(source_id, done, total)
-
-    @Slot(object)
-    def _on_inspection_ready(self, documents: tuple) -> None:
-        if (self._create_screen.route() == "pull"
-                and not self._cancel_pending and not self._closing):
-            self._create_screen.show_inspection(documents)
-
-    @Slot(object)
-    def _on_columns_ready(self, columns: tuple) -> None:
-        if (self._create_screen.route() == "pull"
-                and not self._cancel_pending and not self._closing):
-            self._create_screen.set_columns(columns)
-
-    @Slot(object, object)
-    def _on_candidate_ready(self, candidate: Candidate, cells: tuple) -> None:
-        if (self._create_screen.route() == "pull"
-                and not self._cancel_pending and not self._closing):
-            self._create_screen.show_candidate(candidate, cells)
-
-    @Slot(str, object)
-    def _on_extraction_failed(self, message: str, issues: tuple) -> None:
-        if self._create_screen.route() == "pull" and not self._closing:
-            self._progress_shown = False
-            self._create_screen.show_failure(message, issues)
-
-    @Slot()
-    def _on_extraction_cancelled(self) -> None:
-        if self._create_screen.route() == "pull" and not self._closing:
-            self._progress_shown = False
-            self._create_screen.show_status("Cancelled. Your setup is retained.")
-
-    @Slot(str)
-    def _on_extraction_saved(self, path: str) -> None:
-        if self._create_screen.route() == "pull" and not self._closing:
-            self._progress_shown = False
-            self._create_screen.show_status("Workbook saved successfully.")
-            self._create_screen.show_open_file_btn(path)
-
-    def _cancel_extraction(self) -> None:
-        if self._extraction_worker is not None and self._extraction_worker.action != "save":
-            self._cancel_pending = True
-            self._extraction_worker.cancel()
-            self._create_screen.clear_review()
-            self._create_screen.show_status("Cancelling after the current local operation...")
-            self._create_screen.disable_cancel()
-
-    @Slot()
-    def _on_extraction_thread_finished(self) -> None:
-        if self._extraction_thread is None:
-            return
-        if not self._extraction_thread.wait(0):
-            QTimer.singleShot(10, self._on_extraction_thread_finished)
-            return
-        self._extraction_thread.deleteLater()
-        action = self._extraction_worker.action
-        self._extraction_thread = self._extraction_worker = None
-        if self._progress_shown:  # clear stale progress before cleanup can report a failure
-            self._progress_shown = False
-            self._create_screen.clear_status()
-        if action == "extract" and (self._cancel_pending or self._closing
-                                    or self._create_screen.candidate() is None):
-            self._discard_review_job()
-        self._create_screen.set_busy(False)
-        self._top_bar._model_combo.setEnabled(bool(self._top_bar.current_model()))
-        if action in ("propose", "extract"):
-            self._request_card_fit()
-        if action == "inspect":
-            self._create_screen.inspection_finished()
-            if not self._cancel_pending and not self._closing:
-                self._create_screen.resume_pending_confirmation()
-        self._close_when_idle()
-
-    def _on_extraction_save_requested(self, candidate: Candidate, acknowledge: bool) -> None:
-        panel = self._create_screen
-        if (self._operation_busy() or self._closing or candidate is None
-                or candidate != panel.candidate() or (candidate.issues and not acknowledge)):
-            return
-        destination, _ = QFileDialog.getSaveFileName(
-            self, "Save extracted workbook", str(Path(self._settings.generated_dir) / "extraction.xlsx"),
-            EXTRACTION_SAVE_FILTER, options=QFileDialog.Option(0))
-        if not destination:
-            return
-        path = Path(destination)
-        if any(same_path(path, source) for source in candidate.source_paths):
-            panel.show_status("Save As cannot replace a source file. Choose another destination.", True)
-            return
-        if path.suffix.lower() != ".xlsx":
-            panel.show_status("Save As requires an .xlsx destination.", True)
-            return
-        self._start_extraction("save", panel.snapshot(False), candidate=candidate, destination=path,
-                               acknowledge_issues=acknowledge)
-
     @Slot()
     def _on_ollama_thread_finished(self) -> None:
         if self._ollama_thread is None:
@@ -746,8 +580,6 @@ class MainWindow(QMainWindow):
             save_dir: Directory where the generated file should be saved.
             prompt: The user's natural-language prompt.
         """
-        if self._create_screen.route() != "write":
-            return
         if not self._current_model:
             logger.warning("Generate requested but no model selected")
             self._create_screen.show_status(
@@ -806,7 +638,7 @@ class MainWindow(QMainWindow):
 
     def _on_generate_started(self) -> None:
         """Called when GenerateWorker begins execution."""
-        if self._create_screen.route() != "write" or self._closing:
+        if self._closing:
             return
         self._create_screen.set_generating(True)
         self._create_screen.clear_status()
@@ -817,7 +649,7 @@ class MainWindow(QMainWindow):
         Args:
             msg: Human-readable progress message.
         """
-        if self._create_screen.route() == "write" and not self._closing:
+        if not self._closing:
             self._create_screen.show_status(msg, is_error=False)
 
     def _on_generate_completed(self, path: str) -> None:
@@ -826,7 +658,7 @@ class MainWindow(QMainWindow):
         Args:
             path: Absolute path to the generated file.
         """
-        if self._create_screen.route() != "write" or self._closing:
+        if self._closing:
             return
         self._create_screen.clear_prompt()
         self._create_screen.show_status(
@@ -844,7 +676,7 @@ class MainWindow(QMainWindow):
         Args:
             msg: User-friendly error message.
         """
-        if self._create_screen.route() != "write" or self._closing:
+        if self._closing:
             return
         self._create_screen.show_status(msg, is_error=True)
         logger.error("Generation failed")
@@ -927,7 +759,7 @@ class MainWindow(QMainWindow):
 
     def _on_template_started(self) -> None:
         """Called when TemplateGenerateWorker begins execution."""
-        if self._create_screen.route() != "write" or self._closing:
+        if self._closing:
             return
         self._create_screen.set_generating(True)
         self._create_screen.clear_status()
@@ -935,7 +767,7 @@ class MainWindow(QMainWindow):
     def _on_template_completed(self, path: str, issues: object) -> None:
         """Called when the template pipeline writes the deck. Clears the loaded template
         (reset-after-generate) and surfaces the result like the freeform flow."""
-        if self._create_screen.route() != "write" or self._closing:
+        if self._closing:
             return
         self._create_screen.clear_prompt()
         primary = "File created successfully"
@@ -951,7 +783,7 @@ class MainWindow(QMainWindow):
 
     def _on_template_failed(self, msg: str) -> None:
         """Called when the template pipeline fails. Keeps the loaded template for retry."""
-        if self._create_screen.route() != "write" or self._closing:
+        if self._closing:
             return
         self._create_screen.show_status(msg, is_error=True)
         logger.error("Template generation failed")
@@ -1086,7 +918,7 @@ class MainWindow(QMainWindow):
     # ── Window lifecycle ──────────────────────────────────────────────────────
 
     def closeEvent(self, event: QCloseEvent) -> None:
-        """Cooperate with workers; never destroy a live thread or delete an open job."""
+        """Cooperate with workers; never destroy a live thread."""
         saving = self._pick_worker is not None and self._pick_worker.action == "save"
         if (not self._closing and not saving
                 and self._modes.currentWidget() is self._pick_page and not self._pick_page.confirm_discard()):
@@ -1094,16 +926,14 @@ class MainWindow(QMainWindow):
             return
         self._closing = True
         self._cancel_pick()
-        if self._extraction_worker is not None:
-            self._cancel_extraction()
         if self._edit_worker is not None and self._edit_worker.action != "save":
             self._cancel_edit()
         if getattr(self, "_ollama_worker", None) is not None and not self._ollama_stop_pending:
             self._ollama_stop_pending = True
             self._stop_ollama_requested.emit()
         waiting = False
-        for name in ("_ollama_thread", "_extraction_thread", "_generate_thread",
-                     "_manipulate_thread", "_template_thread", "_edit_thread", "_pick_thread"):
+        for name in ("_ollama_thread", "_generate_thread", "_manipulate_thread", "_template_thread",
+                     "_edit_thread", "_pick_thread"):
             thread = getattr(self, name, None)
             if thread is not None:
                 if name in ("_edit_thread", "_pick_thread"):
@@ -1113,8 +943,8 @@ class MainWindow(QMainWindow):
                     if name != "_ollama_thread":
                         thread.quit()
                     thread.wait(100)
-                # Finished slots must release references and job ownership on the
-                # GUI thread before last-window close can stop its event loop.
+                # Finished slots must release references on the GUI thread before
+                # last-window close can stop its event loop.
                 waiting = True
         if waiting:
             event.ignore()
@@ -1125,5 +955,4 @@ class MainWindow(QMainWindow):
             else:
                 self._create_screen.show_status("Waiting for local processing to stop before closing...")
             return
-        self._discard_review_job()
         super().closeEvent(event)

@@ -49,7 +49,6 @@ def test_the_card_opens_the_screen_without_ollama(window, qtbot, word):
     page = window._pick_page
     assert window._modes.currentWidget() is page and page._pages.currentWidget() is page._work_page
     assert window._top_bar._create_mode_btn.isChecked()
-    assert window._extraction_thread is None and window._create_screen.route() == "write"
     _pick(window)
     assert page._session.cell(0, 0).text == "Exemplu Ana"
 

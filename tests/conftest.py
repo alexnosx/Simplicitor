@@ -16,8 +16,8 @@ def collect_garbage_on_main_thread():
     """Run Python's cyclic garbage collection only here, on the main thread, after each test.
 
     Automatic collection can start in any thread that allocates, including a worker
-    QThread; destroying a leftover QObject there can deadlock Qt (hosted runs hung in
-    MainWindow._on_candidate_ready on 2026-10-13).
+    QThread; destroying a leftover QObject there can deadlock Qt (hosted runs hung that
+    way on 2026-10-13).
     """
     gc.disable()
     yield
@@ -62,8 +62,8 @@ def auto_show_widgets(qtbot, monkeypatch):
 
     def patched_add(widget, **kwargs):
         thread_names = (
-            ("_ollama_thread", "_extraction_thread", "_generate_thread",
-             "_template_thread", "_manipulate_thread", "_edit_thread", "_pick_thread")
+            ("_ollama_thread", "_generate_thread", "_template_thread",
+             "_manipulate_thread", "_edit_thread", "_pick_thread")
             if hasattr(widget, "_close_when_idle") else ())
         if thread_names:
             prior_close = kwargs.pop("before_close_func", None)

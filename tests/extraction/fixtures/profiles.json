@@ -1,6 +1,0 @@
-{
-  "candidates": [
-    {"name": "gemma4:12b", "model": "gemma4:12b", "reference_only": false},
-    {"name": "qwen3:8b", "model": "qwen3:8b-q4_K_M", "reference_only": false}
-  ]
-}

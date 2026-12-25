@@ -137,7 +137,7 @@ def test_facts_from_two_contracts(screen, tmp_path, monkeypatch):
 
 
 def test_the_readme_steps(screen, tmp_path, monkeypatch):
-    fixtures = Path(__file__).parent / "extraction" / "fixtures"
+    fixtures = Path(__file__).parent / "picking" / "fixtures"
     screen.add_files((fixtures / "invoice-01.docx", fixtures / "invoice-03.docx"))
     for number, (day, total) in enumerate((("15 March 2026", "12,500.00"), ("15-Mar-2026", "1,080.50"))):
         QTest.mouseClick(screen._page.viewport(), LEFT, pos=screen._page.cell_point(0, 0, 1))

@@ -7,9 +7,9 @@ import os
 from pathlib import Path
 import tempfile
 
+from app.utils.file_utils import same_path
 from editing.models import EditCandidate, EditError
 from editing.package import sha256
-from extraction.jobs import same_path
 
 ORIGINAL_TARGET = "Your original cannot be overwritten. Choose a different name or folder."
 WRONG_SUFFIX = "Save the edited document as a .docx file."
