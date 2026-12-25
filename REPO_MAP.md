@@ -2115,6 +2115,7 @@ requirements.txt
 - def test_step_indicator_keeps_state_and_layout(qtbot)
 - def test_all_types_and_create_file_uses_chosen_folder(qtbot, isolated_profile, tmp_path)
 - def test_busy_freezes_setup_and_reports(qtbot, isolated_profile)
+- def test_no_button_offers_to_cancel(qtbot, isolated_profile): Writing cannot be cancelled, so the screen does not say it can.
 - def test_writing_shows_on_the_button_and_leaves_the_saved_page(qtbot, isolated_profile)
 - def test_writing_needs_a_connection_a_model_and_a_description(qtbot, isolated_profile)
 - def test_a_long_description_is_cut_at_the_limit(qtbot, isolated_profile)
@@ -2338,7 +2339,6 @@ requirements.txt
 - def test_generation_starts_exactly_one_request(window, monkeypatch)
 - def test_busy_blocks_mode_switch(window)
 - def test_step_labels_fit_at_screenshot_size(window, qapp)
-- def test_idle_cancel_is_a_compact_button(window)
 - def test_mode_text_has_room_for_button_padding(window, qapp, mode)
 - def test_card_label_background_is_not_the_central_grey(window, qapp, page_name)
 - def test_settings_changes_model_only_on_save(window, monkeypatch, accepted)
@@ -2747,7 +2747,7 @@ requirements.txt
 - .gitignore: text, 84 lines
 - AGENTS.md: md, 52 lines
 - BUILD_STORY.md: md, 84 lines
-- CHANGELOG.md: md, 168 lines
+- CHANGELOG.md: md, 169 lines
 - CLAUDE.md: md, 1 lines
 - HANDOFF.md: md, 19 lines
 - LICENSE: text, 21 lines

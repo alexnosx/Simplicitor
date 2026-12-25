@@ -48,9 +48,15 @@ def test_busy_freezes_setup_and_reports(qtbot, isolated_profile):
         screen.set_busy(True)
     assert blocker.args == [True]
     assert not screen._prompt_edit.isEnabled() and not screen._primary_btn.isEnabled()
-    assert not screen._cancel_btn.isEnabled()  # writing cannot be cancelled
     screen.set_busy(False)
     assert screen._prompt_edit.isEnabled() and screen._primary_btn.isEnabled()
+
+
+def test_no_button_offers_to_cancel(qtbot, isolated_profile):
+    """Writing cannot be cancelled, so the screen does not say it can."""
+    from PySide6.QtWidgets import QPushButton
+    screen = _screen(qtbot, isolated_profile)
+    assert "Cancel" not in {button.text() for button in screen.findChildren(QPushButton)}
 
 
 def test_writing_shows_on_the_button_and_leaves_the_saved_page(qtbot, isolated_profile):

@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- Remove the code of the AI extraction, with its model checks and test files. Nobody could reach it since 2.6.0, and nothing on the screens changes. The app still deletes the work folders that 2.0.0 to 2.5.1 may have left behind.
+- Remove the code of the AI extraction, with its model checks and test files. Nobody could reach it since 2.6.0. The app still deletes the work folders that 2.0.0 to 2.5.1 may have left behind.
+- Remove the grey Cancel button from **Write a new document**. It never worked there.
 
 ## v2.6.0, 2026-12-25
 

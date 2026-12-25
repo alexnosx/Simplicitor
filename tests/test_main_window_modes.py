@@ -62,10 +62,6 @@ def test_step_labels_fit_at_screenshot_size(window, qapp):
         qapp.setFont(original_font)
 
 
-def test_idle_cancel_is_a_compact_button(window):
-    assert window._create_screen._cancel_btn.width() < 200
-
-
 @pytest.mark.parametrize("mode", ["create", "edit"])
 def test_mode_text_has_room_for_button_padding(window, qapp, mode):
     window._show_mode(mode)

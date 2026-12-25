@@ -27,7 +27,6 @@ def test_the_window_starts_on_describe(window):
     assert isinstance(window._modes.currentWidget(), CreateScreen)
     assert window._create_screen._pages.currentWidget() is window._create_screen._describe_page
     assert not window._edit_panel.isVisible()
-    assert not window._create_screen._cancel_btn.isEnabled()
     assert window.width() >= 1200 and window.height() >= 800
 
 
