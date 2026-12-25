@@ -2,7 +2,7 @@
 
 [PRD.md](../../../PRD.md) owns requirements and acceptance values. [Project status](../../PROJECT_STATUS.md) owns current state and B1. [UI design](2026-10-08-document-workspace-ui-design.md) owns presentation; the [2.0.0 extraction plan](../plans/2026-10-08-first-release-extraction.md), [2.3.0 editing plan](../plans/2026-10-13-release-2.3.0.md) and [2.5.0 Azure plan](../plans/2026-10-16-release-2.5.0.md) own signatures and checks. Updated 2026-10-16 for 2.5.0 preparation. The refresh preserves model requests, document engines, settings schema and save contracts.
 
-> From 2.6.0, Pull information into Excel uses the `picking` package and `PickScreen`: see the [pick from the document design](2026-12-23-pick-from-document-design.md). The extraction pipeline described here is still in the code, out of reach.
+> From 2.6.0, Pull information into Excel uses the `picking` package and `PickScreen`: see the [pick from the document design](2026-12-23-pick-from-document-design.md). The extraction pipeline described here was removed after 2.6.0; the tag `v2.6.0` still has it.
 
 ## Structure
 

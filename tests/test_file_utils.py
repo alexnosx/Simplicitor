@@ -1,7 +1,8 @@
 # tests/test_file_utils.py
+import os
 from pathlib import Path
 import pytest
-from app.utils.file_utils import sanitize_filename, ensure_dir
+from app.utils.file_utils import sanitize_filename, ensure_dir, same_path
 
 
 @pytest.mark.parametrize("folder", ["installed", "portable"])
@@ -21,6 +22,17 @@ def test_nuitka_resources_resolve_inside_payload_from_unrelated_cwd(tmp_path, mo
     monkeypatch.chdir(tmp_path)
     assert file_utils.resource_path("assets/icons/simplicitor.ico") == icon
     assert file_utils.resource_path("assets/icons/simplicitor.ico").read_bytes() == b"icon"
+
+
+def test_same_path_sees_dots_letter_case_and_links(tmp_path: Path) -> None:
+    original, other = tmp_path / "one.docx", tmp_path / "two.docx"
+    original.write_bytes(b"same bytes")
+    other.write_bytes(b"same bytes")
+    assert same_path(original, tmp_path / "sub" / ".." / "one.docx")
+    assert same_path(original, Path(str(original).upper()))
+    os.link(original, tmp_path / "alias.docx")
+    assert same_path(tmp_path / "alias.docx", original)
+    assert not same_path(original, other) and not same_path(original, tmp_path / "absent.docx")
 
 
 def test_sanitize_removes_special_chars() -> None:

@@ -3,7 +3,7 @@ from decimal import Decimal
 import re
 
 from editing.models import ChangeWarning, Proposal
-from extraction.number_style import separators_in
+from editing.number_style import separators_in
 
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _NUMBER = re.compile(r"(?<![\w@.])[+-]?[A-Z]*\d[\w.,/%-]*")

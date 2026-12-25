@@ -41,7 +41,7 @@ class EditCancelled(EditError):
 
 
 def estimate_tokens(system: str, request: str) -> int:
-    """The extraction estimate: UTF-8 bytes / 2.5, plus template and output reserves."""
+    """A cautious estimate: UTF-8 bytes / 2.5, plus template and output reserves."""
     size = len(system.encode("utf-8")) + len(request.encode("utf-8"))
     return -(-size * 2 // 5) + EXTRACTION_TEMPLATE_TOKEN_RESERVE + EXTRACTION_NUM_PREDICT
 

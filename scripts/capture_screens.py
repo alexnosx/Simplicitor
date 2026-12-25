@@ -7,7 +7,6 @@ import json
 import os
 import subprocess
 import sys
-from datetime import datetime
 from dataclasses import replace
 from pathlib import Path
 
@@ -35,9 +34,6 @@ from app.config.defaults import (  # noqa: E402
 )
 import app.main_window as main_window  # noqa: E402
 from app.main_window import MainWindow  # noqa: E402
-from app.widgets.elided_label import ElidedLabel  # noqa: E402
-from extraction.models import Candidate, ColumnSpec, Issue, ReviewCell
-from extraction.source_readers import read_sources  # noqa: E402
 from editing import reading_view  # noqa: E402
 from editing.change_checks import check_change  # noqa: E402
 from editing.models import Proposal, ProposedParagraph  # noqa: E402
@@ -45,7 +41,6 @@ from editing.package import open_document  # noqa: E402
 from editing.patch import build_candidate  # noqa: E402
 
 # Synthetic discovery and staged screens are deterministic and send no network requests.
-# The real local-Ollama extraction walkthrough is a separate integration check.
 _RealClient = main_window.OllamaClient
 
 
@@ -60,19 +55,16 @@ def _offline_client(*args, **kwargs):
 
 
 main_window.OllamaClient = _offline_client
-MainWindow._start_extraction = lambda self, *args, **kwargs: None
-_THREADS = ("_ollama_thread", "_extraction_thread", "_generate_thread",
-            "_template_thread", "_manipulate_thread", "_edit_thread", "_pick_thread")
+_THREADS = ("_ollama_thread", "_generate_thread", "_template_thread", "_manipulate_thread",
+            "_edit_thread", "_pick_thread")
 
 
 STATE_NAMES = (
-    "1-create-describe", "1b-write-template", "2a-files-reading", "2-create-with-files",
-    "2b-files-partly-read", "3-choose-columns", "3b-pull-busy", "4-review-and-save",
-    "4b-highlighted-values", "4c-reading-problems", "4d-clean-review", "5-edit-document",
-    "5b-edit-selected", "5c-edit-review", "5d-edit-saved", "6-saved-file",
-    "7-settings", "7b-built-in-template", "8-disconnected", "8b-create-error",
-    "8c-edit-no-model", "8d-edit-busy", "9-edit-deletion-review", "9b-edit-save",
-    "10a-corrected-value", "10b-edit-warnings", "10c-create-too-long", "10d-model-too-big",
+    "1-create-describe", "1b-write-template", "5-edit-document", "5b-edit-selected",
+    "5c-edit-review", "5d-edit-saved", "6-saved-file", "7-settings", "7b-built-in-template",
+    "8-disconnected", "8b-create-error", "8c-edit-no-model", "8d-edit-busy",
+    "9-edit-deletion-review", "9b-edit-save", "10b-edit-warnings", "10c-create-too-long",
+    "10d-model-too-big",
     "11a-pick-start", "11b-pick-table", "11c-pick-contracts", "11d-pick-saved",
 )
 
@@ -236,31 +228,7 @@ def main(out: Path, size: tuple[int, int] = (1280, 800), state: str | None = Non
                 "shown_width": folder.fontMetrics().horizontalAdvance(shown),
                 "height": folder.height(), "line_spacing": folder.fontMetrics().lineSpacing(),
             }
-        if surface is window and name in (
-                "2a-files-reading.png", "2-create-with-files.png", "2b-files-partly-read.png"):
-            view = screen._source_list
-            rows = []
-            for index in range(view.count()):
-                item = view.item(index)
-                holder = view.itemWidget(item)
-                label = holder.findChild(ElidedLabel)
-                badge = holder.findChild(QLabel, "fileState")
-                rect = view.visualItemRect(item)
-                complete = (view.viewport().rect().contains(rect)
-                            and visible_rect(holder).size() == holder.size())
-                assert abs(label.geometry().center().y() - badge.geometry().center().y()) <= 1
-                assert label.accessibleName() == label.toolTip() == label.text()
-                rows.append({"row": index + 1, "rect": list(rect.getRect()),
-                             "fully_visible": complete, "state": badge.text(),
-                             "shown_name": label.display_text()})
-            measured["source_rows"] = {"list_height": view.height(), "rows": rows,
-                                       "fully_visible": sum(row["fully_visible"] for row in rows)}
-            if size == (1280, 800):
-                assert view.height() <= 128
-                assert measured["source_rows"]["fully_visible"] >= 3, "Fewer than three complete files"
-        if surface is window and name in (
-                "1-create-describe.png", "1b-write-template.png", "2a-files-reading.png",
-                "2-create-with-files.png"):
+        if surface is window and name in ("1-create-describe.png", "1b-write-template.png"):
             scroll = screen._describe_scroll
             measured["describe_layout"] = {
                 "vertical_scroll_maximum": scroll.verticalScrollBar().maximum(),
@@ -273,20 +241,6 @@ def main(out: Path, size: tuple[int, int] = (1280, 800), state: str | None = Non
                     f"Describe needs scrolling: body={scroll.widget().size()}, "
                     f"viewport={scroll.viewport().size()}, minimum={scroll.widget().minimumSizeHint()}")
                 assert scroll.horizontalScrollBar().maximum() == 0
-            if screen.route() == "pull":
-                note = screen._source_note
-                note_width = note.fontMetrics().horizontalAdvance(note.text())
-                hint = next(label for label in screen._source_card.findChildren(QLabel)
-                            if label.text() == "DOCX and PDFs with selectable text. "
-                            "Scanned PDFs are not supported.")
-                hint_visible = visible_rect(hint).size() == hint.size()
-                measured["describe_layout"].update({
-                    "source_note_width": note.width(), "source_note_text_width": note_width,
-                    "source_hint_fully_visible": hint_visible,
-                })
-                if size == (1280, 800):
-                    assert hint_visible, "Source format and scanned-PDF hint is clipped"
-                    assert note.width() >= note_width, "Source note wraps"
         checks.append({"image": name, "logical_size": [surface.width(), surface.height()],
                        "physical_size": [image.width(), image.height()], "device_pixel_ratio": ratio,
                        "card_labels_checked": checked, "clipped_labels_not_sampled": clipped,
@@ -312,82 +266,6 @@ def main(out: Path, size: tuple[int, int] = (1280, 800), state: str | None = Non
         screen.set_file_type("PowerPoint (.pptx)")
         screen.set_template_loaded(True, "business_pitch")
         shot("1b-write-template.png", actions=(screen._change_folder_btn, screen._primary_btn))
-        screen.set_route("pull")
-        fixtures = ROOT / "tests" / "extraction" / "fixtures"
-        screen._prompt_edit.setPlainText("Invoice number, customer, total and due date")
-        screen.set_paths((fixtures / "invoice-01.docx", fixtures / "narrative-invoice-02.pdf",
-                          fixtures / "narrative-invoice-03.docx"))
-        screen.set_busy(True, action="inspect")
-        screen.show_progress("Reading sources...")
-        shot("2a-files-reading.png")
-        documents = read_sources(screen._paths)
-        screen.show_inspection(documents)
-        screen.set_busy(False)
-        screen.clear_status()  # MainWindow clears finished progress after the real worker settles.
-        shot("2-create-with-files.png")
-        problem = Issue("skipped_text_box", documents[0].source_id,
-                        documents[0].source_id + "#", "unread")
-        partly = (replace(documents[0], issues=(problem,)),) + documents[1:]
-        screen.show_inspection(partly)
-        shot("2b-files-partly-read.png")
-        screen.set_columns((ColumnSpec("c1", "Invoice number", "The invoice number", "text"),
-                            ColumnSpec("c2", "Customer", "The customer name", "text"),
-                            ColumnSpec("c3", "Total", "The amount to pay", "decimal"),
-                            ColumnSpec("c4", "Due date", "The payment due date", "date")))
-        shot("3-choose-columns.png")
-        screen.set_busy(True, action="extract")
-        screen.show_source_progress(documents[0].source_id, len(documents[0].units),
-                                    sum(len(doc.units) for doc in documents))
-        shot("3b-pull-busy.png")
-        screen.set_busy(False)
-        cells = (
-            ReviewCell(2, 3, "00123", "s", ({"Data cell": "C2", "Record": "source-1",
-                "File": "invoice-01.docx", "Field": "Invoice number", "Value": "00123",
-                "Quote": "Invoice number: 00123", "Anchor": "source-1#t:0:r:0:c:1",
-                "Status": "verified", "Issue": ""},)),
-            ReviewCell(2, 5, 12500.0, "n", ({"Data cell": "E2", "Record": "source-1",
-                "File": "invoice-01.docx", "Field": "Total", "Value": "12,500.00",
-                "Quote": "Gross total: USD 12,500.00", "Anchor": "source-1#p:7",
-                "Status": "flagged", "Issue": "sectioned_source"},), "0.00"),
-            ReviewCell(2, 4, "Example customer", "s", ({"Data cell": "D2", "Record": "source-1",
-                "File": "invoice-01.docx", "Field": "Customer", "Value": "Example customer",
-                "Quote": "Customer: Example customer", "Anchor": "source-1#p:1",
-                "Status": "verified", "Issue": ""},)),
-            ReviewCell(2, 6, datetime(2026, 3, 15), "d", ({"Data cell": "F2", "Record": "source-1",
-                "File": "invoice-01.docx", "Field": "Due date", "Value": "15 March 2026",
-                "Quote": "Due on 15 March 2026.", "Anchor": "source-1#p:8",
-                "Status": "verified", "Issue": ""},), "yyyy-mm-dd"),
-        )
-        cells = tuple(sorted(cells, key=lambda cell: cell.column))
-        # Stage one saved row per selected file; these are UI samples, not model evaluation.
-        cells += tuple(replace(cell, row=index + 2, evidence=tuple(dict(
-            entry, **{"Data cell": entry["Data cell"][:-1] + str(index + 2),
-                      "Record": document.source_id, "File": document.label,
-                      "Anchor": document.units[0].anchor,
-                      "Status": "verified", "Issue": ""}) for entry in cell.evidence))
-                       for index, document in enumerate(documents[1:], 1) for cell in cells)
-        screen.show_inspection(documents)
-        candidate = Candidate("job", PROFILE / "candidate.xlsx", screen._paths,
-                              (Issue("flagged_field", "source-1", "E2", "review"),
-                               Issue("request_failed", "source-1", "source-1#p:9", "reading")))
-        screen.show_candidate(candidate, cells)
-        assert screen._grid.rowCount() == len(candidate.source_paths)
-        screen._grid.setCurrentCell(0, 3)
-        screen._grid.clearSelection()  # Keep the evidence visible and show its yellow review fill.
-        shot("4-review-and-save.png", actions=(screen._ack_checkbox, screen._save_btn))
-        clean_cells = tuple(replace(cell, evidence=tuple(
-            dict(entry, Status="verified", Issue="") for entry in cell.evidence)) for cell in cells)
-        for name, highlighted, reading in (
-                ("4b-highlighted-values.png", True, False),
-                ("4c-reading-problems.png", False, True),
-                ("4d-clean-review.png", False, False)):
-            issues = tuple(issue for issue in candidate.issues
-                           if (issue.code == "flagged_field" and highlighted)
-                           or (issue.code != "flagged_field" and reading))
-            screen.show_candidate(replace(candidate, issues=issues),
-                                  cells if highlighted else clean_cells)
-            shot(name, actions=((screen._ack_checkbox, screen._save_btn) if highlighted or reading
-                                else (screen._save_btn,)))
         window._top_bar._edit_mode_btn.click()
         edit = window._edit_page
         opened = open_document(ROOT / "tests" / "editing" / "fixtures" / "word-basic.docx")
@@ -415,7 +293,7 @@ def main(out: Path, size: tuple[int, int] = (1280, 800), state: str | None = Non
         edit.show_saved(PROFILE / "service-outline (edited).docx")
         shot("5d-edit-saved.png")
         window._show_mode("create")
-        screen.show_open_file_btn(str(PROFILE / "extracted-information.xlsx"))
+        screen.show_open_file_btn(str(PROFILE / "project-update.pptx"))
         shot("6-saved-file.png")
         # Owned dialogs use the same real widgets, without executing a modal loop.
         from app.widgets.settings_dialog import SettingsDialog
@@ -467,51 +345,6 @@ def main(out: Path, size: tuple[int, int] = (1280, 800), state: str | None = Non
         shot("9b-edit-save.png", actions=(edit._save_btn,))
         edit.reset()
         window._show_mode("create")
-        romanian = ROOT / "tests" / "extraction" / "fixtures_ro"
-        screen.set_route("pull")
-        screen._prompt_edit.setPlainText("Employee, start date, gross salary and leave days")
-        screen.set_paths((romanian / "contract-ionescu.docx", romanian / "contract-marin.docx",
-                          romanian / "amendment-ionescu.docx"))
-        documents = read_sources(screen._paths)
-        screen.show_inspection(documents)
-
-        def value(row, column, field, saved, kind, literal, quote, corrected="", fmt="General"):
-            unit = next(u for u in documents[row].units if quote in u.text)
-            return ReviewCell(row + 2, column, saved, kind, ({
-                "Data cell": f"{'ABCDEF'[column - 1]}{row + 2}", "Record": documents[row].source_id,
-                "File": documents[row].label, "Field": field, "Value": literal, "Quote": quote,
-                "Anchor": unit.anchor, "Status": "verified", "Issue": "",
-                "Corrected from": corrected},), fmt)
-
-        missing_leave = ReviewCell(4, 6, None, "n", ({
-            "Data cell": "F4", "Record": documents[2].source_id, "File": documents[2].label,
-            "Field": "Leave days", "Value": None, "Quote": "", "Anchor": "",
-            "Status": "flagged", "Issue": "missing_value", "Corrected from": ""},), "General")
-        issues = (Issue("flagged_field", documents[2].source_id, "F4", "A field needs review before saving."),)
-        screen.show_candidate(Candidate("job", PROFILE / "candidate.xlsx", screen._paths, issues), (
-            value(0, 3, "Employee", "Ionescu Ștefan-Țepeș", "s", "Ionescu Ștefan-Țepeș",
-                  "salariatul Ionescu Ștefan-Țepeș"),
-            value(0, 4, "Start date", datetime(2026, 3, 1), "d", "1 martie 2026",
-                  "la data de 1 martie 2026", "01.03.2026", "yyyy-mm-dd"),
-            value(0, 5, "Gross salary", 7850.0, "n", "7.850", "7.850 lei", fmt="0.00"),
-            value(0, 6, "Leave days", 21, "n", "21", "21 zile lucrătoare", fmt="0"),
-            value(1, 3, "Employee", "Marin Ăstrid-Ioana", "s", "Marin Ăstrid-Ioana",
-                  "Marin Ăstrid-Ioana"),
-            value(1, 4, "Start date", datetime(2026, 3, 16), "d", "16.03.2026",
-                  "de la 16.03.2026", fmt="yyyy-mm-dd"),
-            value(1, 5, "Gross salary", 9432.5, "n", "9.432,50 RON", "9.432,50 RON", fmt="0.00"),
-            value(1, 6, "Leave days", 24, "n", "24", "24 de zile lucrătoare", fmt="0"),
-            value(2, 3, "Employee", "Ionescu Ștefan-Țepeș", "s", "Ionescu Ștefan-Țepeș",
-                  "Ionescu Ștefan-Țepeș"),
-            value(2, 4, "Start date", datetime(2026, 9, 1), "d", "1 septembrie 2026",
-                  "data de 1 septembrie 2026", "01.09.2026", "yyyy-mm-dd"),
-            value(2, 5, "Gross salary", 8900.0, "n", "8.900", "8.900 lei", fmt="0.00"),
-            missing_leave))
-        screen._grid.setCurrentCell(0, 2)
-        screen._grid.clearSelection()
-        assert screen._ack_checkbox.isVisible() and not screen._save_btn.isEnabled()
-        shot("10a-corrected-value.png", actions=(screen._save_btn,))
-        screen.set_route("write")
         screen._prompt_edit.setPlainText("Create a monthly budget tracker")
         screen.set_file_type("Excel (.xlsx)")
         screen.show_status(CREATE_TOO_LONG_MESSAGE, True)

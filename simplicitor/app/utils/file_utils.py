@@ -1,4 +1,5 @@
 # simplicitor/app/utils/file_utils.py
+import os
 import re
 import sys
 from pathlib import Path
@@ -26,6 +27,14 @@ def resource_path(relative: str) -> Path:
         # app/utils/file_utils.py -> app/utils -> app -> simplicitor -> <repo>
         base = Path(__file__).resolve().parents[3]
     return base / relative
+
+
+def same_path(first: Path, second: Path) -> bool:
+    """Recognize normalized paths and existing aliases without opening content."""
+    first, second = Path(first), Path(second)
+    if os.path.normcase(str(first.resolve())) == os.path.normcase(str(second.resolve())):
+        return True
+    return first.exists() and second.exists() and first.samefile(second)
 
 
 def truncate_path(path: str, max_chars: int = 60) -> str:

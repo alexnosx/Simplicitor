@@ -18,7 +18,6 @@ from app.config.defaults import (
     OLLAMA_TAGS_ENDPOINT,
     OLLAMA_POLL_TIMEOUT_S,
     OLLAMA_TIMEOUT_S,
-    OLLAMA_MANIPULATION_TIMEOUT_S,
 )
 
 logger = logging.getLogger(__name__)
@@ -40,7 +39,7 @@ class OllamaGenerationError(Exception):
 
 
 class OllamaOutputLimitError(OllamaGenerationError):
-    """A bounded extraction reply ended early; retain its proposal text for review."""
+    """A bounded reply ended early; retain its text."""
 
     def __init__(self, response_text: str) -> None:
         super().__init__("The model reached its output limit. Review the incomplete result.")
@@ -48,7 +47,7 @@ class OllamaOutputLimitError(OllamaGenerationError):
 
 
 class OllamaContextLimitError(OllamaGenerationError):
-    """Actual prompt usage reached the input budget; preserve the reply for flagged review."""
+    """Actual prompt usage reached the input budget; retain the reply."""
 
     def __init__(self, response_text: str) -> None:
         super().__init__("The model input reached its context limit. Increase context or reduce the request.")
@@ -200,14 +199,6 @@ class OllamaClient:
 
         return 0
 
-    def get_context_length(self, model_name: str, timeout: int = OLLAMA_TIMEOUT_S) -> int:
-        """Return the longest window the model supports, or 0 when unknown. Never raises."""
-        try:
-            info = self.get_model_info(model_name, timeout=timeout)["model_info"]
-            return int(info[f"{info['general.architecture']}.context_length"])
-        except (OllamaConnectionError, KeyError, TypeError, ValueError):
-            return 0
-
     def is_on_card(self, model_name: str, timeout: int = OLLAMA_TIMEOUT_S) -> bool | None:
         """Whether the loaded model is entirely in graphics memory; None when not loaded."""
         try:
@@ -219,23 +210,6 @@ class OllamaClient:
         except (requests.RequestException, KeyError, TypeError, ValueError):
             pass
         return None
-
-    def load_on_card(self, model_name: str, num_ctx: int, timeout: int | None = None) -> bool:
-        """Load the model with this window and report whether it fits on the card. Never raises.
-
-        A request without a prompt loads the model and generates nothing.
-        """
-        try:
-            response = requests.post(
-                f"{self._base_url}{OLLAMA_GENERATE_ENDPOINT}",
-                json={"model": model_name, "stream": False, "options": {"num_ctx": num_ctx}},
-                timeout=timeout if timeout is not None else OLLAMA_MANIPULATION_TIMEOUT_S,
-            )
-            if response.status_code != 200:
-                return False
-        except requests.RequestException:
-            return False
-        return self.is_on_card(model_name) is True
 
     # ------------------------------------------------------------------
     # Generation
@@ -265,7 +239,7 @@ class OllamaClient:
             timeout: Request timeout in seconds. Defaults to ``OLLAMA_TIMEOUT_S``.
             options: Optional Ollama generation settings, copied into the request.
             think: Optional thinking policy; omitted for existing callers.
-            local_only: Require loopback and disable environment proxies for extraction.
+            local_only: Require loopback and disable environment proxies.
 
         Returns:
             The ``"response"`` field from the Ollama API JSON reply.
@@ -327,7 +301,7 @@ class OllamaClient:
                     or parsed.password or not local):
                 raise ValueError
         except ValueError:
-            raise OllamaGenerationError("Extraction requires a local loopback Ollama URL.") from None
+            raise OllamaGenerationError("This step requires a local loopback Ollama URL.") from None
         try:
             with requests.Session() as session:
                 session.trust_env = False

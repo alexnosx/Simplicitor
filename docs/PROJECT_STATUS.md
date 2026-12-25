@@ -1,5 +1,7 @@
 # Simplicitor project status
 
+Updated 2026-12-25, later: Alex had the unreachable AI extraction code removed ("remove it") and approved the merge ([pull request 4](https://github.com/alexnosx/Simplicitor/pull/4)). About 2,700 lines of app code less. 29 screens at two window sizes look the same as before, pixel by pixel. All 1,626 tests pass; the 548 that went tested only the removed code. In the real window, picking from an invented PDF and Word file gave every cell right, and a local model wrote a document. After that comparison, and also on his word, the grey Cancel button left **Write a new document**; it never worked there. Lesson: draw all screens with the old and the new code and compare them; that proves a clean-up in a minute.
+
 Updated 2026-12-25: [v2.6.0](https://github.com/alexnosx/Simplicitor/releases/tag/v2.6.0) is published and verified as Latest, from tag commit `cb91509`. The [milestone build](builds/2.6.0-ci.json) of the same commit passed first: 2,174 tests and all 58 installer checks on GitHub. Then the packaged portable app ran in its real window with invented files, before the tag and again as published: every cell right. [Release record](releases/v2.6.0.json).
 
 Updated 2026-12-24, evening: Alex tried the new screen again ("With the last example, it worked beautifully") and approved the merge, the milestone build, the tag and the release of 2.6.0. The review is closed after two rounds by the same Opus reviewer: 37 findings, all answered. The nine of the second round are fixed and proven with the reviewer's scripts; no third round followed. The full review is `REVIEW.md` in commit `e1fc444`. All 2,174 tests pass locally and on GitHub.
@@ -172,6 +174,6 @@ The local result and complete log remain in `.venv/worker-teardown-acceptance/ta
 
 ## Next step
 
-On Alex's word, Claude removes the AI extraction code and its model checks in a separate change. Nobody can reach that code since 2.6.0. The Apple silicon pilot native trial remains with Alex.
+Nothing is planned. The removed code and button go out with the next release, when Alex wants one. The Apple silicon pilot native trial remains with Alex.
 
 Input from Claude's review: in the app, ask to discard after the new file is picked, so cancelling the file picker keeps the current work.

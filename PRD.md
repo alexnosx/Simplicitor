@@ -1,6 +1,6 @@
 # Simplicitor product requirements
 
-Updated 2026-12-23 for 2.6.0: picking from the document replaces AI extraction. This file owns requirements and acceptance values. [Architecture](docs/superpowers/specs/2026-10-08-document-architecture-design.md) owns implementation detail; [UI design](docs/superpowers/specs/2026-10-08-document-workspace-ui-design.md), the [2.0.0 extraction plan](docs/superpowers/plans/2026-10-08-first-release-extraction.md), the [2.5.0 plan](docs/superpowers/plans/2026-10-16-release-2.5.0.md), the [2.6.0 plan](docs/superpowers/plans/2026-12-22-release-2.6.0.md), the [pick from the document design](docs/superpowers/specs/2026-12-23-pick-from-document-design.md) and [plan](docs/superpowers/plans/2026-12-23-pick-from-document.md), and [project status](docs/PROJECT_STATUS.md) complete the review set.
+Updated 2026-12-25: the code of the AI extraction is removed; picking from the document replaced it in 2.6.0. This file owns requirements and acceptance values. [Architecture](docs/superpowers/specs/2026-10-08-document-architecture-design.md) owns implementation detail; [UI design](docs/superpowers/specs/2026-10-08-document-workspace-ui-design.md), the [2.0.0 extraction plan](docs/superpowers/plans/2026-10-08-first-release-extraction.md), the [2.5.0 plan](docs/superpowers/plans/2026-10-16-release-2.5.0.md), the [2.6.0 plan](docs/superpowers/plans/2026-12-22-release-2.6.0.md), the [pick from the document design](docs/superpowers/specs/2026-12-23-pick-from-document-design.md) and [plan](docs/superpowers/plans/2026-12-23-pick-from-document.md), and [project status](docs/PROJECT_STATUS.md) complete the review set.
 
 ## Purpose
 
@@ -14,7 +14,7 @@ This is the single workflow table. Other documents link here.
 |---|---|
 | Prompt-only Create | Preserve Word, PDF, Excel and PowerPoint generation in 2.5.0. |
 | PowerPoint creation from built-in templates | Built-in picker only; preserve the generation engine. |
-| Create new from DOCX and text-layer PDF sources into XLSX | From 2.6.0 the user [picks from the document](#260-pick-from-the-document), without AI. The AI extraction of 2.0.0 is no longer offered. |
+| Create new from DOCX and text-layer PDF sources into XLSX | From 2.6.0 the user [picks from the document](#260-pick-from-the-document), without AI. The AI extraction of 2.0.0 is removed. |
 | Invoice line items / one record per table row | From 2.6.0, by taking the table or its columns. |
 | Edit for Word (2.3.0) | Selected whole body paragraphs; tables, headers, footers, fields, links, pictures, comments and tracked changes read-only; Excel and PowerPoint later. Preservation contract below. |
 | XLSX-to-DOCX reporting | Post-first-release; blocked on the closed operation set below. |
@@ -27,6 +27,8 @@ English is the target language. From 2.6.0, picking also reads Romanian numbers 
 The published v1.2.1 safety release disabled legacy Edit at its UI and worker entry points, preserving Create/templates. The new Word editor uses an independent editing package; legacy editing remains disabled.
 
 ## 2.5.0 UI
+
+> From 2.6.0, [picking](#260-pick-from-the-document) replaces everything below about Pull: columns, review, acknowledgement, file rows and progress.
 
 Offer two modes: Create new (default) and Edit document. Edit document opens the selective Word editor described below. Show the shared product version in the window title, top bar and Settings.
 
@@ -66,13 +68,13 @@ Decided by Alex on 2026-12-23, after the AI extraction failed on his own files: 
 4. A table inside a cell of another Word table shows as its own table under the outer one. Before, it was text inside that cell.
 5. The next value goes to the row last worked on, also when one file holds several people. Before, and in the mockup, it could go to the first row of that file.
 
-This replaces the Pull steps in [2.5.0 UI](#250-ui), one record per file, and the extraction parts of [help for smaller models](#260-help-for-smaller-models). That code is still in the application, out of reach. Alex has now tried the new screen on his own files, so a separate change after 2.6.0 removes it with its model checks.
+This replaces the Pull steps in [2.5.0 UI](#250-ui), one record per file, and the extraction parts of [help for smaller models](#260-help-for-smaller-models). Alex tried the new screen on his own files and said on 2026-12-25: "remove it". The code, its model checks and its test files are gone after 2.6.0; the tag `v2.6.0` still has them. One thing stays: at its start the app deletes work folders that versions 2.0.0 to 2.5.1 may have left behind, because they can hold text from documents. The grey Cancel button on **Write a new document** went too, on his word of the same day: writing cannot be cancelled.
 
 **Accepted limits.** The user selects in every file. The view shows text and tables, not pictures or the printed page. A PDF table without lines between its columns is shown as text. Scanned PDFs are refused. The [design](docs/superpowers/specs/2026-12-23-pick-from-document-design.md#limits) has the full list.
 
 ## 2.6.0 Help for smaller models
 
-Approved by Alex on 2026-12-22, with the four [mockups](docs/design/2.6.0). The model finds the text; code does everything it can prove. The parts about extraction (Repairs, Numbers, Reading window) are out of reach since [picking](#260-pick-from-the-document) replaced it. Create, Edit warnings and the model check stay.
+Approved by Alex on 2026-12-22, with the four [mockups](docs/design/2.6.0). The model finds the text; code does everything it can prove. The parts about extraction (Repairs, Numbers, Reading window) are history: that code was removed after 2.6.0. Create, Edit warnings and the model check stay.
 
 **Repairs.** The strict rule was that every value must appear word for word in its quote. Code may now correct a proposal, only when the proposal's own quote proves the correction:
 
@@ -128,6 +130,8 @@ English synthetic fixtures and the one-off read-only Word compatibility check ar
 
 ## Source reading and records
 
+> History: these rules belong to the AI extraction of 2.0.0 to 2.5.1. Its code was removed after 2.6.0, on Alex's word of 2026-12-25. [Picking](#260-pick-from-the-document) replaced it.
+
 Read structured units with stable source references, without truncation or source changes. Read DOCX body paragraphs and table cells in document order, plus Word headers and footers as separately anchored units. Read PDF page text; PDF table extraction is unnecessary for this release. Disclose supported scope and flag unsupported structures.
 
 Name detected unread Word content in coverage: text boxes, tracked insertions/deletions/moves, form fields, fields, embedded documents, footnotes/endnotes and nested tables. Text in tracked moves uses the same not-read warning as other tracked text. Tracked formatting or row changes instead require review in Word while their text remains readable. Show reading problems before the table is used, under the UI spec's incomplete-reading heading.
@@ -139,6 +143,8 @@ Inspect every PDF page for zero/near-zero extracted text. List affected pages in
 Track selected units as processed, structurally excluded, or failed, with reasons. An oversized unit or failed section is a visible coverage issue. Reading and sectioning details belong to [architecture](docs/superpowers/specs/2026-10-08-document-architecture-design.md#source-reading-and-sectioning).
 
 ## Columns and grounding
+
+> History: these rules belong to the AI extraction of 2.0.0 to 2.5.1. Its code was removed after 2.6.0, on Alex's word of 2026-12-25. [Picking](#260-pick-from-the-document) replaced it.
 
 The model proposes column names, descriptions, and types from the request and first source. The user edits and confirms the proposal before extracting all files; manual add/remove/edit remains available after a failed proposal. Types are text, integer, decimal, and date, defaulting from the proposal and falling back to text.
 
@@ -156,6 +162,8 @@ Grounding checks evidence consistency, not semantic correctness. A correctly quo
 
 ## Workbook and save
 
+> History: these rules belong to the AI extraction of 2.0.0 to 2.5.1. Its code was removed after 2.6.0, on Alex's word of 2026-12-25. [Picking](#260-pick-from-the-document) replaced it.
+
 Write a dedicated Data/Evidence workbook. Data contains one row per file and all confirmed columns. Write grounded values under the confirmed types. Write validation-failed proposed values as literal text, highlighted, with their issues in Evidence. From 2.0.0 onward, every extracted Data cell from a file requiring sectioning must be highlighted and flagged with sectioned_source, including otherwise verified values and blank fields. This review flag preserves verified values, Excel types, and number/date formats; existing validation failures retain their literal proposals and original issues. The whole-file path retains its existing validation behavior. Fields with no proposal remain blank and flagged. Exporting flagged or incomplete output requires acknowledgement.
 
 Evidence contains record, field, verbatim model value, quote, source anchor, status, and issue; each Data cell resolves its entry. Include file labels and stable row references without absolute paths. Distinguish coverage issues from model fields.
@@ -167,6 +175,8 @@ Keep one candidate per job in the application-data folder. Re-running replaces i
 Delete job folders on normal close after handles/workers finish. At startup, delete only Simplicitor's own job folders older than 24 hours. No crash-recovery UI is required.
 
 ## Limits and evaluation gates
+
+> History: these limits and gates belong to the AI extraction of 2.0.0 to 2.5.1. Its code was removed after 2.6.0, on Alex's word of 2026-12-25. [Picking](#260-pick-from-the-document) replaced it. The file limits of 50 MiB and 300 pages also hold for picking and editing. Editing has its own [checks](#230-edit-for-word).
 
 | Measure | Requirement or retained proposal |
 |---|---|

@@ -15,7 +15,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from app.config.defaults import APP_FONT_FAMILY, FONT_SIZE_BODY_PT, PRIMARY_ACCENT_COLOR, WHITE
-from extraction.jobs import same_path
+from app.utils.file_utils import same_path
 from picking.models import PickError
 from picking.session import Sheet
 from picking.values import Value

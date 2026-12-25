@@ -66,7 +66,7 @@ The try-it steps below use the current source checkout.
 
 Try pulling information into Excel. It needs no model:
 
-1. Keep **Create new** selected and choose **Pull information into Excel**. Click **Browse files** and choose `invoice-01.docx` and `invoice-03.docx` in `tests\extraction\fixtures`.
+1. Keep **Create new** selected and choose **Pull information into Excel**. Click **Browse files** and choose `invoice-01.docx` and `invoice-03.docx` in `tests\picking\fixtures`.
 2. In the first invoice, click `00123` in the table, then drag over `15 March 2026` and `12,500.00`. The values land in the green cell on the right, and the columns name themselves.
 3. Click **Next file: invoice-03** and select the same three values. The hint above the document says which one is next.
 4. Click a value in the table to see where it came from. **Undo** goes back one step.

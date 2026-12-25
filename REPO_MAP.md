@@ -16,19 +16,19 @@ and 2026-10-08-document-workspace-ui-design.md. The current release execution pl
 docs/superpowers/plans/2026-10-09-release-2.1.0.md; the earlier extraction plan retains
 its 2.0.0 checks. They link to requirements rather than competing scope/metric tables.
 
-The 2.1.0 source uses one CreateScreen for prompt generation and source extraction,
-with an explanatory Edit document mode. Source readers, proposals, grounding,
-whole-file/conditional sectioning, saved Data/Evidence review and native XLSX export
-remain the 2.0.0 core. Prompt generation adds PDF through the Word structure and Qt
-writer. Packaging uses a standalone payload, generated WiX per-user MSI components,
+CreateScreen writes new documents and opens PickScreen, where the user selects what goes
+into Excel, without AI (2.6.0). EditScreen changes selected Word paragraphs. The AI
+extraction of 2.0.0 was removed after 2.6.0. Prompt generation adds PDF through the Word
+structure and Qt writer. Packaging uses a standalone payload, generated WiX per-user MSI components,
 portable ZIP and checksums; source pushes and full hosted milestone builds are split.
 
 | Module under simplicitor/ | Current responsibility |
 |---|---|
 | app/main_window.py | UI wiring, worker/thread lifecycle, generation/template routing; legacy Edit disabled before I/O. |
-| app/widgets/create_screen.py, step_indicator.py, plain_labels.py | Unified Describe/columns/review/Saved UI, retained step state, readable evidence/coverage and export acknowledgement. |
-| app/widgets/edit_placeholder.py, status_bar.py | Explanatory Edit mode and top-bar mode/model/settings controls. |
-| app/workers/extraction_worker.py | Frozen operation settings and background source/proposal/extraction/save adapter. |
+| app/widgets/create_screen.py, step_indicator.py | Describe and Saved pages for a new document, and the card that opens the pick screen. |
+| app/widgets/pick_screen.py, pick_page.py, pick_table.py | The pick screen: the document on the left, the Excel table on the right. |
+| app/widgets/edit_screen.py, status_bar.py | The Word editor, and the top bar with modes and settings. |
+| app/workers/pick_worker.py | Reads the files and saves the Excel file in the background. |
 | app/services/ollama_client.py | Ollama HTTP client; generate supports output_format but existing generation callers omit it. |
 | app/parsers/llm_response_parser.py | Freeform generation parsing. |
 | app/generators/ | Word/Excel/PowerPoint generation and staged, validated Qt PDF output. |
@@ -36,10 +36,12 @@ portable ZIP and checksums; source pushes and full hosted milestone builds are s
 | app/services/backup_service.py | Legacy filename-based backups. |
 | templates_engine/ | Manifest/import/prompt/validation/repair/rendering pipeline. |
 | app/config/defaults.py | Shared styling, timeouts, and limits. |
-| extraction/ | Anchored sources, field contracts, grounding/conversion, shared request format, context-based sections, production/column-proposal pipeline, Data/Evidence XLSX output, saved-cell review mapping, and owned jobs/Save As. |
+| picking/ | Word and PDF readers, tables and titles, values, the session with undo, and the Excel file. No Qt, no AI. |
+| editing/ | Selected Word paragraphs: package, body map, proposal, patch, checks and Save As. |
+| app/utils/old_jobs.py | Deletes work folders that the removed AI extraction may have left behind. |
 
-scripts/evaluate_extraction.py runs the actual-file model gate directly against Ollama.
-scripts/build_extraction_fixtures.py regenerates the synthetic English fixture files.
+scripts/evaluate_editing.py runs the model check of Edit for Word against Ollama.
+scripts/capture_screens.py draws every screen with invented data.
 
 Workers use QObject/QThread and signals. OllamaTimeoutError subclasses
 OllamaConnectionError, so catch it first when messages differ. Templates use a distinct
@@ -482,14 +484,10 @@ resources/
 scripts/
     build_business_pitch_pptx.py
     build_edit_samples.py
-    build_extraction_fixtures.py
-    build_romanian_fixtures.py
-    build_sectioned_fixtures.py
     build_third_party_notices.py
     capture_screens.py
     check_edits_in_word.ps1
     evaluate_editing.py
-    evaluate_extraction.py
     gen_repo_map.py
     inspect_template.py
     make_edit_fixtures.ps1
@@ -520,6 +518,7 @@ simplicitor/
             __init__.py
             file_utils.py
             logging_setup.py
+            old_jobs.py
         widgets/
             __init__.py
             capability_banner.py
@@ -534,7 +533,6 @@ simplicitor/
             pick_page.py
             pick_screen.py
             pick_table.py
-            plain_labels.py
             settings_dialog.py
             status_banner.py
             status_bar.py
@@ -543,7 +541,6 @@ simplicitor/
         workers/
             __init__.py
             edit_worker.py
-            extraction_worker.py
             generate_worker.py
             manipulate_worker.py
             ollama_worker.py
@@ -557,24 +554,12 @@ simplicitor/
         body_map.py
         change_checks.py
         models.py
+        number_style.py
         package.py
         patch.py
         proposal.py
         reading_view.py
         save.py
-    extraction/
-        __init__.py
-        grounding.py
-        jobs.py
-        models.py
-        number_style.py
-        pipeline.py
-        request_format.py
-        sectioning.py
-        source_readers.py
-        source_text.py
-        window.py
-        xlsx_writer.py
     picking/
         __init__.py
         guidance.py
@@ -629,109 +614,16 @@ tests/
         test_build_edit_samples.py
         test_change_checks.py
         test_evaluate_editing.py
+        test_number_style.py
         test_package.py
         test_patch.py
         test_proposal.py
         test_reading_view.py
         test_save.py
-    extraction/
-        fixtures/
-            labels/
-                contract-01.json
-                contract-02.json
-                contract-03.json
-                contract-04.json
-                contract-05.json
-                contract-06.json
-                contract-07.json
-                contract-08.json
-                contract-09.json
-                contract-10.json
-                invoice-01.json
-                invoice-02.json
-                invoice-03.json
-                invoice-04.json
-                invoice-05.json
-                invoice-06.json
-                invoice-07.json
-                invoice-08.json
-                invoice-09.json
-                invoice-10.json
-                narrative-contract-01.json
-                narrative-contract-02.json
-                narrative-contract-03.json
-                narrative-contract-04.json
-                narrative-invoice-01.json
-                narrative-invoice-02.json
-                narrative-invoice-03.json
-                narrative-invoice-04.json
-                sectioned-contract-01.json
-                sectioned-contract-02.json
-                sectioned-invoice-01.json
-                sectioned-invoice-02.json
-            .gitattributes
-            README.md
-            authored_cases.json
-            contract-01.docx
-            contract-02.pdf
-            contract-03.docx
-            contract-04.pdf
-            contract-05.docx
-            contract-06.pdf
-            contract-07.docx
-            contract-08.pdf
-            contract-09.docx
-            contract-10.pdf
-            full-pipeline-manifest.json
-            invoice-01.docx
-            invoice-02.pdf
-            invoice-03.docx
-            invoice-04.pdf
-            invoice-05.docx
-            invoice-06.pdf
-            invoice-07.docx
-            invoice-08.pdf
-            invoice-09.docx
-            invoice-10.pdf
-            manifest.json
-            narrative-contract-01.docx
-            narrative-contract-02.pdf
-            narrative-contract-03.docx
-            narrative-contract-04.pdf
-            narrative-invoice-01.docx
-            narrative-invoice-02.pdf
-            narrative-invoice-03.docx
-            narrative-invoice-04.pdf
-            profiles.json
-            sectioned-contract-01.docx
-            sectioned-contract-02.pdf
-            sectioned-invoice-01.docx
-            sectioned-invoice-02.pdf
-            sectioned_cases.json
-        fixtures_ro/
-            labels/
-                amendment-ionescu.json
-                contract-ionescu.json
-                contract-marin.json
-            amendment-ionescu.docx
-            contract-ionescu.docx
-            contract-marin.docx
-            manifest.json
-        test_evaluation.py
-        test_fixtures.py
-        test_full_pipeline_corpus.py
-        test_grounding.py
-        test_jobs.py
-        test_path_criteria.py
-        test_pipeline.py
-        test_sectioned_review.py
-        test_sectioning.py
-        test_source_readers.py
-        test_source_text.py
-        test_value_repairs.py
-        test_window.py
-        test_xlsx_writer.py
     picking/
+        fixtures/
+            invoice-01.docx
+            invoice-03.docx
         __init__.py
         pdf_maker.py
         test_reading.py
@@ -763,12 +655,9 @@ tests/
     test_choice_button.py
     test_cli.py
     test_create_appearance.py
-    test_create_progress.py
-    test_create_routes.py
     test_create_screen.py
     test_edit_screen.py
     test_edit_worker.py
-    test_extraction_worker.py
     test_file_generator.py
     test_file_manipulator.py
     test_file_type_picker.py
@@ -780,14 +669,15 @@ tests/
     test_legacy_edit_disabled.py
     test_llm_response_parser.py
     test_logging_setup.py
+    test_main_window_create.py
     test_main_window_edit.py
-    test_main_window_extraction.py
     test_main_window_modes.py
     test_main_window_pick.py
     test_main_window_teardown.py
     test_main_window_template.py
     test_manipulate_worker.py
     test_msi_fragment.py
+    test_old_jobs.py
     test_ollama_client.py
     test_ollama_worker.py
     test_packaged_license.py
@@ -850,19 +740,6 @@ requirements.txt
 
 - def main(out: Path) -> int
 
-### scripts/build_extraction_fixtures.py
-
-- def write_pdf(path: Path, pages: list[list[str]]) -> None: Write small text-layer pages using the existing pypdf dependency.
-- def build(root: Path=ROOT) -> None: Build real files; labels come from authored JSON, never a model or reader.
-
-### scripts/build_romanian_fixtures.py
-
-- def build(root: Path=ROOT) -> None: Write the documents, their labels and a manifest for scripts/evaluate_extraction.py.
-
-### scripts/build_sectioned_fixtures.py
-
-- def build(root: Path=ROOT) -> None: Write four long files and independent labels; keep existing files unchanged.
-
 ### scripts/build_third_party_notices.py
 
 - def _digest(path: Path) -> str
@@ -887,24 +764,6 @@ requirements.txt
 - def evaluate(models: list[str], client, tasks: list[dict], tags: dict) -> dict
 - def installed_tags(base_url: str) -> dict: Ollama's installed models by tag, read from the local server only.
 - def main(argv: list[str] | None=None) -> int
-
-### scripts/evaluate_extraction.py
-
-- class EvaluationError(ValueError): A safe evaluation error code without source or server contents.
-- class ScoredField
-- class ExpectedField
-- class EvaluationReport
-- def passes_quality_gate(correct: int, unflagged_wrong: int, total: int) -> bool: No rounding: 95% accuracy and at most 1% unflagged wrong slots.
-- def _matches(actual: object, expected: ExpectedField) -> bool
-- def score_results(actual: Mapping[tuple[str, str], ScoredField], labels: Mapping[tuple[str, str], ExpectedField]) -> EvaluationReport: Score independent labels without feeding them into extraction or flags.
-- def _loopback_url(url: str) -> str
-- def call_ollama(url: str, model: str, source: SourceDocument, columns: tuple[ColumnSpec, ...], settings: dict) -> str: Send the complete fixture in one schema-constrained, thinking-off request.
-- def _model_details(url: str, model: str) -> dict
-- def _expected(value: object, kind: str) -> ExpectedField
-- def _full_pipeline(source: SourceDocument, columns: tuple[ColumnSpec, ...], profile: ExtractionProfile, client: OllamaClient, path: Path, metrics: dict) -> dict[str, ScoredField]: Use production planning/extraction and score only reopened workbook values/flags.
-- def _summary(actual: Mapping, labels: Mapping) -> dict
-- def evaluate(manifest: Path, profiles: Path, url: str, *, full_pipeline: bool=False, output_dir: Path | None=None) -> dict: Run both candidates on actual files; persist aggregate counts only.
-- def main(argv: list[str] | None=None) -> int: Write JSON and Markdown reports; return nonzero when the gate fails.
 
 ### scripts/gen_repo_map.py
 
@@ -1013,8 +872,8 @@ requirements.txt
 - class OllamaConnectionError(Exception): Raised when a network-level error prevents reaching the Ollama API.
 - class OllamaTimeoutError(OllamaConnectionError): Raised when an Ollama API call exceeds its timeout.
 - class OllamaGenerationError(Exception): Raised when the Ollama API returns an unexpected or error response during generation.
-- class OllamaOutputLimitError(OllamaGenerationError): A bounded extraction reply ended early; retain its proposal text for review.
-- class OllamaContextLimitError(OllamaGenerationError): Actual prompt usage reached the input budget; preserve the reply for flagged review.
+- class OllamaOutputLimitError(OllamaGenerationError): A bounded reply ended early; retain its text.
+- class OllamaContextLimitError(OllamaGenerationError): Actual prompt usage reached the input budget; retain the reply.
 - class OllamaStatus: Snapshot of Ollama connectivity state.
 - class OllamaClient: HTTP client for the Ollama local API.
 
@@ -1025,6 +884,7 @@ requirements.txt
 ### simplicitor/app/utils/file_utils.py
 
 - def resource_path(relative: str) -> Path: Resolve a path to a bundled resource that works both in development
+- def same_path(first: Path, second: Path) -> bool: Recognize normalized paths and existing aliases without opening content.
 - def truncate_path(path: str, max_chars: int=60) -> str: Shorten a path for display, keeping the start and end visible.
 - def sanitize_filename(text: str, max_length: int=40) -> str: Convert arbitrary text into a safe filename fragment.
 - def ensure_dir(path: str | Path) -> Path: Create directory and all parents if they don't exist.
@@ -1033,6 +893,11 @@ requirements.txt
 
 - def setup_logging(log_dir: str) -> None: Configure application-wide logging with daily file rotation.
 - def remove_old_logs(*folders: str | Path) -> None: Delete the log files of versions up to 2.5.1: they can hold the text of the user's PDFs.
+
+### simplicitor/app/utils/old_jobs.py
+
+- def _created_at(job_dir: Path) -> datetime | None: When the app made this folder, or None when it is not surely one of its own.
+- def remove_old_jobs(app_data: Path, now: datetime | None=None) -> int: Remove the app's own work folders older than a day; everything else stays.
 
 ### simplicitor/app/version.py
 
@@ -1052,7 +917,7 @@ requirements.txt
 
 ### simplicitor/app/widgets/create_screen.py
 
-- class CreateScreen(QWidget): Emit frozen work requests and display results supplied by GUI-thread slots.
+- class CreateScreen(QWidget): Emit work requests and display results supplied by GUI-thread slots.
 
 ### simplicitor/app/widgets/drop_zone.py
 
@@ -1108,12 +973,6 @@ requirements.txt
 - class _Title(QWidget): A column name that can be typed over, its colour, and its cross.
 - class PickTable(QTableView): Rows and columns are those of the session's sheet; the title row is not counted.
 
-### simplicitor/app/widgets/plain_labels.py
-
-- def describe_anchor(anchor: str) -> str: Describe an anchored source location without internal identifiers.
-- def describe_issues(issues: str) -> str: Describe saved review issues with a safe fallback for unknown codes.
-- def describe_coverage(file_label: str, anchor: str, code: str) -> str: Describe an incomplete source using its visible file and location.
-
 ### simplicitor/app/widgets/settings_dialog.py
 
 - class SettingsDialog(QDialog): Modal settings dialog.
@@ -1143,11 +1002,6 @@ requirements.txt
 
 - class EditSetup: Frozen inputs for one action: open (path), propose (opened, range, instruction,
 - class EditWorker(QObject): Run one open, propose or accepted save off the GUI thread.
-
-### simplicitor/app/workers/extraction_worker.py
-
-- class ExtractionSetup: Snapshot of the selected sources, request, confirmed columns, and model.
-- class ExtractionWorker(QObject): Run one inspection, proposal, extraction, or accepted Save As off-thread.
 
 ### simplicitor/app/workers/generate_worker.py
 
@@ -1219,6 +1073,10 @@ requirements.txt
 - class ChangeWarning: A display-only hint: kind is unasked (text replaced something) or left_behind.
 - class EditCandidate: A verified new package held in memory until Save As.
 
+### simplicitor/editing/number_style.py
+
+- def separators_in(texts: Iterable[str]) -> tuple[str, str]: Thousands and decimal separators: 7.850,00 only when no text uses 7,850.00.
+
 ### simplicitor/editing/package.py
 
 - def sha256(data: bytes) -> str
@@ -1228,7 +1086,7 @@ requirements.txt
 - def _check_package(path: Path, data: bytes) -> tuple[zipfile.ZipFile, str]
 - def _encoding_ok(xml: bytes) -> bool
 - def open_document(path: Path) -> OpenedDocument: Read the file once and return its map; raise EditError with a plain message.
-- def _page_cost(document) -> int: Page equivalents counted exactly as extraction.source_readers._read_docx counts them:
+- def _page_cost(document) -> int: Page equivalents by text length:
 - def rebuild(data: bytes, part: str, content: bytes) -> bytes: Same entries, order, names, times and compression; only `part` gets new content.
 
 ### simplicitor/editing/patch.py
@@ -1248,7 +1106,7 @@ requirements.txt
 ### simplicitor/editing/proposal.py
 
 - class EditCancelled(EditError): Cooperative cancellation; a late reply produces no proposal.
-- def estimate_tokens(system: str, request: str) -> int: The extraction estimate: UTF-8 bytes / 2.5, plus template and output reserves.
+- def estimate_tokens(system: str, request: str) -> int: A cautious estimate: UTF-8 bytes / 2.5, plus template and output reserves.
 - def build_request(opened: OpenedDocument, first: int, last: int, instruction: str, styles: dict[int, str]) -> str: The selected paragraphs with their styles, then the instruction; no other document text.
 - def response_schema(selected: int) -> dict
 - def _similarity(a: str, b: str) -> float
@@ -1282,109 +1140,6 @@ requirements.txt
 - def _stage(candidate: EditCandidate, folder: Path) -> Path: Write the candidate to a temporary file in folder and read it back.
 - def _commit_checks(candidate: EditCandidate, destination: Path, recorded: str | None) -> None
 - def save_candidate(candidate: EditCandidate, destination: Path) -> Path: Write the verified bytes to destination; on any failure leave an existing file unchanged.
-
-### simplicitor/extraction/__init__.py
-
-(no top-level definitions)
-
-### simplicitor/extraction/grounding.py
-
-- class _LeadingZeroError(ValueError): The proposed number may be an identifier whose zeros must be preserved.
-- class _AmbiguousNumberError(ValueError): One separator before exactly three digits: 7.850 may be thousands or decimals.
-- def validate_field(proposal: FieldProposal, column: ColumnSpec, units: Mapping[str, SourceUnit]) -> FieldResult: Check a proposal, then repair only what its own quote proves.
-- def _check_in_its_place(proposal: FieldProposal, column: ColumnSpec, units: Mapping[str, SourceUnit]) -> FieldResult: Check a proposal, moving a real quote to the one place that contains it.
-- def _relocate(proposal: FieldProposal, units: Mapping[str, SourceUnit]) -> FieldProposal | None: The one unit, or one cell of one table row, that holds this exact quote.
-- def _same_date_in_quote(proposal: FieldProposal, column: ColumnSpec) -> str | None: The quote's only date, when the model's rewritten value can mean the same day.
-- def _only_date(quote: str, start: int, end: int) -> bool: Whether nothing around the full date suggests another date or a range.
-- def _check_field(proposal: FieldProposal, column: ColumnSpec, units: Mapping[str, SourceUnit]) -> FieldResult: Check anchor, normalized quote, literal value span, then column conversion.
-- def _has_grounded_match(value: str, quote: str, source: str) -> bool
-- def _grounded_spans(value: str, quote: str, source: str) -> list[tuple[int, int]]: Where the value stands as whole tokens, in the source with single spaces.
-- def _is_part_of_another_number(proposal: FieldProposal, column: ColumnSpec, source: str) -> bool: Whether the document says "-45" or "5 milioane" where the model answered 45 or 5.
-- def _at_token_boundaries(text: str, start: int, end: int) -> bool
-- def _number(value: str, column: ColumnSpec) -> Decimal | int
-- def _date(value: str, order: str | None) -> date
-- def failed_fields(columns: tuple[ColumnSpec, ...], issue: str) -> dict[str, FieldResult]: Retain the complete requested column roster when no proposal can be mapped.
-- def parse_fields(response: str, source: SourceDocument, columns: tuple[ColumnSpec, ...]) -> dict[str, FieldResult]: Keep every requested field, including failures and absent proposals.
-
-### simplicitor/extraction/jobs.py
-
-- def same_path(first: Path, second: Path) -> bool: Recognize normalized paths and existing aliases without opening content.
-- def create_job(app_data: Path) -> Path: Create an owned job; each new run starts with no candidate or review.
-- def save_candidate(candidate: Candidate, destination: Path, acknowledge_issues: bool) -> Path: Copy after native Save As acceptance, including its overwrite confirmation.
-- def _created_at(job_dir: Path) -> datetime
-- def discard_job(job_dir: Path) -> None: Remove only an owned job, after its workers and workbook handles finish.
-- def cleanup_old_jobs(app_data: Path, now: datetime) -> int: Remove owned jobs strictly older than retention; naive now means UTC.
-
-### simplicitor/extraction/models.py
-
-- class Issue
-- class SourceUnit
-- class SourceDocument
-- class ColumnSpec
-- class FieldProposal
-- class FieldResult
-- class ExtractionProfile: Explicit model/request settings, independent of hardware inspection.
-- class Section: A non-overlapping unit group, including visibly excluded oversized groups.
-- class ExtractionResult: The complete source/column roster, proposals, and per-unit coverage status.
-- class Candidate: One saved review workbook and the source paths it must never overwrite.
-- class ReviewCell: A saved Data cell, with its field and file-coverage Evidence rows.
-- def build_response_schema(columns: tuple[ColumnSpec, ...], record_ids: tuple[str, ...]) -> dict: Constrain structure while keeping every proposed value a literal string.
-
-### simplicitor/extraction/number_style.py
-
-- def separators_in(texts: Iterable[str]) -> tuple[str, str]: Thousands and decimal separators: 7.850,00 only when no text uses 7,850.00.
-- def has_english_numbers(texts: Iterable[str]) -> bool: Whether any text writes thousands as 7,850.
-
-### simplicitor/extraction/pipeline.py
-
-- class ExtractionError(ValueError): A sanitized, actionable setup or column-proposal failure.
-- class ExtractionCancelled(ExtractionError): Cooperative cancellation discards late replies and produces no result.
-- def _check_cancel(cancel: Event) -> None
-- def _call(prompt: str, system: str, schema: dict, profile: ExtractionProfile, client: OllamaClient, cancel: Event) -> str
-- def propose_columns(request: str, first_source: SourceDocument, profile: ExtractionProfile, client: OllamaClient, cancel: Event) -> tuple[ColumnSpec, ...]: Suggest editable columns from a labelled leading sample of the first source.
-- def ambiguous_date_columns(documents: tuple[SourceDocument, ...], columns: tuple[ColumnSpec, ...]) -> tuple[str, ...]: Return unconfirmed date columns only when sources contain ambiguous numeric dates.
-- def number_separators(documents: tuple[SourceDocument, ...]) -> tuple[str, str]: Thousands and decimal separators to suggest for new columns.
-- def _merge(previous: FieldResult, current: FieldResult) -> FieldResult
-- def extract(documents: tuple[SourceDocument, ...], columns: tuple[ColumnSpec, ...], request: str, profile: ExtractionProfile, client: OllamaClient, cancel: Event, progress: Callable[[str, str, int, int], None] | None=None) -> ExtractionResult: Extract all confirmed fields, retaining every proposal and source coverage failure.
-
-### simplicitor/extraction/request_format.py
-
-- def build_extraction_prompt(source: SourceDocument, columns: tuple[ColumnSpec, ...], request: str='', unit_ids: tuple[str, ...] | None=None) -> str: Serialize actual source units and confirmed columns without labels or paths.
-
-### simplicitor/extraction/sectioning.py
-
-- class ContextBudgetError(ValueError): The configured request leaves no source budget; setup must be changed.
-- def request_fits(system: str, prompt: str, schema: dict, profile: ExtractionProfile) -> bool: Estimate prompt tokens at 2.5 UTF-8 bytes each; schema constrains output only.
-- def make_sections(documents: tuple[SourceDocument, ...], profile: ExtractionProfile, *, columns: tuple[ColumnSpec, ...]=(), request: str='') -> tuple[Section, ...]: Keep whole files when estimated to fit; otherwise preserve structural groups.
-
-### simplicitor/extraction/source_readers.py
-
-- class SourceReadError(ValueError): A safe reader failure, optionally carrying page/structure issues.
-- def read_source(path: Path, source_id: str) -> SourceDocument: Read the complete supported source with stable, job-local anchors.
-- def read_sources(paths: Sequence[Path]) -> tuple[SourceDocument, ...]: Read attachments independently and enforce the aggregate page budget.
-- def _read_docx(path: Path, source_id: str) -> SourceDocument
-- def _read_blocks(blocks: Iterable[Paragraph | Table], prefix: str, source_id: str, units: list[SourceUnit], issues: list[Issue]) -> None
-- def _read_pdf(path: Path, source_id: str) -> SourceDocument
-
-### simplicitor/extraction/source_text.py
-
-- def sentence_around(text: str, quote: str, limit: int=300) -> tuple[str, str, str] | None: (before, quote, after) for the sentence that holds the quote; None when it is absent.
-
-### simplicitor/extraction/window.py
-
-- def _with_window(profile: ExtractionProfile, window: int) -> ExtractionProfile
-- def _reads_whole(documents: tuple[SourceDocument, ...], columns: tuple[ColumnSpec, ...], request: str, profile: ExtractionProfile) -> bool
-- def fit_window(documents: tuple[SourceDocument, ...], columns: tuple[ColumnSpec, ...], request: str, profile: ExtractionProfile, client: OllamaClient, cancel: Event) -> ExtractionProfile: Return a profile that keeps long files whole when the graphics card allows it.
-
-### simplicitor/extraction/xlsx_writer.py
-
-- def _text(value: str) -> None
-- def _numeric(value: int | Decimal) -> int | float
-- def _put(sheet, row: int, column: int, value, *, flagged: bool=False, number_format: str='General') -> None
-- def _style(sheet) -> None
-- def _verify_saved(workbook: Workbook, path: Path) -> None
-- def write_candidate(result: ExtractionResult, columns: tuple[ColumnSpec, ...], path: Path) -> Candidate: Save/reopen one candidate; preserve imprecise numbers as flagged literals.
-- def read_candidate(candidate: Candidate) -> tuple[ReviewCell, ...]: Build review entirely from saved Data/Evidence, including coverage issues.
 
 ### simplicitor/main.py
 
@@ -1668,6 +1423,10 @@ requirements.txt
 - def test_measured_polite_rewrites_pass(first)
 - def test_polite_rewrite_losing_the_document_review_fails_the_gate(first)
 
+### tests/editing/test_number_style.py
+
+- def test_separators(texts, want)
+
 ### tests/editing/test_package.py
 
 - def _rewrite(data: bytes, name: str, old: bytes, new: bytes) -> bytes
@@ -1680,7 +1439,7 @@ requirements.txt
 - def test_refuses_unbalanced_ranges_and_non_utf8(make_docx, tmp_path)
 - def test_rebuild_replaces_only_the_named_part()
 - def _first_page_header(document, text)
-- def test_page_limit_counts_exactly_like_extraction(tmp_path, body, header, merged, refused)
+- def test_page_limit_counts_text_headers_and_merged_cells_once(tmp_path, body, header, merged, pages)
 
 ### tests/editing/test_patch.py
 
@@ -1751,222 +1510,6 @@ requirements.txt
 - def test_same_size_same_time_content_change_is_detected(tmp_path, candidate, monkeypatch)
 - def test_unreadable_destination_is_reported_before_writing(tmp_path, candidate, monkeypatch)
 - def test_write_failure_and_read_back_mismatch_leave_destination(tmp_path, candidate, monkeypatch)
-
-### tests/extraction/test_evaluation.py
-
-- def test_quality_boundaries(correct, wrong, passed)
-- def test_real_quote_in_wrong_column_is_counted_unflagged()
-- def test_missing_slots_and_correct_flag_review_burden()
-- def test_response_schema_keeps_all_values_as_literal_strings()
-- def test_direct_call_sends_whole_file_schema_and_thinking_off(monkeypatch, tmp_path)
-- def test_remote_transport_is_rejected_before_a_request(tmp_path)
-- def test_invalid_output_retains_every_field(tmp_path)
-- def test_invalid_evidence_keeps_identifiable_proposed_value(tmp_path)
-- def test_extra_schema_properties_flag_but_retain_known_proposal(tmp_path, extra_location)
-- def test_blank_model_values_are_absent_and_score_correctly(tmp_path, value)
-- def test_text_containing_null_is_preserved_as_a_grounded_value(value)
-- def test_unknown_extra_record_flags_but_retains_the_identifiable_requested_proposal(tmp_path)
-- def test_actual_file_evaluation_counts_a_failed_request_instead_of_skipping_it(tmp_path, monkeypatch)
-- def _pipeline_fixture(tmp_path, *, large=False)
-- class _GroundedClient
-- def test_full_pipeline_reads_actual_files_sections_and_scores_saved_cells(tmp_path, monkeypatch, large, path)
-- def test_full_pipeline_scores_reopened_data_and_saved_evidence_flags(tmp_path, monkeypatch)
-- def test_full_pipeline_failed_save_retains_denominator_and_route(tmp_path, monkeypatch, large, path)
-
-### tests/extraction/test_fixtures.py
-
-- def test_narrative_invoice_renders_header_footer_without_label_table(tmp_path)
-- def test_romanian_fixtures_match_their_generator(tmp_path)
-
-### tests/extraction/test_full_pipeline_corpus.py
-
-- def test_full_corpus_retains_original_cases_and_large_facts_cross_sections()
-- def test_actual_300_page_job_extracts_and_301_pages_reject_before_model(tmp_path)
-
-### tests/extraction/test_grounding.py
-
-- def test_numeric_leading_zeros_keep_literal_proposals(kind, value)
-- def test_normal_zero_and_fractional_numbers_remain_valid(value, kind, want)
-- def test_currency_context_preserves_literal_amount(quote)
-- def test_english_dates_are_converted_by_code(value)
-- def test_types_do_not_invent_normalization(value, kind, want_flag)
-- def test_a_quote_or_value_absent_from_the_source_is_flagged()
-- def test_quote_whitespace_can_vary_but_value_must_be_literal()
-- def test_whitespace_is_not_evidence_of_a_missing_text_value()
-- def test_partial_tokens_cannot_ground_a_value(value, quote, kind)
-- def test_whole_tokens_and_sentence_punctuation_are_grounded(value, quote, kind, want)
-- def test_ordinal_days_are_converted_after_literal_grounding(value)
-- def test_truncated_quote_cannot_hide_source_token_boundaries(value, quote, source, kind)
-- def test_short_date_quote_at_sentence_end_keeps_real_source_boundaries()
-- def test_currency_is_stripped_only_after_verbatim_grounding(value, want)
-- def test_currency_conversion_does_not_accept_labels_or_bad_numeric_grammar(value)
-- def test_blank_proposals_project_to_null(value)
-
-### tests/extraction/test_jobs.py
-
-- def candidate_in(tmp_path, *, issues=())
-- def test_owned_unique_jobs_and_normal_close_cleanup(tmp_path)
-- def test_save_as_refuses_source_path(tmp_path, index, variant)
-- def test_save_as_new_and_confirmed_overwrite(tmp_path)
-- def test_flagged_output_requires_acknowledgement(tmp_path)
-- def test_save_as_refuses_non_xlsx_suffix_without_writing(tmp_path, filename, existing)
-- def test_save_as_accepts_case_insensitive_xlsx_suffix(tmp_path)
-- def test_failed_copy_or_rename_keeps_destination_and_review(tmp_path, monkeypatch, operation, existing)
-- def test_cleanup_only_owned_jobs_strictly_older_than_24_hours(tmp_path)
-- def test_unowned_folder_refused_and_unrelated_files_untouched(tmp_path)
-- def test_failed_rerun_cannot_save_stale_candidate(tmp_path)
-- def test_save_as_refuses_existing_source_alias(tmp_path)
-- def test_cleanup_preserves_invalid_ownership_markers(tmp_path, marker)
-- def test_failed_job_creation_removes_its_partial_marker(tmp_path, monkeypatch)
-
-### tests/extraction/test_path_criteria.py
-
-- class SourceClient: Stand in for Ollama using only source units and requested field IDs.
-- def test_cli_applies_each_saved_output_paths_criterion(tmp_path, monkeypatch, whole_fields, target, flagged, exit_code, aggregate_passed)
-- def test_sectioned_review_flags_cannot_hide_incomplete_coverage(tmp_path, monkeypatch)
-- def test_correct_but_unflagged_sectioned_value_fails_the_cli(tmp_path, monkeypatch)
-
-### tests/extraction/test_pipeline.py
-
-- def document(texts, source_id='one')
-- def profile(context=16384)
-- def reply(source_id, fields)
-- class Client
-- def test_small_files_use_one_complete_request_each_and_keep_distinct_records()
-- def test_columns_come_from_first_source_with_types_and_english_defaults()
-- def test_failed_column_suggestion_leaves_inputs_available_for_manual_recovery(output)
-- def test_numeric_date_order_is_required_only_for_ambiguous_source_dates()
-- def test_bad_or_missing_model_fields_never_remove_requested_rows_and_columns(response)
-- def test_wrong_evidence_keeps_the_literal_proposal_flagged()
-- def test_sectioned_fields_accumulate_and_conflicting_quotes_remain_visible()
-- def test_agreeing_section_evidence_is_retained_and_null_does_not_erase_a_value()
-- def test_oversized_unit_is_excluded_visibly_but_other_units_are_processed()
-- def test_timeout_and_output_exhaustion_keep_roster_and_failed_coverage()
-- def test_cancellation_before_request_and_after_late_response_returns_no_result()
-- def test_column_sample_is_leading_complete_units_and_explicitly_labelled()
-- def test_confirmed_number_overrides_are_used_without_changing_literal_evidence()
-- def test_earlier_values_do_not_reduce_later_section_capacity()
-- def test_cancellation_between_sections_makes_no_second_request()
-- def test_source_coverage_issues_survive_a_successful_model_call()
-- def test_section_schema_failure_cannot_disappear_behind_a_valid_value(bad_first, bad_kind)
-- def test_prepared_documents_still_obey_the_aggregate_job_page_limit(last_pages, too_large)
-- def test_verified_value_wins_over_failed_grounding_in_both_orders(bad_first)
-- def test_two_verified_disagreeing_values_still_form_a_flagged_conflict(reverse)
-- def test_multiple_unverified_proposals_do_not_prevent_a_later_verified_value()
-- def test_verified_number_wins_over_a_leading_zero_proposal_in_both_orders(bad_first)
-- def test_later_agreement_does_not_clear_an_existing_verified_conflict()
-- def test_truncated_extraction_flags_proposals_and_records_failed_coverage(monkeypatch)
-- def test_truncated_column_suggestion_fails_with_sample_coverage_issues(monkeypatch)
-- def test_context_truncation_cannot_be_hidden_by_the_verified_value_merge_rule(monkeypatch)
-
-### tests/extraction/test_sectioned_review.py
-
-- class SourceClient
-- def test_sectioned_cells_are_flagged_with_saved_types_and_evidence_preserved(tmp_path)
-- def test_sectioned_review_keeps_invalid_literal_proposals_and_original_issues(tmp_path)
-
-### tests/extraction/test_sectioning.py
-
-- def source(texts, groups=None)
-- def profile(context=4096, output=256)
-- def test_request_boundary_uses_bytes_per_token_and_ignores_output_schema()
-- def test_dense_pdf_page_can_go_whole_with_ten_columns()
-- def test_whole_file_larger_than_old_byte_limit_is_one_request_when_context_allows()
-- def test_small_context_sections_without_overlap_or_dropped_units()
-- def test_table_row_cells_stay_together_and_oversized_group_is_visible()
-- def test_selected_units_use_the_whole_file_request_contract()
-
-### tests/extraction/test_source_readers.py
-
-- def test_docx_keeps_paragraphs_table_cells_and_long_tail(tmp_path)
-- def test_docx_merged_cells_are_not_repeated(tmp_path)
-- def test_empty_pdf_pages_are_reported_not_dropped(tmp_path)
-- def test_unsupported_and_malformed_files_fail_safely(tmp_path)
-- def test_job_page_limit_and_distinct_source_ids(tmp_path)
-- def test_per_file_limit_is_checked_before_parsing(tmp_path)
-- def test_pdf_keeps_page_text_and_flags_only_near_zero_page(tmp_path)
-- def test_simple_word_fields_are_disclosed_as_unsupported(tmp_path)
-- def test_empty_docx_fails_before_model_work(tmp_path)
-- def test_docx_reads_header_footer_paragraphs_and_cells_once(tmp_path)
-- def test_docx_header_only_text_is_readable_and_counts_toward_page_cost(tmp_path)
-- def test_skipped_word_parts_are_named_and_their_text_is_not_read(tmp_path, code)
-- def test_tracked_moves_are_named_and_their_text_is_not_read(tmp_path, tag)
-- def test_property_revision_keeps_text_and_a_truthful_review_warning(tmp_path, location, tag)
-
-### tests/extraction/test_source_text.py
-
-- def test_the_sentence_that_holds_the_quote_is_returned()
-- def test_short_abbreviations_do_not_end_a_sentence()
-- def test_long_text_is_shortened_and_a_missing_quote_is_none()
-
-### tests/extraction/test_value_repairs.py
-
-- def _unit(text, anchor='one#p:0', kind='paragraph', group='')
-- def _check(value, quote, column, *units, anchor=None)
-- def test_a_rewritten_date_is_taken_from_the_quote(value, quote, want)
-- def test_an_unproven_date_stays_flagged_with_the_models_value(value, quote)
-- def test_an_ambiguous_quoted_date_is_not_used_without_a_confirmed_order()
-- def test_a_shortened_quote_cannot_hide_part_of_a_date()
-- def test_literal_values_are_never_marked_as_corrected()
-- def test_a_real_quote_with_a_wrong_place_moves_to_its_only_place()
-- def test_a_repeated_missing_or_tiny_quote_is_not_relocated()
-- def test_a_label_quoted_with_the_next_cell_resolves_to_the_value_cell()
-- def test_a_row_repair_cannot_borrow_a_value_outside_the_quote(value, quote)
-- def test_romanian_month_names_are_dates(value, want)
-- def _number(label='Amount', kind='decimal', thousands='.', decimal=',')
-- def test_a_number_answered_together_with_words_stays_flagged(value, column)
-- def test_one_separator_before_three_digits_is_never_guessed(value, column)
-- def test_ordinary_english_numbers_are_unchanged(value, want)
-- def test_separators_follow_the_files_only_when_they_agree(tmp_path, texts, want)
-- def _date_row()
-- def test_a_rewritten_date_quoted_with_its_table_label_is_repaired()
-- def test_a_table_date_the_row_does_not_prove_stays_flagged(value, quote)
-- def test_no_marker_or_symbol_is_taken_for_a_currency(value)
-- def test_real_currencies_still_convert(value, want)
-- def test_a_compact_date_range_is_never_repaired_to_one_date(quote)
-- def test_a_range_of_days_is_not_read_as_its_last_day()
-- def test_a_quote_found_in_a_cell_and_across_another_row_is_not_relocated(value)
-- def test_a_date_that_is_not_clearly_the_only_one_is_never_repaired(quote)
-- def test_a_single_date_in_ordinary_wording_is_still_repaired(quote)
-- def test_ordinary_english_sentences_add_no_mark(value, source, label)
-- def test_ordinary_romanian_sentences_add_no_mark(value, source, label)
-- def test_a_minus_or_a_word_like_million_beside_a_number_keeps_the_mark(value, source, label)
-- def test_the_document_decides_even_when_the_quote_is_cut_short()
-- def test_a_named_scale_a_kept_sign_and_ordinary_wording_add_no_mark(value, source, label, want)
-- def test_the_meaning_of_other_words_is_an_accepted_limit(value, source, label, want): The number is in the document. Whether it is the right one is for the user, as in 2.5.1.
-
-### tests/extraction/test_window.py
-
-- class Client
-- def _document(tmp_path, characters, name='one')
-- def _fit(tmp_path, characters, client, cancel=None)
-- def test_short_files_keep_the_standard_window_without_asking_ollama(tmp_path)
-- def test_long_files_use_the_smallest_window_that_holds_them(tmp_path, characters, window)
-- def test_a_window_that_does_not_fit_the_card_steps_down(tmp_path)
-- def test_the_models_own_limit_is_respected(tmp_path, limit, window)
-- def test_cancel_stops_trying_windows(tmp_path)
-
-### tests/extraction/test_xlsx_writer.py
-
-- def result_for(tmp_path, values, *, issues=(), coverage=None): Two same-named attachments remain distinct records.
-- def field(value, typed=None, flagged=False, issues=(), alternatives=())
-- def test_saved_values_types_evidence_and_selection_mapping(tmp_path)
-- def test_strings_stay_literal_on_both_sheets(tmp_path, text, flagged)
-- def test_missing_highlight_alternatives_and_file_coverage(tmp_path)
-- def test_unrepresentable_text_fails_without_a_candidate(tmp_path, bad, location)
-- def test_unsafe_numeric_precision_saves_literal_flag_and_other_fields(tmp_path, bad)
-- def test_leading_zero_proposal_is_saved_as_highlighted_literal(tmp_path, kind, value)
-- def test_excel_precision_preserves_verbatim_currency_and_requires_acknowledgement(tmp_path)
-- def test_failed_rerun_invalidates_old_candidate(tmp_path, monkeypatch)
-- def test_successful_rerun_replaces_saved_values(tmp_path)
-- def test_real_job_candidate_saves_and_reopens_with_acknowledgement(tmp_path)
-- def test_failed_validation_rerun_removes_old_review(tmp_path)
-- def test_candidate_writer_refuses_source_before_invalidating_it(tmp_path)
-- def test_flagged_alternative_evidence_is_highlighted(tmp_path)
-- def test_safe_numeric_extremes_round_trip(tmp_path, value)
-- def test_missing_field_fails_instead_of_dropping_it(tmp_path)
-- def test_failed_candidate_replace_leaves_no_previous_review(tmp_path, monkeypatch)
-- def test_a_corrected_date_is_noted_on_evidence_without_a_review_flag(tmp_path)
 
 ### tests/picking/__init__.py
 
@@ -2498,27 +2041,20 @@ requirements.txt
 - def test_footer_tracks_selected_model_without_extra_selection_signals(window, qapp)
 - def test_footer_model_is_literal_and_empty_without_a_selection(window)
 - def test_write_layout_uses_approved_copy_and_one_common_action(qtbot, isolated_profile)
-- def test_new_file_choice_keeps_signals_and_routes_separate(window, tmp_path, monkeypatch)
+- def test_new_file_choice_keeps_its_signal_and_waits_while_writing(window, monkeypatch)
 - def test_document_screens_use_shared_azure_styles(window, name)
-- def test_pull_ready_reading_and_partial_states_keep_words_and_shared_colours(window, tmp_path, monkeypatch)
 - def test_status_paths_are_literal_readable_and_dismissible(qtbot)
 - def test_owned_dialogs_share_controls_and_readable_type(qtbot, isolated_profile, kind)
-- def _pull_review(window, tmp_path, kind): Stage saved-output UI data, without a model request or a save.
 - def _reach(widget, window, qapp): Prove the whole action is inside the window and its scroll viewports.
-- def test_pull_review_acknowledgement_and_save_are_reachable(window, qtbot, qapp, tmp_path, size, kind)
 - def test_edit_review_with_notice_and_actions_is_reachable(window, qapp, tmp_path, size)
-- def test_describe_and_columns_actions_are_reachable_at_minimum(window, qapp, route)
-- def test_busy_columns_do_not_overlap_the_controls_at_minimum(window, qapp, monkeypatch)
+- def test_describe_action_is_reachable_at_minimum(window, qapp)
 - def test_capture_cli_rejects_unknown_size_and_state(tmp_path, option, value)
 - def test_local_processing_is_an_informational_pill(window)
-- def test_route_switch_starts_at_the_new_cards_without_losing_input(window, qapp)
 - def test_capture_cli_records_real_scaled_dimensions_and_one_state(tmp_path)
 - def test_capture_cli_full_minimum_set_keeps_review_actions_reachable(tmp_path)
 - def capture_typography(qapp): Match the application entry point's font and input style for layout checks.
-- def test_describe_cards_fit_without_scrolling_at_1280(capture_typography, window, qapp, monkeypatch, route, reading)
-- def test_source_unchanged_note_stays_on_one_line_at_1280(capture_typography, window, qapp)
+- def test_describe_cards_fit_without_scrolling_at_1280(capture_typography, window, qapp)
 - def test_top_bar_mode_text_fits_inside_styled_contents(capture_typography, qtbot, qapp, state)
-- def test_three_source_rows_fit_with_inline_status_and_full_accessible_names(capture_typography, window, qapp, monkeypatch, state)
 - def test_write_folder_is_one_line_middle_elided_with_full_tooltip(capture_typography, window, qapp, monkeypatch, width)
 
 ### tests/test_backup_service.py
@@ -2566,83 +2102,26 @@ requirements.txt
 
 ### tests/test_create_appearance.py
 
-- def test_numbered_cards_show_only_the_chosen_inputs(qtbot, isolated_profile)
+- def test_numbered_cards_name_the_inputs(qtbot, isolated_profile)
 - def test_body_borders_dropdown_and_focus_styles(qtbot, isolated_profile)
 - def test_template_button_chosen_clear_and_busy_states(window)
-- def test_template_is_kept_across_routes_but_not_a_real_type_change(window)
+- def test_another_file_type_drops_the_template(window)
 - def test_clicking_active_option_keeps_its_selected_state(qtbot, isolated_profile)
-- def test_route_round_trip_keeps_the_action_at_the_left(qtbot, isolated_profile)
-- def test_busy_columns_keep_four_rows_visible_and_a_light_selection(window, qapp, monkeypatch, tmp_path, check)
-
-### tests/test_create_progress.py
-
-- def row_labels(screen, index, view=None)
-- def test_rows_reading_ready_and_partly_read_are_per_attachment(qtbot, isolated_profile)
-- def test_worker_forwards_pipeline_source_identity_and_counts(setup, tmp_path, qtbot)
-- def test_progress_reaches_rows_and_main_button_during_real_worker_run(window, tmp_path, qtbot)
-- def test_proposal_and_save_show_busy_action_without_changing_gates(qtbot, isolated_profile)
-- def test_late_source_progress_is_ignored_on_write(window)
-- def test_progress_uses_source_ids_not_duplicate_names(qtbot, isolated_profile, qapp)
-
-### tests/test_create_routes.py
-
-- def test_routes_keep_independent_inputs_and_write_never_sends_sources(qtbot, isolated_profile)
-- def test_pull_without_sources_cannot_generate(qtbot, isolated_profile)
-- def test_switching_is_blocked_for_every_kind_of_work(qtbot, isolated_profile, work)
-- def test_leaving_pull_invalidates_columns_review_acknowledgement_and_owned_job(window, tmp_path, qtbot)
-- def test_late_pull_results_do_not_repopulate_write(window, tmp_path)
-- def test_late_write_result_does_not_clear_pull_request(window)
-- def test_reading_problems_survive_a_round_trip(qtbot, isolated_profile)
-- def test_pull_rejects_a_stale_write_request_and_write_status(window, tmp_path, monkeypatch)
+- def test_no_option_can_be_chosen_while_a_document_is_written(qtbot, isolated_profile, work)
 
 ### tests/test_create_screen.py
 
-- def test_step_indicator_keeps_state_and_layout(qtbot, isolated_profile)
-- def test_anchor_issue_and_coverage_text_are_plain()
 - def _screen(qtbot, isolated_profile)
-- def test_without_sources_all_types_and_create_file_uses_chosen_folder(qtbot, isolated_profile, tmp_path)
-- def test_sources_force_excel_and_wait_for_inspection(qtbot, isolated_profile, tmp_path)
-- def test_same_named_files_stay_separate(qtbot, isolated_profile, tmp_path)
-- def test_removing_all_sources_restores_every_type(qtbot, isolated_profile, tmp_path)
+- def test_step_indicator_keeps_state_and_layout(qtbot)
+- def test_all_types_and_create_file_uses_chosen_folder(qtbot, isolated_profile, tmp_path)
 - def test_busy_freezes_setup_and_reports(qtbot, isolated_profile)
+- def test_no_button_offers_to_cancel(qtbot, isolated_profile): Writing cannot be cancelled, so the screen does not say it can.
+- def test_writing_shows_on_the_button_and_leaves_the_saved_page(qtbot, isolated_profile)
+- def test_writing_needs_a_connection_a_model_and_a_description(qtbot, isolated_profile)
+- def test_a_long_description_is_cut_at_the_limit(qtbot, isolated_profile)
 - def test_show_status_accepts_secondary_and_tooltip(qtbot, isolated_profile)
-- def test_source_changes_are_ignored_while_busy(qtbot, isolated_profile, tmp_path)
-- def test_sources_do_not_overwrite_the_retained_write_type(qtbot, isolated_profile, tmp_path)
-- def test_failed_inspection_ends_reading_and_keeps_setup(qtbot, isolated_profile, tmp_path)
-- def test_cancel_is_outside_the_frozen_setup(qtbot, isolated_profile)
-- def test_saved_prompt_page_and_start_another_preserve_folder(qtbot, isolated_profile, tmp_path)
-- def test_source_route_hides_save_folder_and_saved_reset_clears_sources(qtbot, isolated_profile, tmp_path)
-- def _document(path)
-- def test_extract_before_reading_finishes_waits_and_resumes(qtbot, isolated_profile, tmp_path)
-- def test_columns_page_navigation_and_confirmation(qtbot, isolated_profile, tmp_path)
-- def test_review_uses_plain_words_and_resets_acknowledgement(qtbot, isolated_profile, tmp_path)
-- def test_review_acknowledgement_labels_and_export_gate(qtbot, isolated_profile, tmp_path, highlighted, reading, label)
-- def test_failure_lists_plain_coverage(qtbot, isolated_profile)
-- def panel(qtbot, isolated_profile, tmp_path)
-- def saved_candidate(tmp_path, *, flagged=True, coverage=False)
-- def test_review_uses_saved_number_format_and_file_without_record(panel, tmp_path, value, kind, expected)
-- def test_source_picker_preserves_duplicate_attachments_without_copying(panel, monkeypatch)
-- def test_source_filename_is_drawn_once_and_remains_accessible(panel)
-- def test_columns_add_edit_remove_and_freeze_before_extract(panel)
-- def test_numeric_defaults_overrides_and_conditional_date_order(panel)
-- def test_invalid_numeric_separators_cannot_confirm_or_start_extraction(panel, thousands, decimal)
-- def test_supported_numeric_separator_overrides_preserve_values(panel, thousands, decimal, value)
-- def test_many_coverage_issues_stay_scrollable_and_keep_controls_accessible(panel, qtbot)
-- def test_failure_retains_editable_setup_and_disconnection_gates_model_calls(panel)
-- def test_saved_grid_literal_flags_evidence_acknowledgement_and_rerun_reset(panel, tmp_path)
-- def test_setup_changes_clear_confirmation_and_review(panel, tmp_path, change)
-- def test_busy_setup_is_frozen_and_save_can_finish_without_cancel(panel)
-- def test_source_drop_accepts_only_local_supported_files(panel)
-- def test_source_drop_is_rejected_outside_describe(panel, page_name)
-- def test_source_remove_buttons_fit_with_application_list_padding(panel, qapp)
-- def test_failed_column_proposal_offers_manual_columns(qtbot, isolated_profile, tmp_path)
-- def test_absent_saved_value_is_not_reported_as_found(qtbot, isolated_profile, tmp_path)
-- def test_prompt_hint_follows_sources_then_file_type(qtbot, isolated_profile, tmp_path)
-- def test_reading_problems_start_with_a_truthful_heading(qtbot, isolated_profile, tmp_path)
-- def test_browse_sits_directly_under_the_source_box(qtbot, isolated_profile)
-- def _date_entry(status='verified', corrected='01.03.2026')
-- def test_a_corrected_date_is_green_with_its_full_sentence(qtbot, isolated_profile, tmp_path, status, color, note)
-- def test_a_manual_column_uses_the_separators_found_in_the_files(qtbot, isolated_profile, tmp_path)
+- def test_saved_page_and_start_another_preserve_folder(qtbot, isolated_profile, tmp_path)
+- def test_the_hint_follows_the_file_type(qtbot, isolated_profile)
 
 ### tests/test_edit_screen.py
 
@@ -2700,19 +2179,6 @@ requirements.txt
 - def test_duplicate_paragraph_removal_matches_the_source_whose_formatting_is_retained(qtbot, tmp_path, first)
 - def test_proposal_carries_warnings_and_saves_the_same_content(qtbot, source, tmp_path)
 
-### tests/test_extraction_worker.py
-
-- def setup(tmp_path)
-- class Client
-- def test_inspect_has_no_model_call_and_proposal_uses_first_source(setup, qtbot)
-- def test_extract_emits_reopened_candidate_and_closes_handles(setup, tmp_path, qtbot)
-- def test_cancel_before_or_after_response_never_emits_candidate(setup, tmp_path, qtbot, late)
-- def test_failed_request_is_sanitized_and_setup_retained(setup, tmp_path, qtbot, caplog)
-- def test_worker_runs_on_qthread_and_finishes(setup, qtbot)
-- def test_missing_model_message_points_to_settings(setup, qtbot)
-- def test_proposed_columns_use_the_separators_found_in_the_files(tmp_path, qtbot)
-- def test_extract_uses_the_window_that_fits_the_card(tmp_path, qtbot)
-
 ### tests/test_file_generator.py
 
 - def test_file_generator_word(tmp_path)
@@ -2759,6 +2225,7 @@ requirements.txt
 ### tests/test_file_utils.py
 
 - def test_nuitka_resources_resolve_inside_payload_from_unrelated_cwd(tmp_path, monkeypatch, folder)
+- def test_same_path_sees_dots_letter_case_and_links(tmp_path: Path) -> None
 - def test_sanitize_removes_special_chars() -> None
 - def test_sanitize_replaces_spaces_with_underscores() -> None
 - def test_sanitize_truncates_to_max_length() -> None
@@ -2839,6 +2306,18 @@ requirements.txt
 - def test_an_old_log_in_use_is_deleted_at_the_next_start(tmp_path)
 - def test_the_start_of_the_app_deletes_old_logs_also_where_they_were_before(tmp_path, put_back, monkeypatch): The log folder can be changed in the settings. The files written before stay in the usual one.
 
+### tests/test_main_window_create.py
+
+- def window(qtbot, tmp_path, monkeypatch)
+- def test_the_window_starts_on_describe(window)
+- def test_selected_model_warning(window, count, warn)
+- def test_banner_dismissal_is_per_selection_and_metadata_lookup_is_queued(window, qtbot)
+- def test_empty_model_discovery_clears_the_selection_and_warning(window)
+- def test_thread_cleanup_keeps_gui_responsive_until_native_thread_exits(window, qtbot, kind)
+- def test_too_big_model_banner_follows_the_card_and_dismissal(window, qtbot)
+- def test_a_fitting_model_keeps_the_small_model_recommendation(window)
+- def test_size_warning_returns_after_the_model_fits_again(window, param_count)
+
 ### tests/test_main_window_edit.py
 
 - def window(qtbot, qapp, isolated_profile, tmp_path)
@@ -2853,46 +2332,16 @@ requirements.txt
 - def test_close_waits_for_an_accepted_save(window, qtbot, tmp_path, monkeypatch)
 - def test_failed_accepted_save_aborts_close_and_shows_the_save_failure(window, qtbot, tmp_path, monkeypatch, qapp, outcome)
 
-### tests/test_main_window_extraction.py
-
-- def window(qtbot, tmp_path, monkeypatch)
-- def test_create_defaults_to_describe_with_optional_sources(window)
-- def test_selected_model_warning(window, count, warn)
-- def test_banner_dismissal_is_per_selection_and_metadata_lookup_is_queued(window, qtbot)
-- def test_empty_model_discovery_clears_the_selection_and_warning(window)
-- def test_native_save_as_xlsx_filter_confirmation_and_cancellation(window, tmp_path, monkeypatch, cancel)
-- def test_save_acknowledgement_blocks_native_dialog(window, tmp_path, monkeypatch)
-- def configure_window(window, tmp_path, qtbot)
-- class ExtractionClient
-- def test_complete_column_review_extract_save_and_confirmed_overwrite(window, tmp_path, qtbot, monkeypatch)
-- def test_save_failure_retains_review_and_previous_destination(window, tmp_path, qtbot, monkeypatch)
-- def test_rerun_invalidates_old_candidate_and_late_cancel_cannot_restore_it(window, tmp_path, qtbot, cancel)
-- def test_close_waits_for_cancelled_worker_before_removing_job(window, tmp_path, qtbot)
-- def test_close_waits_for_queued_finished_handler_even_after_thread_stops(window, tmp_path, qtbot)
-- def test_cancel_after_candidate_signal_clears_review_before_thread_finishes(window, tmp_path, qtbot, monkeypatch, cleanup_fails)
-- def test_prompt_generation_cannot_overlap_an_extraction(window, tmp_path, qtbot, monkeypatch)
-- def test_source_path_refusal_and_wrong_suffix_keep_review(window, tmp_path, monkeypatch)
-- def saved_candidate(tmp_path, *, flagged=True, coverage=False)
-- def test_thread_cleanup_keeps_gui_responsive_until_native_thread_exits(window, qtbot, kind)
-- def test_finished_steps_clear_their_progress_line(window, tmp_path, qtbot)
-- def test_failure_message_outlives_its_finished_step(window, tmp_path, qtbot)
-- def test_too_big_model_banner_follows_the_card_and_dismissal(window, qtbot)
-- def test_a_fitting_model_keeps_the_small_model_recommendation(window)
-- def test_size_warning_returns_after_the_model_fits_again(window, param_count)
-
 ### tests/test_main_window_modes.py
 
 - def window(qtbot, isolated_profile)
 - def test_two_modes_switch_and_return(window)
 - def test_generation_starts_exactly_one_request(window, monkeypatch)
-- def test_proposal_waits_for_inspection(window, tmp_path, monkeypatch)
 - def test_busy_blocks_mode_switch(window)
-- def test_step_labels_fit_at_screenshot_size(window, qapp, tmp_path, monkeypatch)
-- def test_idle_cancel_is_a_compact_button(window)
+- def test_step_labels_fit_at_screenshot_size(window, qapp)
 - def test_mode_text_has_room_for_button_padding(window, qapp, mode)
 - def test_card_label_background_is_not_the_central_grey(window, qapp, page_name)
 - def test_settings_changes_model_only_on_save(window, monkeypatch, accepted)
-- def test_pending_extract_survives_the_inspection_thread(window, monkeypatch, tmp_path, qtbot, cancel)
 
 ### tests/test_main_window_pick.py
 
@@ -2954,6 +2403,16 @@ requirements.txt
 - def test_every_file_appears_once_and_ids_are_unique(tmp_path)
 - def test_fragment_is_deterministic(tmp_path)
 - def test_component_guids_are_explicit_unique_and_stable_across_builds(tmp_path)
+
+### tests/test_old_jobs.py
+
+- def job(app_data, number, age, marker=None): A folder as versions 2.0.0 to 2.5.1 made it, with a candidate workbook inside.
+- def test_only_folders_older_than_a_day_go(tmp_path)
+- def test_a_folder_that_is_not_surely_ours_stays(tmp_path, marker)
+- def test_other_files_and_folders_stay(tmp_path)
+- def test_nothing_to_do_without_the_folder(tmp_path)
+- def test_the_window_clears_them_at_the_start(qtbot, isolated_profile, monkeypatch)
+- def test_a_folder_that_cannot_go_is_reported(qtbot, isolated_profile, monkeypatch)
 
 ### tests/test_ollama_client.py
 
@@ -3288,12 +2747,12 @@ requirements.txt
 - .gitignore: text, 84 lines
 - AGENTS.md: md, 52 lines
 - BUILD_STORY.md: md, 84 lines
-- CHANGELOG.md: md, 164 lines
+- CHANGELOG.md: md, 169 lines
 - CLAUDE.md: md, 1 lines
 - HANDOFF.md: md, 19 lines
 - LICENSE: text, 21 lines
 - LICENSE_NOTICE.md: md, 11 lines
-- PRD.md: md, 212 lines
+- PRD.md: md, 222 lines
 - README.md: md, 139 lines
 - SECURITY.md: md, 15 lines
 - assets/icons/simplicitor.ico: ico (binary)
@@ -3306,7 +2765,7 @@ requirements.txt
 - assets/icons/simplicitor_512.png: png (binary)
 - assets/icons/simplicitor_64.png: png (binary)
 - build.bat: bat, 10 lines
-- docs/PROJECT_STATUS.md: md, 177 lines
+- docs/PROJECT_STATUS.md: md, 179 lines
 - docs/Simplicitor_BugFixes_and_Features.md: md, 81 lines
 - docs/Simplicitor_Implementation_Guide.md: md, 347 lines
 - docs/Simplicitor_PRD_v1.2.docx: docx (binary)
@@ -3630,84 +3089,8 @@ requirements.txt
 - tests/editing/fixtures/edit_tasks.json: json, 14 lines
 - tests/editing/fixtures/word-basic.docx: docx (binary)
 - tests/editing/fixtures/word-ranges.docx: docx (binary)
-- tests/extraction/fixtures/.gitattributes: text, 1 lines
-- tests/extraction/fixtures/README.md: md, 13 lines
-- tests/extraction/fixtures/authored_cases.json: json, 957 lines
-- tests/extraction/fixtures/contract-01.docx: docx (binary)
-- tests/extraction/fixtures/contract-02.pdf: pdf, 103 lines
-- tests/extraction/fixtures/contract-03.docx: docx (binary)
-- tests/extraction/fixtures/contract-04.pdf: pdf, 103 lines
-- tests/extraction/fixtures/contract-05.docx: docx (binary)
-- tests/extraction/fixtures/contract-06.pdf: pdf, 103 lines
-- tests/extraction/fixtures/contract-07.docx: docx (binary)
-- tests/extraction/fixtures/contract-08.pdf: pdf, 103 lines
-- tests/extraction/fixtures/contract-09.docx: docx (binary)
-- tests/extraction/fixtures/contract-10.pdf: pdf, 103 lines
-- tests/extraction/fixtures/full-pipeline-manifest.json: json, 2212 lines
-- tests/extraction/fixtures/invoice-01.docx: docx (binary)
-- tests/extraction/fixtures/invoice-02.pdf: pdf, 103 lines
-- tests/extraction/fixtures/invoice-03.docx: docx (binary)
-- tests/extraction/fixtures/invoice-04.pdf: pdf, 103 lines
-- tests/extraction/fixtures/invoice-05.docx: docx (binary)
-- tests/extraction/fixtures/invoice-06.pdf: pdf, 103 lines
-- tests/extraction/fixtures/invoice-07.docx: docx (binary)
-- tests/extraction/fixtures/invoice-08.pdf: pdf, 103 lines
-- tests/extraction/fixtures/invoice-09.docx: docx (binary)
-- tests/extraction/fixtures/invoice-10.pdf: pdf, 103 lines
-- tests/extraction/fixtures/labels/contract-01.json: json, 12 lines
-- tests/extraction/fixtures/labels/contract-02.json: json, 12 lines
-- tests/extraction/fixtures/labels/contract-03.json: json, 12 lines
-- tests/extraction/fixtures/labels/contract-04.json: json, 12 lines
-- tests/extraction/fixtures/labels/contract-05.json: json, 12 lines
-- tests/extraction/fixtures/labels/contract-06.json: json, 12 lines
-- tests/extraction/fixtures/labels/contract-07.json: json, 12 lines
-- tests/extraction/fixtures/labels/contract-08.json: json, 12 lines
-- tests/extraction/fixtures/labels/contract-09.json: json, 12 lines
-- tests/extraction/fixtures/labels/contract-10.json: json, 12 lines
-- tests/extraction/fixtures/labels/invoice-01.json: json, 12 lines
-- tests/extraction/fixtures/labels/invoice-02.json: json, 12 lines
-- tests/extraction/fixtures/labels/invoice-03.json: json, 12 lines
-- tests/extraction/fixtures/labels/invoice-04.json: json, 12 lines
-- tests/extraction/fixtures/labels/invoice-05.json: json, 12 lines
-- tests/extraction/fixtures/labels/invoice-06.json: json, 12 lines
-- tests/extraction/fixtures/labels/invoice-07.json: json, 12 lines
-- tests/extraction/fixtures/labels/invoice-08.json: json, 12 lines
-- tests/extraction/fixtures/labels/invoice-09.json: json, 12 lines
-- tests/extraction/fixtures/labels/invoice-10.json: json, 12 lines
-- tests/extraction/fixtures/labels/narrative-contract-01.json: json, 12 lines
-- tests/extraction/fixtures/labels/narrative-contract-02.json: json, 12 lines
-- tests/extraction/fixtures/labels/narrative-contract-03.json: json, 12 lines
-- tests/extraction/fixtures/labels/narrative-contract-04.json: json, 12 lines
-- tests/extraction/fixtures/labels/narrative-invoice-01.json: json, 12 lines
-- tests/extraction/fixtures/labels/narrative-invoice-02.json: json, 12 lines
-- tests/extraction/fixtures/labels/narrative-invoice-03.json: json, 12 lines
-- tests/extraction/fixtures/labels/narrative-invoice-04.json: json, 12 lines
-- tests/extraction/fixtures/labels/sectioned-contract-01.json: json, 12 lines
-- tests/extraction/fixtures/labels/sectioned-contract-02.json: json, 12 lines
-- tests/extraction/fixtures/labels/sectioned-invoice-01.json: json, 12 lines
-- tests/extraction/fixtures/labels/sectioned-invoice-02.json: json, 12 lines
-- tests/extraction/fixtures/manifest.json: json, 1936 lines
-- tests/extraction/fixtures/narrative-contract-01.docx: docx (binary)
-- tests/extraction/fixtures/narrative-contract-02.pdf: pdf, 100 lines
-- tests/extraction/fixtures/narrative-contract-03.docx: docx (binary)
-- tests/extraction/fixtures/narrative-contract-04.pdf: pdf, 100 lines
-- tests/extraction/fixtures/narrative-invoice-01.docx: docx (binary)
-- tests/extraction/fixtures/narrative-invoice-02.pdf: pdf, 100 lines
-- tests/extraction/fixtures/narrative-invoice-03.docx: docx (binary)
-- tests/extraction/fixtures/narrative-invoice-04.pdf: pdf, 98 lines
-- tests/extraction/fixtures/profiles.json: json, 6 lines
-- tests/extraction/fixtures/sectioned-contract-01.docx: docx (binary)
-- tests/extraction/fixtures/sectioned-contract-02.pdf: pdf, 1202 lines
-- tests/extraction/fixtures/sectioned-invoice-01.docx: docx (binary)
-- tests/extraction/fixtures/sectioned-invoice-02.pdf: pdf, 1201 lines
-- tests/extraction/fixtures/sectioned_cases.json: json, 40 lines
-- tests/extraction/fixtures_ro/amendment-ionescu.docx: docx (binary)
-- tests/extraction/fixtures_ro/contract-ionescu.docx: docx (binary)
-- tests/extraction/fixtures_ro/contract-marin.docx: docx (binary)
-- tests/extraction/fixtures_ro/labels/amendment-ionescu.json: json, 11 lines
-- tests/extraction/fixtures_ro/labels/contract-ionescu.json: json, 11 lines
-- tests/extraction/fixtures_ro/labels/contract-marin.json: json, 11 lines
-- tests/extraction/fixtures_ro/manifest.json: json, 244 lines
+- tests/picking/fixtures/invoice-01.docx: docx (binary)
+- tests/picking/fixtures/invoice-03.docx: docx (binary)
 - tests/templates_engine/fixtures/broken_duplicate_manifest.yaml: yaml, 16 lines
 - tests/templates_engine/fixtures/broken_kind_manifest.yaml: yaml, 12 lines
 - tests/templates_engine/fixtures/render_manifest.yaml: yaml, 40 lines

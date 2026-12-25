@@ -77,7 +77,7 @@ A value becomes a number, a percentage or a date only when that is certain. Othe
 
 ## What happens to the AI way
 
-**Builder's call:** the card opens the new screen, so nobody reaches the AI way any more. Its code stays until Alex has tried the new screen on his own files. Removing it is a separate change after that. This goes out in 2.6.0, which was never published.
+**Builder's call:** the card opens the new screen, so nobody reached the AI way any more in 2.6.0. After Alex had tried the new screen on his own files, he had its code removed (2026-12-25).
 
 ## Limits
 

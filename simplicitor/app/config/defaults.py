@@ -55,14 +55,11 @@ LEGACY_EDIT_DISABLED_MESSAGE = (
     "Your file has not been changed."
 )
 
-# Approved extraction limits and fixed evaluation request settings.
+# File limits, file filters and model request settings of the pick and edit screens. The names
+# come from the AI extraction, which was removed after 2.6.0.
 EXTRACTION_MAX_JOB_PAGES = 300
 EXTRACTION_MAX_FILE_BYTES = 50 * 1024 * 1024
 EXTRACTION_DOCX_CHARS_PER_PAGE = 3000
-EXTRACTION_PDF_MIN_TEXT_CHARS = 40
-EXTRACTION_JOB_RETENTION_HOURS = 24
-EXTRACTION_FLAG_COLOR = "#FEF3C7"
-EXTRACTION_CORRECTED_COLOR = "#CDEEDB"
 EXTRACTION_SOURCE_FILTER = "Source documents (*.docx *.pdf)"
 EXTRACTION_SAVE_FILTER = "Excel workbook (*.xlsx)"
 # Picking from a document: a tint for what was taken, and its line above the column.
@@ -76,11 +73,9 @@ MODEL_TOO_BIG_WARNING = ("This model doesn't fully fit on your graphics card, so
 EXTRACTION_NUM_CTX = 16384
 EXTRACTION_NUM_PREDICT = 4096
 EXTRACTION_TIMEOUT_S = 180
-EXTRACTION_LARGER_WINDOWS = (32768, 65536)  # tried only for files the standard window would split
-EXTRACTION_LARGE_WINDOW_TIMEOUT_S = 300
 EXTRACTION_TEMPLATE_TOKEN_RESERVE = 256
 
-# Edit for Word (2.3.0); request settings reuse the extraction values above.
+# Edit for Word (2.3.0); request settings reuse the values above.
 EDIT_MAX_SELECTION_CHARS = 6000
 EDIT_MAX_INSTRUCTION_CHARS = 2000
 EDIT_EXTRA_OUTPUT_PARAGRAPHS = 20
@@ -101,8 +96,6 @@ WINDOW_DEFAULT_HEIGHT = 840
 TOP_BAR_HEIGHT = 48
 BORDER_RADIUS_PX = 8
 MAX_PROMPT_CHARS = 2000
-EXTRACTION_VISIBLE_COLUMN_ROWS = 4
-EXTRACTION_PROGRESS_HEIGHT_PX = 44
 
 # Maximum characters of file content sent to the LLM (larger files are truncated)
 MAX_MANIPULATION_CHARS = 50_000
@@ -172,12 +165,6 @@ PROMPT_PLACEHOLDERS = {
         "about our new product launch"
     ),
 }
-
-# Shown instead of the file-type hint while source files are attached.
-EXTRACTION_PROMPT_PLACEHOLDER = (
-    "Describe the information to pull from your files, e.g.: invoice number, "
-    "customer name, total and due date"
-)
 
 EDIT_PROMPT_PLACEHOLDERS = {
     ".docx": "What would you like to change? e.g.: Rewrite the executive summary to be more concise",
